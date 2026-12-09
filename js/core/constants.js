@@ -2,7 +2,7 @@
    core/constants.js — Constantes estáticas de configuração (categorias por omissão, paleta de cores, navegação, textos fixos). Sem lógica.
    ========================================================= */
 
-import { iconChart, iconHandshake, iconHome, iconMore, iconPie, iconPlus, iconReceipt, iconSwap, iconTarget, iconTrend } from './icons.js';
+import { iconHome, iconMore, iconPie, iconPlus, iconSwap } from './icons.js';
 
 /* ----------------------- Constantes ----------------------- */
 /* Poucas categorias, com significado claro: menos escolhas ao lançar e orçamentos que dá para manter.
@@ -61,14 +61,3 @@ export const PAGE_META = {
 };
 
 /* Sidebar de desktop: mostra mais itens de primeiro nível de uma vez, já que há espaço. */
-export const SIDEBAR_ITEMS = [
-  { id: 'dashboard', label: 'Início', icon: iconHome },
-  { id: 'transacoes', label: 'Movimentos', icon: iconSwap },
-  { id: 'orcamento', label: 'Orçamento', icon: iconPie },
-  { id: 'bi', label: 'BI', icon: iconChart },
-  { id: 'contas', label: 'Contas', icon: iconReceipt },
-  { id: 'dividas', label: 'Kilapes', icon: iconHandshake },
-  { id: 'investimentos', label: 'Investimentos', icon: iconTrend },
-  { id: 'metas', label: 'Metas', icon: iconTarget }
-];
-

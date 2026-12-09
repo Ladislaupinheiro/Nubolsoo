@@ -18,7 +18,7 @@ export function openProfileSheet() {
     <form class="stack" id="profileForm">
       <div class="photo-picker">
         <div id="profilePhotoPreview">${avatarHtml(pendingPhoto, profile.name, 'avatar--lg')}</div>
-        <div class="row" style="gap:8px">
+        <div class="row gap-2">
           <button type="button" class="btn btn-sm" id="profilePhotoBtn">${iconCamera} &nbsp; ${pendingPhoto ? 'Trocar foto' : 'Adicionar foto'}</button>
           <button type="button" class="btn btn-sm btn-danger ${pendingPhoto ? '' : 'hidden'}" id="profilePhotoRemove">Remover</button>
         </div>
@@ -26,7 +26,7 @@ export function openProfileSheet() {
       </div>
       <div class="field">
         <label>O teu nome</label>
-        <input class="glass-input" type="text" name="name" value="${profile.name ? escapeHtml(profile.name) : ''}" placeholder="Como te chamas?" autofocus>
+        <input class="input" type="text" name="name" value="${profile.name ? escapeHtml(profile.name) : ''}" placeholder="Como te chamas?" autofocus>
       </div>
       <button type="submit" class="btn btn-accent btn-block">Guardar</button>
     </form>
@@ -46,7 +46,7 @@ export function openProfileSheet() {
       pendingPhoto = await fileToResizedDataUrl(file);
       refreshPreview();
     } catch (err) {
-      showToast('Não foi possível carregar essa imagem');
+      showToast('Não foi possível carregar essa imagem', 'warn');
     }
   });
   qs('#profilePhotoRemove', body).addEventListener('click', () => {

@@ -1,14 +1,13 @@
 /* =========================================================
    sw.js — Service Worker (cache-first, app shell offline)
    ========================================================= */
-const CACHE_NAME = 'nubolso-v19';
+const CACHE_NAME = 'nubolso-v25';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.json',
-  './css/aura-glass.css',
-  './css/styles.css',
-  './css/ui.css',
+  
+  './css/app.css',
   './js/db.js',
   './js/charts.js',
   './js/main.js',
@@ -26,10 +25,12 @@ const APP_SHELL = [
   './js/core/debt-selectors.js',
   './js/core/recurring.js',
   './js/core/icons.js',
+  './js/core/cat-icons.js',
   './js/ui/toast.js',
   './js/ui/sheet.js',
   './js/ui/widgets.js',
   './js/views/topbar.js',
+  './js/views/onboarding.js',
   './js/views/nav.js',
   './js/views/profile.js',
   './js/views/theme-sheet.js',
@@ -49,6 +50,7 @@ const APP_SHELL = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
+  './icons/apple-touch-icon.png',
   'https://cdn.jsdelivr.net/npm/apexcharts@3.49.0/dist/apexcharts.min.js'
 ];
 

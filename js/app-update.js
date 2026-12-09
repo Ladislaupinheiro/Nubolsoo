@@ -12,8 +12,8 @@ export function showUpdateBanner(worker) {
   const banner = el(`
     <div class="update-banner" id="updateBanner">
       <div class="update-banner__text">
-        <strong class="display">Nova atualização disponível</strong>
-        <span>Reinicie para obter as últimas melhorias.</span>
+        <strong class="display">Nova versão pronta</strong>
+        <span>Atualiza para ver as novidades.</span>
       </div>
       <div class="update-banner__actions">
         <button class="btn btn-ghost btn-sm" data-action="update-later">Depois</button>

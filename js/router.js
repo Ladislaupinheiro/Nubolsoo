@@ -11,18 +11,20 @@ import { renderDashboard } from './views/dashboard.js';
 import { renderDebts } from './views/debts.js';
 import { renderGoals } from './views/goals.js';
 import { renderInvestments } from './views/investments.js';
-import { renderBottomNav, renderSidebar } from './views/nav.js';
+import { renderBottomNav } from './views/nav.js';
 import { renderTopbar } from './views/topbar.js';
 import { renderTransactions } from './views/transactions.js';
+
+let lastTab = null;
 
 export function render() {
   renderTopbar();
   renderBottomNav();
-  renderSidebar();
   const main = qs('#main');
   main.innerHTML = '';
-  const fab = qs('#fab'); // botão flutuante substituído pelo separador central + ação no cabeçalho
-  fab.hidden = true;
+  // Ao mudar de ecrã, o conteúdo entra com uma subida suave; ao re-renderizar o mesmo ecrã, não.
+  main.classList.toggle('view-enter', UI.tab !== lastTab);
+  lastTab = UI.tab;
 
   switch (UI.tab) {
     case 'dashboard': renderDashboard(main); break;
@@ -39,7 +41,6 @@ export function render() {
 
 export function routeFromHash() {
   const h = location.hash.replace('#/', '');
-  if (h === 'relatorios') { UI.tab = 'bi'; return; } // alias antigo — Relatórios migrou para o BI
   const valid = ['dashboard', 'transacoes', 'orcamento', 'metas', 'contas', 'dividas', 'investimentos', 'bi'];
   UI.tab = valid.includes(h) ? h : 'dashboard';
 }

@@ -6,7 +6,7 @@
   <title>Nubolso · Finanças Pessoais</title>
   <meta name="description" content="Controle suas finanças pessoais offline: lançamentos, orçamento, metas, contas e investimentos.">
 
-  <meta name="theme-color" content="#121316">
+  <meta name="theme-color" content="#0c0c0e">
   <script>
     // Aplica o tema (claro/escuro/automático) antes da primeira pintura, para evitar "flash" da cor errada.
     (function () {
@@ -27,24 +27,15 @@
 
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icons/icon-192.png">
-  <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <!-- Aura Glass: sistema de design (tokens + componentes) — carregado antes
-       do styles.css, que reaproveita os tokens --glass-* para a marca. -->
-  <link rel="stylesheet" href="./css/aura-glass.css">
-  <link rel="stylesheet" href="./css/styles.css">
-  <link rel="stylesheet" href="./css/ui.css">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./css/app.css">
 </head>
-<body class="glass-app">
+<body>
   <div id="app">
     <header class="topbar" id="topbar"></header>
+    <div class="navcompact" id="navcompact" aria-hidden="true"></div>
     <main id="main"></main>
   </div>
-
-  <nav class="sidebar" id="sidebar"></nav>
-
-  <button class="fab" id="fab" data-action="open-tx-sheet" title="Novo lançamento">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-  </button>
 
   <nav class="bottomnav" id="bottomnav"></nav>
 

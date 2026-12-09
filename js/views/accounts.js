@@ -2,6 +2,7 @@
    views/accounts.js — Contas/carteiras: listagem com saldos, formulário de conta e transferências entre contas.
    ========================================================= */
 
+import { accountIconKey, catIconSvg } from '../core/cat-icons.js';
 import { CATEGORY_PALETTE } from '../core/constants.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { accountBalance, accountById, totalBalance } from '../core/finance-selectors.js';
@@ -11,17 +12,17 @@ import { render } from '../router.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 
-export const ACCOUNT_TYPES = { cash: 'Dinheiro', bank: 'Banco', wallet: 'Carteira digital' };
+const ACCOUNT_TYPES = { cash: 'Dinheiro', bank: 'Banco', wallet: 'Carteira digital' };
 
-export function accountDotHtml(acc) {
+export function accountDotHtml(acc, size) {
   const color = acc.color || CATEGORY_PALETTE[0];
-  return `<div class="cat-dot" style="background:${color}22;color:${color}">${escapeHtml((acc.name || '?').charAt(0).toUpperCase())}</div>`;
+  return `<div class="cat-dot${size === 'sm' ? ' cat-dot--sm' : ''}" style="background:${color}24;color:${color}">${catIconSvg(accountIconKey(acc.type))}</div>`;
 }
 
-export function accountRow(acc, attrs) {
+function accountRow(acc, attrs) {
   const bal = accountBalance(acc.id);
   return el(`
-    <div class="list-item" ${attrs || ''} style="cursor:pointer">
+    <div class="list-item" ${attrs || ''}>
       ${accountDotHtml(acc)}
       <div class="list-item__body">
         <div class="list-item__title">${escapeHtml(acc.name)}</div>
@@ -35,10 +36,10 @@ export function accountRow(acc, attrs) {
 export function openAccountsSheet() {
   const body = el(`
     <div class="stack">
-      <div class="stat glass-stat"><div class="label">Saldo total</div><div class="value ${totalBalance() >= 0 ? 'pos' : 'neg'}">${formatKz(totalBalance())}</div></div>
+      <div class="stat"><div class="label">Saldo total</div><div class="value ${totalBalance() >= 0 ? 'pos' : 'neg'}">${formatKz(totalBalance())}</div></div>
       <div class="row-between">
-        <p class="section-title" style="margin:0">Contas</p>
-        <div class="row" style="gap:6px">
+        <p class="section-title">Contas</p>
+        <div class="row gap-2">
           ${STATE.accounts.length > 1 ? `<button type="button" class="btn btn-sm btn-ghost" data-action="open-transfer-sheet">Transferir</button>` : ''}
           <button type="button" class="btn btn-sm btn-ghost" data-action="open-account-sheet">+ Nova</button>
         </div>
@@ -76,17 +77,17 @@ export function openAccountSheet(existing) {
     <form class="stack" id="accountForm">
       <div class="field">
         <label>Nome da conta</label>
-        <input class="glass-input" type="text" name="name" placeholder="Ex: Banco BAI, Multicaixa Express, Dinheiro" value="${existing ? escapeHtml(existing.name) : ''}" maxlength="28" required autofocus>
+        <input class="input" type="text" name="name" placeholder="Ex: Banco BAI, Multicaixa Express, Dinheiro" value="${existing ? escapeHtml(existing.name) : ''}" maxlength="28" required autofocus>
       </div>
       <div class="field">
         <label>Tipo</label>
         <div class="chip-group" id="accTypeChips">
-          ${Object.entries(ACCOUNT_TYPES).map(([k, v]) => `<button type="button" class="chip glass-chip ${k === type ? 'active' : ''}" data-type="${k}">${v}</button>`).join('')}
+          ${Object.entries(ACCOUNT_TYPES).map(([k, v]) => `<button type="button" class="chip ${k === type ? 'active' : ''}" data-type="${k}">${v}</button>`).join('')}
         </div>
       </div>
       <div class="field">
         <label>${existing ? 'Saldo inicial (Kz)' : 'Saldo atual (Kz)'}</label>
-        <input class="glass-input" type="number" inputmode="decimal" step="0.01" name="opening" placeholder="0,00" value="${existing ? existing.openingBalance || 0 : ''}">
+        <input class="input" type="number" inputmode="decimal" step="0.01" name="opening" placeholder="0,00" value="${existing ? existing.openingBalance || 0 : ''}">
       </div>
       <div class="field">
         <label>Cor</label>
@@ -107,9 +108,9 @@ export function openAccountSheet(existing) {
   body.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = e.target.name.value.trim();
-    if (!name) { showToast('Informe um nome'); return; }
+    if (!name) { showToast('Indica um nome', 'warn'); return; }
     if (STATE.accounts.some((a) => a.name.toLowerCase() === name.toLowerCase() && (!existing || a.id !== existing.id))) {
-      showToast('Já existe uma conta com este nome'); return;
+      showToast('Já existe uma conta com este nome', 'warn'); return;
     }
     const opening = parseFloat(e.target.opening.value);
     await DB.put('accounts', {
@@ -130,15 +131,15 @@ export function openAccountSheet(existing) {
 }
 
 export function openTransferSheet() {
-  if (STATE.accounts.length < 2) { showToast('Crie pelo menos duas contas'); return; }
+  if (STATE.accounts.length < 2) { showToast('Cria pelo menos duas contas', 'warn'); return; }
   const opts = (sel) => STATE.accounts.map((a, i) => `<option value="${a.id}" ${i === sel ? 'selected' : ''}>${escapeHtml(a.name)} (${formatKz(accountBalance(a.id))})</option>`).join('');
   const body = el(`
     <form class="stack" id="transferForm">
-      <div class="field"><label>De</label><select class="glass-input" name="from">${opts(0)}</select></div>
-      <div class="field"><label>Para</label><select class="glass-input" name="to">${opts(1)}</select></div>
-      <div class="field"><label>Valor (Kz)</label><input class="glass-input" type="number" inputmode="decimal" step="0.01" min="0" name="amount" placeholder="0,00" required></div>
-      <div class="field"><label>Nota (opcional)</label><input class="glass-input" type="text" name="note" placeholder="Ex: Levantamento ATM"></div>
-      <div class="field"><label>Data</label><input class="glass-input" type="date" name="date" value="${todayISO()}" required></div>
+      <div class="field"><label>De</label><select class="input" name="from">${opts(0)}</select></div>
+      <div class="field"><label>Para</label><select class="input" name="to">${opts(1)}</select></div>
+      <div class="field"><label>Valor (Kz)</label><input class="input" type="number" inputmode="decimal" step="0.01" min="0" name="amount" placeholder="0,00" required></div>
+      <div class="field"><label>Nota (opcional)</label><input class="input" type="text" name="note" placeholder="Ex: Levantamento ATM"></div>
+      <div class="field"><label>Data</label><input class="input" type="date" name="date" value="${todayISO()}" required></div>
       <button type="submit" class="btn btn-accent btn-block">Transferir</button>
     </form>
   `);
@@ -146,8 +147,8 @@ export function openTransferSheet() {
     e.preventDefault();
     const f = e.target;
     const amount = parseFloat(f.amount.value);
-    if (f.from.value === f.to.value) { showToast('Escolha contas diferentes'); return; }
-    if (!amount || amount <= 0) { showToast('Informe um valor válido'); return; }
+    if (f.from.value === f.to.value) { showToast('Escolhe contas diferentes', 'warn'); return; }
+    if (!amount || amount <= 0) { showToast('Indica um valor válido', 'warn'); return; }
     await DB.put('transfers', { id: DB.uid(), fromId: f.from.value, toId: f.to.value, amount, date: f.date.value, note: f.note.value.trim() });
     await loadState();
     closeSheet();

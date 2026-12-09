@@ -8,7 +8,7 @@ import { formatKz, monthLabel } from '../core/format.js';
 import { iconCheck } from '../core/icons.js';
 import { monthItems } from '../core/recurring.js';
 import { STATE, UI } from '../core/state.js';
-import { catDotHtml, monthNavHtml } from '../ui/widgets.js';
+import { catDotHtml, monthNavHtml, emptyArtHtml } from '../ui/widgets.js';
 
 const day = (iso) => Number(iso.slice(8, 10));
 
@@ -29,10 +29,10 @@ function itemRow(it) {
   }
   return el(`
     <div class="list-item">
-      ${catDotHtml(rule.category || 'Outros', rule.type)}
-      <div class="list-item__body" data-action="open-recurring-form" data-id="${rule.id}" style="cursor:pointer">
+      ${catDotHtml(rule.category || 'Outros', rule.type, '', rule.description)}
+      <div class="list-item__body" data-action="open-recurring-form" data-id="${rule.id}">
         <div class="list-item__title">${escapeHtml(rule.description || rule.category)}</div>
-        <div class="list-item__sub" style="${overdue ? 'color:var(--rust);font-weight:500' : ''}">${sub}</div>
+        <div class="list-item__sub${overdue ? ' t-neg' : ''}">${sub}</div>
       </div>
       ${action}
     </div>`);
@@ -43,7 +43,7 @@ export function renderBills(main) {
   wrap.appendChild(el(monthNavHtml('bills-month-prev', 'bills-month-next', monthLabel(UI.billsMonth))));
 
   if (!STATE.recurring.length) {
-    wrap.appendChild(el(`<div class="empty card"><p class="display">Nenhuma conta fixa</p><p>Adiciona a renda, a internet, o salário… O app lembra-te do que falta pagar e cria sozinho o que é automático.</p><button type="button" class="btn btn-accent" data-action="open-recurring-form">Adicionar conta fixa</button></div>`));
+    wrap.appendChild(el(`<div class="empty card">${emptyArtHtml('calendar')}<p class="display">Nenhuma conta fixa</p><p>Adiciona a renda, a internet, o salário… A app lembra-te do que falta pagar e cria sozinho o que é automático.</p><button type="button" class="btn btn-accent" data-action="open-recurring-form">Adicionar conta fixa</button></div>`));
     main.appendChild(wrap);
     return;
   }
@@ -75,7 +75,7 @@ export function renderBills(main) {
   section('Agendados', scheduled);
   section('Concluídos', done);
   if (!items.length) {
-    wrap.appendChild(el(`<div class="empty card"><p class="display">Nada neste mês</p><p>Nenhuma conta fixa cai em ${monthLabel(UI.billsMonth)}.</p></div>`));
+    wrap.appendChild(el(`<div class="empty card">${emptyArtHtml('calendar')}<p class="display">Nada neste mês</p><p>Nenhuma conta fixa cai em ${monthLabel(UI.billsMonth)}.</p></div>`));
   }
 
   // Regras pausadas ou terminadas ficam acessíveis, sem poluir o mês.
@@ -83,8 +83,8 @@ export function renderBills(main) {
   if (inactive.length) {
     const card = el(`<div class="card"><p class="section-title">Pausadas</p></div>`);
     inactive.forEach((r) => card.appendChild(el(`
-      <div class="list-item" data-action="open-recurring-form" data-id="${r.id}" style="cursor:pointer;opacity:.6">
-        ${catDotHtml(r.category, r.type)}
+      <div class="list-item is-muted" data-action="open-recurring-form" data-id="${r.id}">
+        ${catDotHtml(r.category, r.type, '', r.description)}
         <div class="list-item__body"><div class="list-item__title">${escapeHtml(r.description || r.category)}</div><div class="list-item__sub">${formatKz(r.amount)}</div></div>
       </div>`)));
     wrap.appendChild(card);

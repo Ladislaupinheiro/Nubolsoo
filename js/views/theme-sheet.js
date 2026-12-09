@@ -16,8 +16,8 @@ export function openThemeSheet() {
   ];
   const body = el(`
     <div class="stack">
-      <p style="font-size:12.5px;color:var(--text-dim)">Escolhe a aparência do Nubolso neste dispositivo.</p>
-      <div class="menu-list glass-menu">
+      <p class="t-foot">Escolhe a aparência do Nubolso neste dispositivo.</p>
+      <div class="menu-list">
         ${options.map((o) => `
           <button type="button" class="menu-row ${pref === o.key ? 'active-row' : ''}" data-action="set-theme" data-theme="${o.key}">
             <span class="menu-row__icon">${o.icon}</span>

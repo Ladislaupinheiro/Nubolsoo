@@ -7,13 +7,14 @@ import { todayISO } from './core/format.js';
 import { STATE, loadState } from './core/state.js';
 import { render } from './router.js';
 import { askConfirm, closeSheet } from './ui/sheet.js';
+import { startOnboarding } from './views/onboarding.js';
 import { showToast } from './ui/toast.js';
 
 const DAY = 864e5;
 const BACKUP_STORES = ['transactions', 'budgets', 'goals', 'investments', 'categories', 'debts', 'debtPayments', 'people', 'accounts', 'transfers', 'recurring'];
 
 /* ----------------------- Estado da cópia ----------------------- */
-export function backupAgeDays() {
+function backupAgeDays() {
   const last = STATE.backup && STATE.backup.lastAt;
   return last ? Math.floor((Date.now() - last) / DAY) : null;
 }
@@ -39,7 +40,7 @@ export async function snoozeBackupReminder() {
   await loadState();
 }
 
-/** Pede ao navegador que não apague os dados do app quando o armazenamento aperta. */
+/** Pede ao navegador que não apague os dados da app quando o armazenamento aperta. */
 export async function requestPersistentStorage() {
   try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) { /* sem suporte */ }
 }
@@ -87,10 +88,10 @@ export async function importDataFromFile(file) {
   try {
     data = JSON.parse(await file.text());
   } catch (e) {
-    showToast('Ficheiro inválido'); return;
+    showToast('Ficheiro inválido', 'warn'); return;
   }
   const present = BACKUP_STORES.filter((s) => Array.isArray(data && data[s]));
-  if (!data || typeof data !== 'object' || !present.length) { showToast('Este ficheiro não é uma cópia do Nubolso'); return; }
+  if (!data || typeof data !== 'object' || !present.length) { showToast('Este ficheiro não é uma cópia do Nubolso', 'warn'); return; }
   const when = data._meta && data._meta.exportedAt ? ` de ${data._meta.exportedAt.slice(0, 10).split('-').reverse().join('/')}` : '';
   const ok = await askConfirm(`Restaurar a cópia${when}? Isto <b>substitui</b> os dados que tens agora (${data.transactions ? data.transactions.length : 0} movimentos na cópia).`, 'Restaurar');
   if (!ok) return;
@@ -101,16 +102,16 @@ export async function importDataFromFile(file) {
     render();
     showToast('Cópia restaurada');
   } catch (err) {
-    showToast('Não foi possível restaurar');
+    showToast('Não foi possível restaurar', 'warn');
   }
 }
 
 /* ----------------------- Apagar tudo ----------------------- */
 export async function wipeAllData() {
-  if (!(await askConfirm('Isto apagará <b>todos</b> os dados do app, para sempre. Continuar?', 'Apagar tudo'))) return;
-  await Promise.all(['transactions', 'budgets', 'goals', 'bills', 'investments', 'categories', 'debts', 'debtPayments', 'people', 'accounts', 'transfers', 'recurring', 'settings'].map((s) => DB.clear(s)));
+  if (!(await askConfirm('Isto apagará <b>todos</b> os dados da app, para sempre. Continuar?', 'Apagar tudo'))) return;
+  await Promise.all(['transactions', 'budgets', 'goals', 'investments', 'categories', 'debts', 'debtPayments', 'people', 'accounts', 'transfers', 'recurring', 'settings'].map((s) => DB.clear(s)));
   await loadState();
   closeSheet();
   render();
-  showToast('Dados apagados');
+  startOnboarding();
 }

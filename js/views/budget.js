@@ -10,9 +10,9 @@ import { STATE, UI, loadState } from '../core/state.js';
 import { render } from '../router.js';
 import { askConfirm, closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
-import { catDotHtml, monthNavHtml } from '../ui/widgets.js';
+import { catDotHtml, fitAmountInput, monthNavHtml } from '../ui/widgets.js';
 
-export const TOTAL_KEY = '__total__';
+const TOTAL_KEY = '__total__';
 
 /** Quanto se gastou, em média, por categoria nos 3 meses anteriores ao mês dado. */
 function averageSpendPerCategory(mKey) {
@@ -27,7 +27,7 @@ function averageSpendPerCategory(mKey) {
 export async function suggestBudgets() {
   const avg = averageSpendPerCategory(UI.budgetMonth);
   const todo = catList('expense').filter((c) => !(STATE.budgets[c.name] > 0) && avg[c.name] > 0);
-  if (!todo.length) { showToast('Sem histórico suficiente para sugerir'); return 0; }
+  if (!todo.length) { showToast('Sem histórico suficiente para sugerir', 'warn'); return 0; }
   const ok = await askConfirm(`Definir limites em <b>${todo.length}</b> categorias, com base na média dos últimos 3 meses (+5%)?`, 'Definir', false);
   if (!ok) return 0;
   for (const c of todo) await DB.put('budgets', { category: c.name, limit: Math.ceil((avg[c.name] * 1.05) / 1000) * 1000 });
@@ -46,8 +46,8 @@ function heroHtml(totalLimit, spentAll, catLimit, catSpent) {
       <section class="budget-hero">
         <div class="hero__label">Gasto em ${monthName}</div>
         <div class="budget-hero__big">${formatKz(spentAll)}</div>
-        <div class="budget-hero__sub" style="margin:8px 0 14px">Define quanto queres gastar por mês e acompanha quanto ainda podes gastar.</div>
-        <button type="button" class="btn btn-accent btn-block" data-action="edit-budget" data-cat="${TOTAL_KEY}">Definir orçamento do mês</button>
+        <div class="budget-hero__sub">Define quanto queres gastar por mês e acompanha quanto ainda podes gastar.</div>
+        <div class="btn-row"><button type="button" class="btn btn-accent btn-block" data-action="edit-budget" data-cat="${TOTAL_KEY}">Definir orçamento do mês</button></div>
       </section>`;
   }
   const pct = Math.min(100, Math.round((spent / limit) * 100));
@@ -56,11 +56,11 @@ function heroHtml(totalLimit, spentAll, catLimit, catSpent) {
   return `
     <section class="budget-hero">
       <div class="hero__label">${over ? 'Orçamento excedido em' : `Ainda podes gastar em ${monthName}`}</div>
-      <div class="budget-hero__big" style="${over ? 'color:var(--rust)' : ''}">${formatKz(Math.abs(left))}</div>
-      <div class="progress"><div class="progress__fill" style="width:${pct}%;background:${over ? 'var(--rust)' : pct >= 80 ? 'var(--accent)' : 'var(--emerald)'}"></div></div>
+      <div class="budget-hero__big${over ? ' neg' : ''}">${formatKz(Math.abs(left))}</div>
+      <div class="progress"><div class="progress__fill" style="width:${pct}%;background:${over ? 'var(--neg)' : pct >= 80 ? 'var(--accent)' : 'var(--pos)'}"></div></div>
       <div class="budget-hero__sub">${formatKz(spent)} de ${formatKz(limit)} (${pct}%)${totalLimit > 0 ? '' : ' · soma dos limites por categoria'}</div>
-      <div class="row" style="justify-content:flex-start;gap:8px;margin-top:12px">
-        <button type="button" class="btn btn-sm" data-action="edit-budget" data-cat="${TOTAL_KEY}">${totalLimit > 0 ? 'Editar total' : 'Definir total'}</button>
+      <div class="btn-row">
+        <button type="button" class="btn btn-sm btn-glass" data-action="edit-budget" data-cat="${TOTAL_KEY}">${totalLimit > 0 ? 'Editar total' : 'Definir total'}</button>
       </div>
     </section>`;
 }
@@ -85,30 +85,29 @@ export function renderBudget(main) {
   const idle = rows.filter((r) => !(r.limit > 0 || r.spent > 0));
   const shown = UI.budgetShowAll ? [...active, ...idle] : active;
 
-  const listCard = el(`<div class="card"><p class="section-title">Por categoria <span>opcional</span></p><div id="budgetList"></div></div>`);
+  const listCard = el(`<div class="card"><p class="section-title">Por categoria <span class="t-foot">opcional</span></p><div id="budgetList"></div></div>`);
   const holder = qs('#budgetList', listCard);
   shown.forEach(({ cat, spent, limit }) => {
     const pct = limit > 0 ? Math.min(100, Math.round((spent / limit) * 100)) : 0;
     const over = limit > 0 && spent > limit;
     const warn = limit > 0 && !over && pct >= 80;
-    const status = limit <= 0 ? ['none', 'Definir limite']
-      : over ? ['over', `excedeu ${formatKz(spent - limit)}`]
+    const status = limit <= 0 ? ['set', 'Definir limite']
+      : over ? ['neg', `excedeu ${formatKz(spent - limit)}`]
       : [warn ? 'warn' : 'ok', `restam ${formatKz(limit - spent)}`];
     holder.appendChild(el(`
       <button type="button" class="budget-row" data-action="edit-budget" data-cat="${escapeHtml(cat.name)}">
         <div class="budget-row__top">
-          ${catDotHtml(cat.name, 'expense')}
-          <span class="budget-row__name">${escapeHtml(cat.name)}</span>
-          <span class="budget-row__left ${status[0]}">${status[1]}</span>
+          <span class="budget-row__left">${catDotHtml(cat.name, 'expense')}<span class="budget-row__name">${escapeHtml(cat.name)}</span></span>
+          <span class="budget-row__meta ${status[0]}">${status[1]}</span>
         </div>
-        ${limit > 0 ? `<div class="progress budget-row__bar"><div class="progress__fill" style="width:${pct}%;background:${over ? 'var(--rust)' : warn ? 'var(--accent)' : cat.color}"></div></div>` : ''}
-        ${spent > 0 || limit > 0 ? `<div class="budget-row__meta">${formatKz(spent)}${limit > 0 ? ` de ${formatKz(limit)}` : ' gastos'}</div>` : ''}
+        ${limit > 0 ? `<div class="progress budget-row__bar"><div class="progress__fill" style="width:${pct}%;background:${over ? 'var(--neg)' : warn ? 'var(--accent)' : cat.color}"></div></div>` : ''}
+        ${spent > 0 || limit > 0 ? `<div class="budget-row__sub t-foot">${formatKz(spent)}${limit > 0 ? ` de ${formatKz(limit)}` : ' gastos este mês'}</div>` : ''}
       </button>
     `));
   });
-  if (!shown.length) holder.appendChild(el(`<p style="margin:4px 0;font-size:14px;color:var(--text-dim)">Ainda sem gastos neste mês.</p>`));
+  if (!shown.length) holder.appendChild(el(`<p class="t-sub">Ainda sem gastos neste mês.</p>`));
 
-  const foot = el(`<div class="row" style="justify-content:flex-start;gap:8px;margin-top:10px;flex-wrap:wrap"></div>`);
+  const foot = el(`<div class="btn-row"></div>`);
   if (idle.length) foot.appendChild(el(`<button type="button" class="btn btn-sm" data-action="budget-toggle-all">${UI.budgetShowAll ? 'Mostrar menos' : `Mais ${idle.length} categorias`}</button>`));
   if (rows.some((r) => !(r.limit > 0) && averageSpendPerCategory(UI.budgetMonth)[r.cat.name] > 0)) {
     foot.appendChild(el(`<button type="button" class="btn btn-sm" data-action="budget-suggest">Sugerir limites</button>`));
@@ -122,18 +121,16 @@ export function openBudgetEditSheet(category) {
   const isTotal = category === TOTAL_KEY;
   const current = STATE.budgets[category] || '';
   const body = el(`
-    <form class="stack" id="budgetForm" style="gap:16px">
-      <p style="margin:0;font-size:14px;color:var(--text-muted)">${isTotal ? 'Quanto queres gastar, no máximo, em cada mês.' : `Limite mensal para <b>${escapeHtml(category)}</b>.`}</p>
+    <form class="stack" id="budgetForm">
+      <p class="t-sub">${isTotal ? 'Quanto queres gastar, no máximo, em cada mês.' : `Limite mensal para <b>${escapeHtml(category)}</b>.`}</p>
       <div class="amount-field"><span class="cur">Kz</span><input type="number" inputmode="decimal" step="1" min="0" name="limit" value="${current}" placeholder="0" aria-label="Limite em kwanzas"></div>
-      <div class="sheet-actions stack" style="gap:8px">
+      <div class="sheet-actions">
         <button type="submit" class="btn btn-accent btn-block">Guardar</button>
         ${current ? `<button type="button" class="btn btn-block btn-danger" id="clearLimit">Remover limite</button>` : ''}
       </div>
     </form>
   `);
-  const fit = () => { body.limit.style.width = Math.max(3, String(body.limit.value).length + 1) + 'ch'; };
-  fit();
-  body.limit.addEventListener('input', fit);
+  fitAmountInput(body.limit);
   const save = async (val) => {
     if (val > 0) await DB.put('budgets', { category, limit: val }); else await DB.delete('budgets', category);
     await loadState();

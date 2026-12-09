@@ -6,7 +6,7 @@ import { formatKz, todayISO } from './format.js';
 import { STATE } from './state.js';
 
 /* ----------------------- Dívidas & Kilapes ----------------------- */
-export function debtsByDirection(direction) { return STATE.debts.filter((d) => d.direction === direction && !d.settled); }
+function debtsByDirection(direction) { return STATE.debts.filter((d) => d.direction === direction && !d.settled); }
 
 export function totalOwedByMe() { return debtsByDirection('devo').reduce((s, d) => s + d.remainingAmount, 0); }
 
@@ -25,9 +25,9 @@ export function debtStatus(d) {
 /* ----------------------- Pessoas ----------------------- */
 export function personById(id) { return STATE.people.find((p) => p.id === id) || null; }
 
-/** Dívidas ligadas a uma pessoa — por personId (novos registos) ou por nome (registos antigos, sem pessoa formal). */
+/** Dívidas ligadas a uma pessoa. */
 export function debtsForPerson(person) {
-  return STATE.debts.filter((d) => (d.personId ? d.personId === person.id : d.person === person.name));
+  return STATE.debts.filter((d) => d.personId === person.id);
 }
 
 export function personOwedToMe(person) {

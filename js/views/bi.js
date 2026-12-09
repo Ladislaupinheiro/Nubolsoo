@@ -32,15 +32,15 @@ export function renderBI(main) {
 function forecastCard() {
   const f = monthForecast();
   const line = (label, value, sign) => `
-    <div class="row-between" style="padding:7px 0;font-size:15px;gap:12px;align-items:flex-start">
-      <span style="color:var(--text-muted)">${label}</span>
-      <span style="font-weight:600;white-space:nowrap;${sign < 0 ? '' : sign > 0 ? 'color:var(--emerald)' : ''}">${sign < 0 ? '−' : sign > 0 ? '+' : ''}${formatKz(Math.abs(value))}</span>
+    <div class="kv-row">
+      <span>${label}</span>
+      <b class="${sign > 0 ? 't-pos' : ''}">${sign < 0 ? '−' : sign > 0 ? '+' : ''}${formatKz(Math.abs(value))}</b>
     </div>`;
   return el(`
     <div class="card">
       <p class="section-title">Como vou acabar o mês</p>
-      <div style="font-family:var(--font-display);font-size:32px;font-weight:700;letter-spacing:-.5px;${f.forecast < 0 ? 'color:var(--rust)' : ''}">${formatKz(f.forecast)}</div>
-      <div style="font-size:13px;color:var(--text-dim);margin:2px 0 10px">Previsão de saldo no último dia do mês</div>
+      <div class="big-num${f.forecast < 0 ? ' t-neg' : ''}">${formatKz(f.forecast)}</div>
+      <p class="t-foot mb-2">Previsão de saldo no último dia do mês</p>
       ${line('Saldo agora', f.balance, 0)}
       ${f.pendingOut > 0 ? line('Contas fixas por pagar', f.pendingOut, -1) : ''}
       ${f.pendingIn > 0 ? line('Receitas fixas por receber', f.pendingIn, 1) : ''}
@@ -57,31 +57,32 @@ function renderMes(body) {
     <div class="grid-2">
       <div class="stat"><div class="label">Receitas</div><div class="value pos">+${formatKz(inc)}</div></div>
       <div class="stat"><div class="label">Despesas</div><div class="value">${formatKz(exp)}</div></div>
-      <div class="stat" style="grid-column:1 / -1"><div class="label">Sobrou${inc > 0 ? ` · ${Math.round((saved / inc) * 100)}% do que recebeste` : ''}</div><div class="value ${saved >= 0 ? 'pos' : 'neg'}">${saved >= 0 ? '+' : ''}${formatKz(saved)}</div></div>
+      <div class="stat span-2"><div class="label">Sobrou${inc > 0 ? ` · ${Math.round((saved / inc) * 100)}% do que recebeste` : ''}</div><div class="value ${saved >= 0 ? 'pos' : 'neg'}">${saved >= 0 ? '+' : ''}${formatKz(saved)}</div></div>
     </div>
   `));
 
   if (mKey === currentMonthKey()) body.appendChild(forecastCard());
 
   const rows = categoryBreakdown(mKey);
-  const card = el(`<div class="card"><p class="section-title">Para onde foi o dinheiro</p><div id="biDonutHolder"></div><div id="biCatList" style="margin-top:8px"></div></div>`);
+  const card = el(`<div class="card"><p class="section-title">Para onde foi o dinheiro</p><div id="biDonutHolder"></div><div id="biCatList" class="mt-2"></div></div>`);
   body.appendChild(card);
   if (!rows.length) {
-    qs('#biDonutHolder', card).innerHTML = '<p style="font-size:14px;color:var(--text-dim);text-align:center;padding:20px 0">Sem despesas neste mês.</p>';
+    qs('#biDonutHolder', card).innerHTML = '<p class="t-foot center pad-y">Sem despesas neste mês.</p>';
     return;
   }
   Charts.renderDonutChart(qs('#biDonutHolder', card), rows.map((r) => ({ label: r.cat, value: r.value, color: r.color })), 'Despesas', (v) => formatKz(v));
   const list = qs('#biCatList', card);
+  const prevShort = monthShortLabel(shiftMonth(mKey, -1)).toLowerCase();
   rows.forEach((r) => {
     const share = exp > 0 ? Math.round((r.value / exp) * 100) : 0;
     // Variação face ao mês anterior: despesa a subir = tom de alerta; a descer = verde.
-    const delta = r.delta === null ? '' : `<span style="font-size:13px;font-weight:600;color:${r.delta > 0 ? 'var(--rust)' : 'var(--emerald)'}">${r.delta > 0 ? '↑' : '↓'}${Math.abs(r.delta)}%</span>`;
+    const delta = !r.delta ? '' : ` · <span class="${r.delta > 0 ? 't-neg' : 't-pos'}">${r.delta > 0 ? '↑' : '↓'}${Math.abs(r.delta)}%</span> vs ${prevShort}`;
     list.appendChild(el(`
       <div class="list-item">
         ${catDotHtml(r.cat, 'expense')}
         <div class="list-item__body">
           <div class="list-item__title">${escapeHtml(r.cat)}</div>
-          <div class="list-item__sub">${share}% das despesas ${delta ? '· ' + delta.replace(/<[^>]+>/g, '') + ' vs mês anterior' : ''}</div>
+          <div class="list-item__sub">${share}% das despesas${delta}</div>
         </div>
         <div class="list-item__amount">${formatKz(r.value)}</div>
       </div>`));
@@ -101,11 +102,8 @@ function renderEvolucao(body) {
   const avgSaved = Math.round(months.reduce((s, k) => s + (monthIncome(k) - monthExpense(k)), 0) / months.length);
 
   const flowCard = el(`<div class="card"><p class="section-title">Receitas e despesas</p><div id="biFlowHolder"></div>
-    <div class="row" style="justify-content:center;gap:18px;margin-top:10px;font-size:13px;color:var(--text-muted)">
-      <span><span style="display:inline-block;width:9px;height:9px;background:var(--emerald);border-radius:3px;margin-right:6px"></span>Receitas</span>
-      <span><span style="display:inline-block;width:9px;height:9px;background:var(--rust);border-radius:3px;margin-right:6px"></span>Despesas</span>
-    </div>
-    <p style="margin:12px 0 0;font-size:14px;color:var(--text-muted)">Em média, ${avgSaved >= 0 ? 'sobram' : 'faltam'} <b style="color:${avgSaved >= 0 ? 'var(--emerald)' : 'var(--rust)'}">${formatKz(Math.abs(avgSaved))}</b> por mês.</p>
+    <div class="legend"><span><i class="bg-pos"></i>Receitas</span><span><i class="bg-neg"></i>Despesas</span></div>
+    <p class="t-sub mt-3">Em média, ${avgSaved >= 0 ? 'sobram' : 'faltam'} <b class="${avgSaved >= 0 ? 't-pos' : 't-neg'}">${formatKz(Math.abs(avgSaved))}</b> por mês.</p>
   </div>`);
   body.appendChild(flowCard);
   Charts.renderBarChart(qs('#biFlowHolder', flowCard), flowData);
@@ -124,8 +122,8 @@ function renderEvolucao(body) {
       <div class="card">
         <p class="section-title">Comparação com o ano passado</p>
         <div class="row-between">
-          <span style="font-size:14px;color:var(--text-muted)">Despesas de ${monthLabel(mKey)} vs ${monthLabel(yoyKey)}</span>
-          ${diffPct !== null ? `<span style="font-size:16px;font-weight:700;color:${diffPct > 0 ? 'var(--rust)' : 'var(--emerald)'}">${diffPct > 0 ? '+' : ''}${diffPct}%</span>` : ''}
+          <span class="t-sub">Despesas de ${monthLabel(mKey)} vs ${monthLabel(yoyKey)}</span>
+          ${diffPct !== null ? `<span class="kv-big ${diffPct > 0 ? 't-neg' : 't-pos'}">${diffPct > 0 ? '+' : ''}${diffPct}%</span>` : ''}
         </div>
       </div>`));
   }

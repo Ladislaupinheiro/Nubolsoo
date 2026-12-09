@@ -27,11 +27,14 @@ export function renderTopbar() {
   const add = meta.add
     ? `<button type="button" class="topbar__add" data-action="${meta.add.action}">${iconPlus}${meta.add.label}</button>`
     : '';
+  // Título pequeno da barra compacta (aparece ao fazer scroll — ver main.js).
+  const compact = document.getElementById('navcompact');
+  if (compact) compact.textContent = isHome ? 'Início' : meta.title;
   topbar.innerHTML = `
     <div class="topbar__row">
       <div class="topbar__lead">
         ${back}
-        <div style="min-width:0">
+        <div class="topbar__heading">
           ${isHome ? `<div class="topbar__kicker">${todayKicker()}</div>` : ''}
           <h1 class="topbar__title">${title}</h1>
         </div>

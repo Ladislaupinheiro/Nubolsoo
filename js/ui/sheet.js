@@ -7,10 +7,10 @@ import { el, qs } from '../core/dom.js';
 
 /* ----------------------- Sheet (modal inferior) ----------------------- */
 export function openSheet(titleHtml, bodyEl) {
-  closeSheet();
-  const overlay = el(`<div class="sheet-overlay glass-modal-overlay" id="sheetOverlay"></div>`);
+  const previous = qs('#sheetOverlay');
+  const overlay = el(`<div class="sheet-overlay" id="sheetOverlay"></div>`);
   const sheet = el(`
-    <div class="sheet glass-modal" role="dialog" aria-modal="true">
+    <div class="sheet" role="dialog" aria-modal="true">
       <div class="sheet__grab"><div class="sheet__handle"></div>
         <div class="sheet__head">
           <h2 class="sheet__title display">${titleHtml}</h2>
@@ -24,12 +24,20 @@ export function openSheet(titleHtml, bodyEl) {
   overlay.appendChild(sheet);
   overlay.addEventListener('click', (e) => { if (e.target === overlay) closeSheet(); });
   enableDragToDismiss(sheet);
+  // Trocar de folha (ex.: lista → formulário) é imediato: a nova entra sem esperar pela saída da anterior.
+  if (previous) { previous.remove(); overlay.style.animation = 'none'; sheet.style.animation = 'none'; }
   document.body.appendChild(overlay);
+  const firstField = qs('[autofocus]', sheet);
+  if (firstField) setTimeout(() => firstField.focus({ preventScroll: true }), previous ? 0 : 380);
 }
 
+/** Fecha a folha com animação de saída (desce e esmaece). */
 export function closeSheet() {
   const o = qs('#sheetOverlay');
-  if (o) o.remove();
+  if (!o) return;
+  o.removeAttribute('id');
+  o.classList.add('is-closing');
+  setTimeout(() => o.remove(), 240);
 }
 
 /** Arrastar o topo da folha para baixo fecha-a (gesto esperado no iOS). */
@@ -45,7 +53,7 @@ function enableDragToDismiss(sheet) {
   const end = () => {
     if (startY == null) return;
     sheet.style.transition = '';
-    if (dy > 110) closeSheet(); else sheet.style.transform = '';
+    if (dy > 110) { sheet.style.transform = ''; closeSheet(); } else sheet.style.transform = '';
     startY = null;
   };
   grab.addEventListener('touchend', end);
@@ -55,19 +63,23 @@ function enableDragToDismiss(sheet) {
 /** Pede confirmação numa folha; resolve true/false. Uso: if (await askConfirm('Eliminar?', 'Eliminar')) … */
 export function askConfirm(message, confirmLabel = 'Eliminar', danger = true) {
   return new Promise((resolve) => {
-    const overlay = el(`<div class="sheet-overlay glass-modal-overlay" id="confirmOverlay" style="z-index:80"></div>`);
+    const overlay = el(`<div class="sheet-overlay" id="confirmOverlay" style="z-index:80"></div>`);
     const box = el(`
-      <div class="sheet glass-modal" role="alertdialog" aria-modal="true">
+      <div class="sheet confirm" role="alertdialog" aria-modal="true">
         <div class="sheet__grab"><div class="sheet__handle"></div></div>
-        <p style="font-size:17px;line-height:1.4;margin:14px 0 18px;text-align:center">${message}</p>
-        <div class="stack" style="gap:10px">
+        <p class="confirm__msg">${message}</p>
+        <div class="stack-sm">
           <button type="button" class="btn btn-block ${danger ? 'btn-danger' : 'btn-accent'}" data-ok>${confirmLabel}</button>
           <button type="button" class="btn btn-block" data-cancel>Cancelar</button>
         </div>
       </div>
     `);
     overlay.appendChild(box);
-    const done = (v) => { overlay.remove(); resolve(v); };
+    const done = (v) => {
+      overlay.classList.add('is-closing');
+      setTimeout(() => overlay.remove(), 240);
+      resolve(v);
+    };
     qs('[data-ok]', box).addEventListener('click', () => done(true));
     qs('[data-cancel]', box).addEventListener('click', () => done(false));
     overlay.addEventListener('click', (e) => { if (e.target === overlay) done(false); });

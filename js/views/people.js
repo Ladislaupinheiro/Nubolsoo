@@ -9,10 +9,10 @@ import { iconCamera, iconPlus } from '../core/icons.js';
 import { STATE, loadState } from '../core/state.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
-import { avatarHtml, fileToResizedDataUrl } from '../ui/widgets.js';
+import { avatarHtml, fileToResizedDataUrl, emptyArtHtml } from '../ui/widgets.js';
 import { debtRow } from './debts.js';
 
-export function personRow(p) {
+function personRow(p) {
   const toMe = personOwedToMe(p);
   const byMe = personOwedByMe(p);
   const net = toMe - byMe;
@@ -20,7 +20,7 @@ export function personRow(p) {
   if (toMe > 0) sub.push(`me deve ${formatKz(toMe)}`);
   if (byMe > 0) sub.push(`devo ${formatKz(byMe)}`);
   return el(`
-    <div class="list-item" data-action="open-person-detail" data-id="${p.id}" style="cursor:pointer">
+    <div class="list-item" data-action="open-person-detail" data-id="${p.id}">
       ${avatarHtml(p.photo, p.name)}
       <div class="list-item__body">
         <div class="list-item__title">${escapeHtml(p.name)}</div>
@@ -40,7 +40,7 @@ export function openPeopleSheet() {
   `);
   const holder = qs('#peopleList', body);
   if (!STATE.people.length) {
-    holder.appendChild(el(`<div class="empty"><p class="display">Ainda sem pessoas</p><p>Cria uma pessoa para atrelar kilapes que ela te deve ou que tu lhe deves.</p></div>`));
+    holder.appendChild(el(`<div class="empty">${emptyArtHtml('people')}<p class="display">Ainda sem pessoas</p><p>Cria uma pessoa para atrelar kilapes que ela te deve ou que tu lhe deves.</p></div>`));
   } else {
     STATE.people.forEach((p) => holder.appendChild(personRow(p)));
   }
@@ -56,29 +56,29 @@ export function openPersonDetailSheet(personId) {
 
   const body = el(`
     <div class="stack">
-      <div class="row" style="align-items:center;gap:12px">
+      <div class="row">
         ${avatarHtml(person.photo, person.name, 'avatar--md')}
-        <div class="stack" style="gap:2px">
-          <strong style="font-size:15px">${escapeHtml(person.name)}</strong>
-          ${person.phone ? `<span style="font-size:12px;color:var(--text-dim)">${escapeHtml(person.phone)}</span>` : ''}
+        <div class="stack gap-0">
+          <strong class="t-strong">${escapeHtml(person.name)}</strong>
+          ${person.phone ? `<span class="t-foot">${escapeHtml(person.phone)}</span>` : ''}
         </div>
       </div>
       <div class="grid-2">
-        <div class="stat glass-stat"><div class="label">Me deve</div><div class="value pos">${formatKz(toMe)}</div></div>
-        <div class="stat glass-stat"><div class="label">Eu devo</div><div class="value neg">${formatKz(byMe)}</div></div>
+        <div class="stat"><div class="label">Me deve</div><div class="value pos">${formatKz(toMe)}</div></div>
+        <div class="stat"><div class="label">Eu devo</div><div class="value neg">${formatKz(byMe)}</div></div>
       </div>
-      <div class="row" style="gap:8px">
-        <button type="button" class="btn" style="flex:1" data-action="open-debt-sheet" data-dir="a_receber" data-person-id="${person.id}">+ Me deve</button>
-        <button type="button" class="btn" style="flex:1" data-action="open-debt-sheet" data-dir="devo" data-person-id="${person.id}">+ Eu devo</button>
+      <div class="row gap-2">
+        <button type="button" class="btn flex-1" data-action="open-debt-sheet" data-dir="a_receber" data-person-id="${person.id}">+ Me deve</button>
+        <button type="button" class="btn flex-1" data-action="open-debt-sheet" data-dir="devo" data-person-id="${person.id}">+ Eu devo</button>
       </div>
-      ${person.note ? `<p style="font-size:12.5px;color:var(--text-muted);margin:0">${escapeHtml(person.note)}</p>` : ''}
+      ${person.note ? `<p class="t-sub">${escapeHtml(person.note)}</p>` : ''}
       <hr class="rule">
-      <p class="section-title" style="margin:0">Kilapes <span class="mono">${debts.length}</span></p>
+      <p class="section-title">Kilapes <span class="mono">${debts.length}</span></p>
       <div class="stack" id="personDebtsList"></div>
       <hr class="rule">
-      <div class="row" style="gap:8px">
-        <button type="button" class="btn" style="flex:1" data-action="open-person-sheet" data-id="${person.id}">Editar pessoa</button>
-        <button type="button" class="btn btn-danger" style="flex:1" data-action="delete-person" data-id="${person.id}">Eliminar</button>
+      <div class="row gap-2">
+        <button type="button" class="btn flex-1" data-action="open-person-sheet" data-id="${person.id}">Editar pessoa</button>
+        <button type="button" class="btn btn-danger flex-1" data-action="delete-person" data-id="${person.id}">Eliminar</button>
       </div>
     </div>
   `);
@@ -97,7 +97,7 @@ export function openPersonSheet(existing, onSaved) {
     <form class="stack" id="personForm">
       <div class="photo-picker">
         <div id="personPhotoPreview">${avatarHtml(pendingPhoto, existing ? existing.name : '', 'avatar--lg')}</div>
-        <div class="row" style="gap:8px">
+        <div class="row gap-2">
           <button type="button" class="btn btn-sm" id="personPhotoBtn">${iconCamera} &nbsp; ${pendingPhoto ? 'Trocar foto' : 'Adicionar foto'}</button>
           <button type="button" class="btn btn-sm btn-danger ${pendingPhoto ? '' : 'hidden'}" id="personPhotoRemove">Remover</button>
         </div>
@@ -105,15 +105,15 @@ export function openPersonSheet(existing, onSaved) {
       </div>
       <div class="field">
         <label>Nome</label>
-        <input class="glass-input" type="text" name="name" value="${existing ? escapeHtml(existing.name) : ''}" placeholder="Nome da pessoa" required autofocus>
+        <input class="input" type="text" name="name" value="${existing ? escapeHtml(existing.name) : ''}" placeholder="Nome da pessoa" required autofocus>
       </div>
       <div class="field">
         <label>Telefone (opcional, para lembrete via WhatsApp)</label>
-        <input class="glass-input" type="tel" name="phone" value="${existing && existing.phone ? escapeHtml(existing.phone) : ''}" placeholder="Ex: 244923456789">
+        <input class="input" type="tel" name="phone" value="${existing && existing.phone ? escapeHtml(existing.phone) : ''}" placeholder="Ex: 244923456789">
       </div>
       <div class="field">
         <label>Nota (opcional)</label>
-        <textarea class="glass-textarea" name="note" placeholder="Ex: colega de trabalho">${existing && existing.note ? escapeHtml(existing.note) : ''}</textarea>
+        <textarea class="input" name="note" placeholder="Ex: colega de trabalho">${existing && existing.note ? escapeHtml(existing.note) : ''}</textarea>
       </div>
       <button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : 'Adicionar pessoa'}</button>
     </form>
@@ -132,7 +132,7 @@ export function openPersonSheet(existing, onSaved) {
       pendingPhoto = await fileToResizedDataUrl(file);
       refreshPersonPhoto();
     } catch (err) {
-      showToast('Não foi possível carregar essa imagem');
+      showToast('Não foi possível carregar essa imagem', 'warn');
     }
   });
   qs('#personPhotoRemove', body).addEventListener('click', () => {
@@ -144,7 +144,7 @@ export function openPersonSheet(existing, onSaved) {
     e.preventDefault();
     const f = e.target;
     const name = f.name.value.trim();
-    if (!name) { showToast('Informa um nome'); return; }
+    if (!name) { showToast('Indica um nome', 'warn'); return; }
     const record = {
       id: existing ? existing.id : DB.uid(),
       name,

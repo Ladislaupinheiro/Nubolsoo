@@ -11,7 +11,8 @@ import { STATE, UI, loadState } from '../core/state.js';
 import { render } from '../router.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
-import { catDotHtml, monthNavHtml } from '../ui/widgets.js';
+import { catDotHtml, fitAmountInput, monthNavHtml, emptyArtHtml } from '../ui/widgets.js';
+import { accountDotHtml } from './accounts.js';
 
 function dayLabel(iso) {
   const today = todayISO();
@@ -38,7 +39,7 @@ export function renderTransactions(main) {
 
   wrap.appendChild(el(`
     <div class="searchbar">
-      <input type="search" id="txSearch" class="glass-input" placeholder="Pesquisar em todos os movimentos" value="${escapeHtml(UI.txQuery)}" autocomplete="off" enterkeyhint="search" aria-label="Pesquisar movimentos">
+      <input type="search" id="txSearch" class="input" placeholder="Pesquisar em todos os movimentos" value="${escapeHtml(UI.txQuery)}" autocomplete="off" enterkeyhint="search" aria-label="Pesquisar movimentos">
     </div>
   `));
 
@@ -79,7 +80,7 @@ export function renderTransactions(main) {
       results.appendChild(el(`<div class="day-head"><span>${list.length} resultado${list.length === 1 ? '' : 's'}</span><span>${total >= 0 ? '+' : ''}${formatKz(total)}</span></div>`));
     }
     if (!list.length) {
-      results.appendChild(el(`<div class="empty card"><p class="display">Nada por aqui</p><p>${searching ? 'Nenhum movimento corresponde à pesquisa.' : monthTx.length ? 'Nenhum movimento com este filtro.' : 'Ainda não há movimentos neste mês.'}</p>${searching ? '' : '<button type="button" class="btn btn-accent" data-action="open-tx-sheet">Adicionar movimento</button>'}</div>`));
+      results.appendChild(el(`<div class="empty card">${emptyArtHtml(searching ? 'search' : 'receipt')}<p class="display">Nada por aqui</p><p>${searching ? 'Nenhum movimento corresponde à pesquisa.' : monthTx.length ? 'Nenhum movimento com este filtro.' : 'Ainda não há movimentos neste mês.'}</p>${searching ? '' : '<button type="button" class="btn btn-accent" data-action="open-tx-sheet">Adicionar movimento</button>'}</div>`));
       return;
     }
     const days = {};
@@ -100,11 +101,11 @@ export function renderTransactions(main) {
   main.appendChild(wrap);
 }
 
-export function transactionRow(t) {
+function transactionRow(t) {
   const acc = STATE.accounts.length > 1 ? accountById(t.accountId) : null;
   const sub = [t.description ? t.category : '', acc ? escapeHtml(acc.name) : '', t.recurringId ? '↻ recorrente' : ''].filter(Boolean).join(' · ');
   return el(`
-    <div class="list-item" data-action="open-tx-sheet" data-id="${t.id}" style="cursor:pointer">
+    <div class="list-item" data-action="open-tx-sheet" data-id="${t.id}">
       ${catDotHtml(t.category, t.type)}
       <div class="list-item__body">
         <div class="list-item__title">${escapeHtml(t.description || t.category)}</div>
@@ -129,7 +130,7 @@ export function openTransactionSheet(existing, forcedType, draft) {
   const yesterday = localISO(new Date(Date.now() - 864e5));
 
   const body = el(`
-    <form class="stack" id="txForm" style="gap:16px">
+    <form class="stack" id="txForm">
       <div class="segmented" id="txTypeSeg">
         <button type="button" class="${type === 'income' ? 'active income' : ''}" data-type="income">Receita</button>
         <button type="button" class="${type === 'expense' ? 'active expense' : ''}" data-type="expense">Despesa</button>
@@ -143,20 +144,20 @@ export function openTransactionSheet(existing, forcedType, draft) {
       <div class="field">
         <label>Categoria</label>
         <div class="cat-scroll" id="txCatChips">
-          ${cats.map((c) => `<button type="button" class="chip ${c.name === activeCat ? 'active' : ''}" data-cat="${escapeHtml(c.name)}">${escapeHtml(c.name)}</button>`).join('')}
+          ${cats.map((c) => `<button type="button" class="chip ${c.name === activeCat ? 'active' : ''}" data-cat="${escapeHtml(c.name)}">${catDotHtml(c.name, type)}${escapeHtml(c.name)}</button>`).join('')}
         </div>
       </div>
 
       ${STATE.accounts.length > 1 ? `<div class="field">
         <label>Conta</label>
         <div class="hscroll" id="txAccChips">
-          ${STATE.accounts.map((a) => `<button type="button" class="chip ${a.id === accId ? 'active' : ''}" data-acc="${a.id}">${escapeHtml(a.name)}</button>`).join('')}
+          ${STATE.accounts.map((a) => `<button type="button" class="chip ${a.id === accId ? 'active' : ''}" data-acc="${a.id}">${accountDotHtml(a)}${escapeHtml(a.name)}</button>`).join('')}
         </div>
       </div>` : ''}
 
       <div class="field">
-        <label>Descrição <span style="font-weight:400;color:var(--text-dim)">(opcional)</span></label>
-        <input class="glass-input" type="text" name="description" placeholder="Ex: Almoço, Uber, Salário" value="${escapeHtml(descVal)}" enterkeyhint="done">
+        <label>Descrição <span class="opt">(opcional)</span></label>
+        <input class="input" type="text" name="description" placeholder="Ex: Almoço, Uber, Salário" value="${escapeHtml(descVal)}" enterkeyhint="done">
       </div>
 
       <div class="field">
@@ -165,10 +166,10 @@ export function openTransactionSheet(existing, forcedType, draft) {
           <button type="button" class="chip" data-quickdate="${todayISO()}">Hoje</button>
           <button type="button" class="chip" data-quickdate="${yesterday}">Ontem</button>
         </div>
-        <input class="glass-input" type="date" name="date" value="${dateVal}" required>
+        <input class="input" type="date" name="date" value="${dateVal}" required>
       </div>
 
-      <div class="sheet-actions stack" style="gap:8px">
+      <div class="sheet-actions">
         <button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : 'Guardar'}</button>
         ${existing ? `<button type="button" class="btn btn-block btn-danger" data-action="delete-tx" data-id="${existing.id}">Eliminar</button>` : ''}
       </div>
@@ -177,9 +178,7 @@ export function openTransactionSheet(existing, forcedType, draft) {
 
   const form = body;
   const syncQuickDates = () => qsa('[data-quickdate]', body).forEach((c) => c.classList.toggle('active', c.dataset.quickdate === form.date.value));
-  const fitAmount = () => { form.amount.style.width = Math.max(3, String(form.amount.value).length + 1) + 'ch'; };
-  fitAmount();
-  form.amount.addEventListener('input', fitAmount);
+  fitAmountInput(form.amount);
   syncQuickDates();
   form.date.addEventListener('input', syncQuickDates);
   qsa('[data-quickdate]', body).forEach((c) => c.addEventListener('click', () => { form.date.value = c.dataset.quickdate; syncQuickDates(); }));
@@ -216,7 +215,7 @@ export function openTransactionSheet(existing, forcedType, draft) {
       date: f.date.value,
       accountId: accChip ? accChip.dataset.acc : accId
     };
-    if (!record.amount || record.amount <= 0) { showToast('Informe um valor válido'); f.amount.focus(); return; }
+    if (!record.amount || record.amount <= 0) { showToast('Indica um valor válido', 'warn'); f.amount.focus(); return; }
     await DB.put('transactions', record);
     await loadState();
     closeSheet();

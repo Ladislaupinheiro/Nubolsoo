@@ -1,7 +1,7 @@
 /* =========================================================
    views/security-sheet.js — Bloqueio de privacidade por PIN: definições, bloqueio automático ao voltar do
    segundo plano, atraso crescente após tentativas erradas e ecrã de bloqueio.
-   NOTA HONESTA: o PIN impede que outra pessoa abra o app no teu telemóvel, mas NÃO cifra os dados guardados.
+   NOTA HONESTA: o PIN impede que outra pessoa abra a app no teu telemóvel, mas NÃO cifra os dados guardados.
    ========================================================= */
 
 import { el, qs, qsa } from '../core/dom.js';
@@ -14,7 +14,7 @@ import { showToast } from '../ui/toast.js';
 const LOCK_OPTIONS = [[0, 'Já'], [60000, '1 min'], [300000, '5 min']];
 const MAX_FREE_TRIES = 5;
 
-export function hasPin() { return !!(STATE.security && STATE.security.pinHash); }
+function hasPin() { return !!(STATE.security && STATE.security.pinHash); }
 const pinLength = () => (STATE.security && STATE.security.pinLength) || 4;
 const lockAfter = () => (STATE.security && STATE.security.lockAfterMs !== undefined ? STATE.security.lockAfterMs : 60000);
 
@@ -22,10 +22,10 @@ const lockAfter = () => (STATE.security && STATE.security.lockAfterMs !== undefi
 export function openSecuritySheet() {
   if (!hasPin()) { openPinFormSheet('create'); return; }
   const body = el(`
-    <div class="stack" style="gap:16px">
-      <p style="margin:0;font-size:14px;line-height:1.45;color:var(--text-muted)">O PIN impede que outra pessoa abra o Nubolso no teu telemóvel. Não cifra os dados guardados: para os proteger, mantém o telemóvel com código de desbloqueio.</p>
+    <div class="stack">
+      <p class="t-sub">O PIN impede que outra pessoa abra o Nubolso no teu telemóvel. Não cifra os dados guardados: para os proteger, mantém o telemóvel com código de desbloqueio.</p>
       <div class="field">
-        <label>Bloquear ao voltar ao app após</label>
+        <label>Bloquear ao voltar à app após</label>
         <div class="segmented" id="lockAfterSeg">
           ${LOCK_OPTIONS.map(([ms, label]) => `<button type="button" class="${lockAfter() === ms ? 'active neutral' : ''}" data-ms="${ms}">${label}</button>`).join('')}
         </div>
@@ -50,7 +50,7 @@ export function openPinFormSheet(mode) {
   const needsNew = mode === 'create' || mode === 'change';
   const body = el(`
     <form class="stack" id="pinForm">
-      ${needsCurrent ? `<div class="field"><label>PIN atual</label><input class="glass-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" name="current" required autocomplete="off"></div>` : ''}
+      ${needsCurrent ? `<div class="field"><label>PIN atual</label><input class="input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" name="current" required autocomplete="off"></div>` : ''}
       ${needsNew ? `
         <div class="field">
           <label>Tamanho do PIN</label>
@@ -59,8 +59,8 @@ export function openPinFormSheet(mode) {
             <button type="button" data-len="6">6 dígitos (mais seguro)</button>
           </div>
         </div>
-        <div class="field"><label>${mode === 'change' ? 'Novo PIN' : 'PIN'}</label><input class="glass-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" name="pin1" required autocomplete="off"></div>
-        <div class="field"><label>Confirmar PIN</label><input class="glass-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" name="pin2" required autocomplete="off"></div>
+        <div class="field"><label>${mode === 'change' ? 'Novo PIN' : 'PIN'}</label><input class="input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" name="pin1" required autocomplete="off"></div>
+        <div class="field"><label>Confirmar PIN</label><input class="input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" name="pin2" required autocomplete="off"></div>
       ` : ''}
       <div class="sheet-actions">
         <button type="submit" class="btn ${mode === 'disable' ? 'btn-danger' : 'btn-accent'} btn-block">${mode === 'disable' ? 'Desativar bloqueio' : mode === 'change' ? 'Guardar novo PIN' : 'Ativar bloqueio'}</button>
@@ -85,7 +85,7 @@ export function openPinFormSheet(mode) {
 
     if (needsCurrent) {
       const currentHash = await hashPin(f.current.value, STATE.security.pinSalt);
-      if (currentHash !== STATE.security.pinHash) { showToast('PIN atual incorreto'); return; }
+      if (currentHash !== STATE.security.pinHash) { showToast('PIN atual incorreto', 'warn'); return; }
     }
     if (mode === 'disable') {
       await DB.delete('settings', 'security');
@@ -94,8 +94,8 @@ export function openPinFormSheet(mode) {
       showToast('Bloqueio desativado');
       return;
     }
-    if (!new RegExp(`^\\d{${len}}$`).test(f.pin1.value)) { showToast(`O PIN deve ter ${len} dígitos`); return; }
-    if (f.pin1.value !== f.pin2.value) { showToast('Os PINs não coincidem'); return; }
+    if (!new RegExp(`^\\d{${len}}$`).test(f.pin1.value)) { showToast(`O PIN deve ter ${len} dígitos`, 'warn'); return; }
+    if (f.pin1.value !== f.pin2.value) { showToast('Os PINs não coincidem', 'warn'); return; }
 
     const salt = randomSalt();
     const hash = await hashPin(f.pin1.value, salt);
@@ -112,7 +112,7 @@ export function openPinFormSheet(mode) {
 /* ----------------------- Bloqueio automático ----------------------- */
 let hiddenAt = null;
 
-/** Liga o bloqueio ao ciclo de vida do app: ao voltar do segundo plano, pede o PIN se passou o tempo escolhido. */
+/** Liga o bloqueio ao ciclo de vida da app: ao voltar do segundo plano, pede o PIN se passou o tempo escolhido. */
 export function setupAutoLock() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }

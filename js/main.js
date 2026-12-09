@@ -15,6 +15,7 @@ import { setupAutoLock, showLockScreen } from './views/security-sheet.js';
 import { showUpdateBanner } from './app-update.js';
 import { processRecurring } from './core/recurring.js';
 import { requestPersistentStorage } from './data-io.js';
+import { shouldOnboard, startOnboarding } from './views/onboarding.js';
 
 // Liga a delegação de eventos (data-action) assim que a app arranca.
 import './actions.js';
@@ -25,6 +26,13 @@ window.addEventListener('beforeinstallprompt', (e) => {
 });
 
 window.addEventListener('hashchange', () => { routeFromHash(); render(); });
+
+// Barra compacta: aparece quando o título grande sai do ecrã.
+let scrolledFlag = false;
+window.addEventListener('scroll', () => {
+  const s = window.scrollY > 56;
+  if (s !== scrolledFlag) { scrolledFlag = s; document.body.classList.toggle('is-scrolled', s); }
+}, { passive: true });
 
 (async function init() {
   applyTheme(getStoredThemePref());
@@ -51,6 +59,8 @@ window.addEventListener('hashchange', () => { routeFromHash(); render(); });
 
   if (STATE.security && STATE.security.pinHash) {
     showLockScreen();
+  } else if (await shouldOnboard()) {
+    startOnboarding();
   }
 
   if ('serviceWorker' in navigator) {

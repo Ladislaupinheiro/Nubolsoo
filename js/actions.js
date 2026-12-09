@@ -51,7 +51,7 @@ document.addEventListener('click', async (e) => {
       await loadState();
       closeSheet();
       render();
-      showToast('Lançamento eliminado');
+      showToast('Movimento eliminado');
     }
     return;
   }
@@ -87,7 +87,7 @@ document.addEventListener('click', async (e) => {
     if (!rule) return;
     if (isOccurrencePaid(rule, date)) {
       await unsettleOccurrence(id, date);
-      showToast('Desfeito');
+      showToast('Desfeito', 'info');
     } else {
       await settleOccurrence(id, date);
       showToast(rule.type === 'income' ? 'Recebido — movimento criado' : 'Pago — despesa registada');
@@ -128,7 +128,7 @@ document.addEventListener('click', async (e) => {
     const person = personById(t.dataset.id);
     if (!person) return;
     const linked = debtsForPerson(person);
-    if (linked.length) { showToast('Esta pessoa tem kilapes ligados — elimina-os primeiro'); return; }
+    if (linked.length) { showToast('Esta pessoa tem kilapes ligados — elimina-os primeiro', 'warn'); return; }
     if (await askConfirm(`Eliminar ${escapeHtml(person.name)}?`, 'Eliminar')) {
       await DB.delete('people', person.id);
       await loadState();
@@ -175,9 +175,9 @@ document.addEventListener('click', async (e) => {
   }
   if (action === 'delete-account') {
     const id = t.dataset.id;
-    if (STATE.accounts.length <= 1) { showToast('Tem de existir pelo menos uma conta'); return; }
+    if (STATE.accounts.length <= 1) { showToast('Tem de existir pelo menos uma conta', 'warn'); return; }
     if (STATE.transactions.some((x) => x.accountId === id) || STATE.transfers.some((x) => x.fromId === id || x.toId === id) || STATE.recurring.some((x) => x.accountId === id)) {
-      showToast('Esta conta tem movimentos — não pode ser eliminada'); return;
+      showToast('Esta conta tem movimentos — não pode ser eliminada', 'warn'); return;
     }
     if (await askConfirm('Eliminar esta conta?')) {
       await DB.delete('accounts', id);
@@ -253,7 +253,7 @@ document.addEventListener('click', async (e) => {
   if (action === 'set-theme') { setThemePref(t.dataset.theme); closeSheet(); return; }
 
   if (action === 'export-data') { await exportData(); return; }
-  if (action === 'backup-snooze') { await snoozeBackupReminder(); render(); showToast('Lembro-te daqui a 7 dias'); return; }
+  if (action === 'backup-snooze') { await snoozeBackupReminder(); render(); showToast('Lembro-te daqui a 7 dias', 'info'); return; }
   if (action === 'trigger-import') { qs('#importInput').click(); return; }
   if (action === 'wipe-data') { wipeAllData(); return; }
   if (action === 'install-app') {

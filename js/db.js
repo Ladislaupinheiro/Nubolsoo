@@ -3,13 +3,12 @@
    Sem dependências externas. API baseada em Promises.
    ========================================================= */
 const DB_NAME = 'financas-db';
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 
 const STORES = {
   transactions: 'id',
   budgets: 'category',
   goals: 'id',
-  bills: 'id',
   investments: 'id',
   categories: 'id',
   debts: 'id',
@@ -34,6 +33,7 @@ function openDB() {
           db.createObjectStore(name, { keyPath });
         }
       });
+      if (db.objectStoreNames.contains('bills')) db.deleteObjectStore('bills'); // substituído por 'recurring'
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);

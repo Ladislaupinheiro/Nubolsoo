@@ -11,7 +11,7 @@ export function getStoredThemePref() {
   try { return localStorage.getItem(THEME_STORAGE_KEY) || 'system'; } catch (e) { return 'system'; }
 }
 
-export function resolveTheme(pref) {
+function resolveTheme(pref) {
   if (pref === 'system') {
     return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   }
@@ -22,7 +22,7 @@ export function applyTheme(pref) {
   const resolved = resolveTheme(pref);
   document.documentElement.setAttribute('data-theme', resolved);
   const meta = qs('meta[name="theme-color"]');
-  if (meta) meta.content = resolved === 'light' ? '#fbfcfe' : '#121316';
+  if (meta) meta.content = resolved === 'light' ? '#f4f2ee' : '#0c0c0e'; // = --bg de cada tema (app.css)
   UI.themePref = pref;
   UI.themeResolved = resolved;
 }

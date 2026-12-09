@@ -11,6 +11,7 @@ import { STATE, loadState } from '../core/state.js';
 import { render } from '../router.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
+import { fitAmountInput } from '../ui/widgets.js';
 
 export function openRecurringFormSheet(existing, forcedType, draft) {
   const type = forcedType || (existing ? existing.type : 'expense');
@@ -24,7 +25,7 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
     : (existing && existing.type === type ? existing.category : cats[0] && cats[0].name);
 
   const body = el(`
-    <form class="stack" id="recForm" style="gap:16px">
+    <form class="stack" id="recForm">
       <div class="segmented" id="recTypeSeg">
         <button type="button" class="${type === 'income' ? 'active income' : ''}" data-type="income">Receita</button>
         <button type="button" class="${type === 'expense' ? 'active expense' : ''}" data-type="expense">Despesa</button>
@@ -33,7 +34,7 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
         <span class="cur">Kz</span>
         <input type="number" inputmode="decimal" step="0.01" min="0" name="amount" placeholder="0" value="${d.amount !== undefined ? d.amount : (existing ? existing.amount : '')}" required aria-label="Valor em kwanzas">
       </div>
-      <div class="field"><label>Nome</label><input class="glass-input" type="text" name="description" placeholder="Ex: Renda, Internet, Salário, Netflix" value="${escapeHtml(d.description !== undefined ? d.description : (existing ? existing.description || '' : ''))}" required></div>
+      <div class="field"><label>Nome</label><input class="input" type="text" name="description" placeholder="Ex: Renda, Internet, Salário, Netflix" value="${escapeHtml(d.description !== undefined ? d.description : (existing ? existing.description || '' : ''))}" required></div>
       <div class="field">
         <label>Categoria</label>
         <div class="cat-scroll" id="recCatChips">
@@ -46,7 +47,7 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
           <button type="button" class="${!auto ? 'active neutral' : ''}" data-auto="0">${type === 'income' ? 'Eu confirmo' : 'Eu pago'}</button>
           <button type="button" class="${auto ? 'active neutral' : ''}" data-auto="1">Automático</button>
         </div>
-        <p id="recModeHint" style="margin:2px 2px 0;font-size:13px;color:var(--text-dim)"></p>
+        <p class="t-foot" id="recModeHint"></p>
       </div>
       <div class="field">
         <label>Repete</label>
@@ -54,11 +55,11 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
           ${Object.entries(FREQUENCY_LABELS).map(([k, v]) => `<button type="button" class="chip ${k === freq ? 'active' : ''}" data-freq="${k}">${v}</button>`).join('')}
         </div>
       </div>
-      ${STATE.accounts.length > 1 ? `<div class="field"><label>Conta</label><select class="glass-input" name="account">${STATE.accounts.map((a) => `<option value="${a.id}" ${a.id === accId ? 'selected' : ''}>${escapeHtml(a.name)}</option>`).join('')}</select></div>` : ''}
-      <div class="field"><label>Primeira data <span style="font-weight:400;color:var(--text-dim)">(define o dia)</span></label><input class="glass-input" type="date" name="start" value="${d.start || (existing ? existing.startDate : todayISO())}" required></div>
-      <div class="field"><label>Termina em <span style="font-weight:400;color:var(--text-dim)">(opcional)</span></label><input class="glass-input" type="date" name="end" value="${d.end !== undefined ? d.end : (existing && existing.endDate ? existing.endDate : '')}"></div>
-      ${existing ? `<label class="row" style="justify-content:flex-start;gap:10px;font-size:16px;min-height:44px"><input type="checkbox" name="active" style="width:22px;height:22px" ${existing.active !== false ? 'checked' : ''}> Ativa</label>` : ''}
-      <div class="sheet-actions stack" style="gap:8px">
+      ${STATE.accounts.length > 1 ? `<div class="field"><label>Conta</label><select class="input" name="account">${STATE.accounts.map((a) => `<option value="${a.id}" ${a.id === accId ? 'selected' : ''}>${escapeHtml(a.name)}</option>`).join('')}</select></div>` : ''}
+      <div class="field"><label>Primeira data <span class="opt">(define o dia)</span></label><input class="input" type="date" name="start" value="${d.start || (existing ? existing.startDate : todayISO())}" required></div>
+      <div class="field"><label>Termina em <span class="opt">(opcional)</span></label><input class="input" type="date" name="end" value="${d.end !== undefined ? d.end : (existing && existing.endDate ? existing.endDate : '')}"></div>
+      ${existing ? `<label class="check-row"><input type="checkbox" name="active" ${existing.active !== false ? 'checked' : ''}> Ativa</label>` : ''}
+      <div class="sheet-actions">
         <button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : 'Adicionar'}</button>
         ${existing ? `<button type="button" class="btn btn-block btn-danger" data-action="delete-recurring" data-id="${existing.id}">Eliminar</button>` : ''}
       </div>
@@ -75,9 +76,7 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
   };
   hint();
 
-  const fit = () => { form.amount.style.width = Math.max(3, String(form.amount.value).length + 1) + 'ch'; };
-  fit();
-  form.amount.addEventListener('input', fit);
+  fitAmountInput(form.amount);
 
   ['#recModeSeg button', '#recCatChips .chip', '#recFreqChips .chip'].forEach((sel) => {
     qsa(sel, body).forEach((item) => item.addEventListener('click', () => {
@@ -105,8 +104,8 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
     e.preventDefault();
     const f = e.target;
     const amount = parseFloat(f.amount.value);
-    if (!amount || amount <= 0) { showToast('Informe um valor válido'); return; }
-    if (f.end.value && f.end.value < f.start.value) { showToast('A data final é anterior ao início'); return; }
+    if (!amount || amount <= 0) { showToast('Indica um valor válido', 'warn'); return; }
+    if (f.end.value && f.end.value < f.start.value) { showToast('A data final é anterior ao início', 'warn'); return; }
     const chip = qs('#recCatChips .chip.active', body);
     const c = collect();
     const record = {

@@ -2,22 +2,22 @@
    charts.js — wrapper fino sobre ApexCharts
    A lib ApexCharts é carregada via <script> no index.html
    (window.ApexCharts). Este ficheiro apenas monta as opções
-   de cada gráfico usando os tokens de cor do styles.css.
+   de cada gráfico usando os tokens de cor do app.css.
    ========================================================= */
 
-/** Lê os design tokens (custom properties) definidos em styles.css */
+/** Lê os design tokens (custom properties) definidos em app.css */
 function chartTokens() {
   const css = getComputedStyle(document.documentElement);
   const v = (name) => css.getPropertyValue(name).trim();
   return {
     text: v('--text'),
-    dim: v('--text-dim'),
-    border: v('--border-soft'),
+    dim: v('--text-3'),
+    border: v('--line-strong'),
     surface: v('--surface'),
-    emerald: v('--emerald'),
-    rust: v('--rust'),
+    emerald: v('--pos'),
+    rust: v('--neg'),
     accent: v('--accent'),
-    mono: v('--font-mono')
+    mono: v('--font-text')
   };
 }
 
@@ -34,7 +34,7 @@ function baseOptions(extraChart) {
       ...extraChart
     },
     grid: { borderColor: t.border, strokeDashArray: 3, padding: { left: 8, right: 8 } },
-    tooltip: { theme: 'dark' }
+    tooltip: { theme: document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark' }
   };
 }
 
@@ -47,7 +47,7 @@ function renderDonutChart(container, data, centerLabel, formatter) {
   container.innerHTML = '';
   const total = data.reduce((s, d) => s + d.value, 0);
   if (total <= 0) {
-    container.innerHTML = '<p style="font-size:12.5px;color:var(--text-dim);text-align:center;padding:20px 0">Sem dados neste período.</p>';
+    container.innerHTML = '<p style="font-size:12.5px;color:var(--text-3);text-align:center;padding:20px 0">Sem dados neste período.</p>';
     return null;
   }
   const t = chartTokens();
@@ -161,39 +161,4 @@ function renderLineChart(container, points) {
   return chart;
 }
 
-/**
- * Renderiza um gráfico de linha com histórico + projeção (tracejada) dentro de `container`.
- * points: [{ label, value, projected }] — `projected: true` marca os pontos futuros.
- */
-function renderForecastChart(container, points) {
-  if (!container) return null;
-  container.innerHTML = '';
-  const t = chartTokens();
-  const firstProjIdx = points.findIndex((p) => p.projected);
-  const histSeries = points.map((p, i) => (p.projected ? null : p.value));
-  const projSeries = points.map((p, i) => (p.projected || i === firstProjIdx - 1 ? p.value : null));
-  const options = {
-    ...baseOptions({ type: 'line', height: 180 }),
-    series: [
-      { name: 'Histórico', data: histSeries },
-      { name: 'Projeção', data: projSeries }
-    ],
-    colors: [t.accent, t.dim],
-    stroke: { curve: 'straight', width: [2, 2], dashArray: [0, 5] },
-    dataLabels: { enabled: false },
-    markers: { size: 3, strokeWidth: 0 },
-    xaxis: {
-      categories: points.map((p) => p.label),
-      labels: { style: { colors: t.dim, fontSize: '10px', fontFamily: t.mono } },
-      axisBorder: { show: false },
-      axisTicks: { show: false }
-    },
-    yaxis: { labels: { show: false } },
-    legend: { show: false }
-  };
-  const chart = new ApexCharts(container, options);
-  chart.render();
-  return chart;
-}
-
-window.Charts = { renderDonutChart, renderBarChart, renderLineChart, renderForecastChart };
+window.Charts = { renderDonutChart, renderBarChart, renderLineChart };

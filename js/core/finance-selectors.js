@@ -6,7 +6,7 @@ import { monthItems } from './recurring.js';
 import { currentMonthKey, daysInMonth, localISO, shiftMonth } from './format.js';
 import { STATE } from './state.js';
 
-export function catColor(name, type) {
+function catColor(name, type) {
   const found = STATE.categories.find((c) => c.type === type && c.name === name);
   return found ? found.color : '#8fa396';
 }
@@ -33,10 +33,9 @@ export function investmentMoveDelta(m) { return m.kind === 'resgate' ? -m.amount
 /** Efeito de um movimento no dinheiro da conta: aporte sai, resgate entra, rendimento não mexe na conta. */
 function investmentMoveCash(m) { return !m.accountId ? 0 : m.kind === 'aporte' ? -m.amount : m.kind === 'resgate' ? m.amount : 0; }
 
-/** Valor do ativo = valor inicial + movimentos (até uma data ISO, se dada). Compatível com registos antigos (campo value). */
+/** Valor do ativo = valor inicial + movimentos (até uma data ISO, se dada). */
 export function investmentValue(inv, untilISO) {
-  const base = inv.openingValue !== undefined ? inv.openingValue : (inv.value || 0);
-  return base + (inv.moves || []).filter((m) => !untilISO || m.date <= untilISO).reduce((s, m) => s + investmentMoveDelta(m), 0);
+  return (inv.openingValue || 0) + (inv.moves || []).filter((m) => !untilISO || m.date <= untilISO).reduce((s, m) => s + investmentMoveDelta(m), 0);
 }
 
 /** Dinheiro que entrou/saiu das contas sem ser receita nem despesa: aportes/resgates de investimentos e kilapes
@@ -72,7 +71,7 @@ export function totalInvestments(untilISO) { return STATE.investments.reduce((s,
 
 export function netWorth() { return totalBalance() + totalInvestments(); }
 
-export function balanceUpToMonthEnd(key) {
+function balanceUpToMonthEnd(key) {
   const opening = STATE.accounts.reduce((s, a) => s + (a.openingBalance || 0), 0);
   return opening + STATE.transactions
     .filter((t) => t.date.slice(0, 7) <= key)
@@ -81,12 +80,6 @@ export function balanceUpToMonthEnd(key) {
 
 /** Património (contas + investimentos) no fim de um mês. */
 export function netWorthAtMonthEnd(key) { return balanceUpToMonthEnd(key) + totalInvestments(key + '-31'); }
-
-/** Custos fixos por mês: soma das regras ativas de despesa, normalizadas para mensal (semanal ×52/12, anual ÷12). */
-export function totalFixedExpenses() {
-  const f = { monthly: 1, weekly: 52 / 12, yearly: 1 / 12 };
-  return STATE.recurring.filter((r) => r.type === 'expense' && r.active !== false).reduce((s, r) => s + r.amount * (f[r.frequency] || 1), 0);
-}
 
 /** Ranking de categorias do mês, com variação % face ao mês anterior. */
 export function categoryBreakdown(mKey) {
