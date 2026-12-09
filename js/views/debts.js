@@ -2,10 +2,11 @@
    views/debts.js — Vista de Dívidas & Kilapes.
    ========================================================= */
 
-import { debtStatus, paymentsForDebt, personById, personTrustBadge, sortDebtsForList, totalOwedByMe, totalOwedToMe, whatsappReminderUrl } from '../core/debt-selectors.js';
+import { debtStatus, paymentsForDebt, personById, sortDebtsForList, totalOwedByMe, totalOwedToMe, whatsappReminderUrl } from '../core/debt-selectors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { formatKz, todayISO } from '../core/format.js';
 import { iconChevronRight, iconHandshake, iconPlus, iconUsers } from '../core/icons.js';
+import { accountBalance } from '../core/finance-selectors.js';
 import { STATE, loadState } from '../core/state.js';
 import { render } from '../router.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
@@ -20,11 +21,6 @@ export function debtRow(d) {
   const sub = [];
   if (d.remainingAmount < d.originalAmount && !d.settled) sub.push(`de ${formatKz(d.originalAmount)}`);
   if (d.dueDate) sub.push(d.dueDate.split('-').reverse().join('/'));
-  const trust = d.direction === 'a_receber' ? personTrustBadge(d) : null;
-  if (trust) {
-    const emoji = trust.cls === 'paid' ? '🟢' : trust.cls === 'pending' ? '🟡' : '🔴';
-    sub.push(`${emoji} ${trust.label}`);
-  }
   return el(`
     <div class="list-item" data-action="open-debt-sheet" data-id="${d.id}" style="cursor:pointer">
       ${catDotHtml(d.person, d.direction === 'devo' ? 'expense' : 'income')}
@@ -66,7 +62,7 @@ export function renderDebts(main) {
   wrap.appendChild(receberCard);
   const receberHolder = qs('#debtsReceberList', receberCard);
   if (!receberList.length) {
-    receberHolder.appendChild(el(`<div class="empty"><p class="display">Ninguém te deve nada</p><p>Vendeste a fiado ou emprestaste dinheiro? Toca em + para registar.</p></div>`));
+    receberHolder.appendChild(el(`<div class="empty"><p class="display">Ninguém te deve nada</p><p>Vendeste a fiado ou emprestaste dinheiro? Toca em “Novo” no topo para registar.</p></div>`));
   } else {
     receberList.forEach((d) => receberHolder.appendChild(debtRow(d)));
   }
@@ -76,7 +72,7 @@ export function renderDebts(main) {
   wrap.appendChild(devoCard);
   const devoHolder = qs('#debtsDevoList', devoCard);
   if (!devoList.length) {
-    devoHolder.appendChild(el(`<div class="empty"><p class="display">Não deves nada a ninguém</p><p>Se tens algum kilape em aberto, toca em + para registar.</p></div>`));
+    devoHolder.appendChild(el(`<div class="empty"><p class="display">Não deves nada a ninguém</p><p>Se tens algum kilape em aberto, toca em “Novo” no topo.</p></div>`));
   } else {
     devoList.forEach((d) => devoHolder.appendChild(debtRow(d)));
   }
@@ -115,6 +111,14 @@ export function openDebtSheet(existing, forcedDirection, forcedPersonId) {
         <div class="field">
           <label>Data combinada (opcional)</label>
           <input class="glass-input" type="date" name="dueDate" value="${existing && existing.dueDate ? existing.dueDate : ''}">
+        </div>
+        <div class="field">
+          <label>${direction === 'devo' ? 'O dinheiro entrou em' : 'O dinheiro saiu de'}</label>
+          <select class="glass-input" name="accountId">
+            <option value="">Nenhuma conta (venda a fiado / já registado)</option>
+            ${STATE.accounts.map((a) => `<option value="${a.id}" ${existing && existing.accountId === a.id ? 'selected' : ''}>${escapeHtml(a.name)}</option>`).join('')}
+          </select>
+          <span style="font-size:12px;color:var(--text-dim)">Se escolheres uma conta, o saldo dela ajusta-se à data de registo. Não conta como receita nem despesa.</span>
         </div>
         <div class="field">
           <label>Nota (opcional)</label>
@@ -171,6 +175,7 @@ export function openDebtSheet(existing, forcedDirection, forcedPersonId) {
     record.phone = person.phone || '';
     record.dueDate = f.dueDate.value || null;
     record.note = f.note.value.trim();
+    record.accountId = f.accountId.value || null;
     if (!hasPayments) {
       record.originalAmount = amount;
       record.remainingAmount = amount;
@@ -214,6 +219,13 @@ export function openDebtPaymentSheet(debtId) {
         <input class="glass-input" type="number" inputmode="decimal" step="0.01" min="0.01" max="${debt.remainingAmount}" name="amount" value="${debt.remainingAmount}" required autofocus>
       </div>
       <div class="field">
+        <label>${debt.direction === 'devo' ? 'Pago a partir de' : 'Recebido em'}</label>
+        <select class="glass-input" name="accountId">
+          <option value="">Não mexer em nenhuma conta</option>
+          ${STATE.accounts.map((a) => `<option value="${a.id}" ${a.id === (debt.accountId || (STATE.accounts[0] && STATE.accounts[0].id)) ? 'selected' : ''}>${escapeHtml(a.name)} (${formatKz(accountBalance(a.id))})</option>`).join('')}
+        </select>
+      </div>
+      <div class="field">
         <label>Data</label>
         <input class="glass-input" type="date" name="date" value="${todayISO()}">
       </div>
@@ -230,7 +242,7 @@ export function openDebtPaymentSheet(debtId) {
     let amount = parseFloat(f.amount.value) || 0;
     if (amount <= 0) { showToast('Informa um valor válido'); return; }
     amount = Math.min(amount, debt.remainingAmount);
-    const payment = { id: DB.uid(), debtId, amount, date: f.date.value || todayISO(), note: f.note.value.trim() };
+    const payment = { id: DB.uid(), debtId, amount, date: f.date.value || todayISO(), note: f.note.value.trim(), accountId: f.accountId.value || null };
     await DB.put('debtPayments', payment);
     debt.remainingAmount = Math.round((debt.remainingAmount - amount) * 100) / 100;
     if (debt.remainingAmount <= 0) { debt.remainingAmount = 0; debt.settled = true; debt.settledAt = payment.date; }

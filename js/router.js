@@ -21,19 +21,19 @@ export function render() {
   renderSidebar();
   const main = qs('#main');
   main.innerHTML = '';
-  const fab = qs('#fab');
-  fab.hidden = false;
+  const fab = qs('#fab'); // botão flutuante substituído pelo separador central + ação no cabeçalho
+  fab.hidden = true;
 
   switch (UI.tab) {
-    case 'dashboard': renderDashboard(main); fab.dataset.action = 'open-tx-sheet'; fab.title = 'Novo lançamento'; break;
-    case 'transacoes': renderTransactions(main); fab.dataset.action = 'open-tx-sheet'; fab.title = 'Novo lançamento'; break;
-    case 'orcamento': renderBudget(main); fab.hidden = true; break;
-    case 'metas': renderGoals(main); fab.dataset.action = 'open-goal-sheet'; fab.title = 'Nova meta'; break;
-    case 'contas': renderBills(main); fab.dataset.action = 'open-bill-sheet'; fab.title = 'Nova conta'; break;
-    case 'dividas': renderDebts(main); fab.dataset.action = 'open-debt-sheet'; fab.title = 'Novo kilape'; break;
-    case 'investimentos': renderInvestments(main); fab.dataset.action = 'open-investment-sheet'; fab.title = 'Novo ativo'; break;
-    case 'bi': renderBI(main); fab.hidden = true; break;
-    default: renderDashboard(main); fab.dataset.action = 'open-tx-sheet';
+    case 'dashboard': renderDashboard(main); break;
+    case 'transacoes': renderTransactions(main); break;
+    case 'orcamento': renderBudget(main); break;
+    case 'metas': renderGoals(main); break;
+    case 'contas': renderBills(main); break;
+    case 'dividas': renderDebts(main); break;
+    case 'investimentos': renderInvestments(main); break;
+    case 'bi': renderBI(main); break;
+    default: renderDashboard(main);
   }
 }
 

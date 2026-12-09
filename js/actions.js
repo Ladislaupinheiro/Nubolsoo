@@ -5,29 +5,31 @@
    sua responsabilidade (SRP): interpretar a ação, não executá-la.
    ========================================================= */
 
-import { shiftMonth } from './core/format.js';
+import { amountsHidden, setAmountsHidden, shiftMonth } from './core/format.js';
 import { STATE, UI } from './core/state.js';
 import { applyPendingUpdate, hideUpdateBanner } from './app-update.js';
-import { exportData, importDataFromFile, wipeAllData } from './data-io.js';
+import { exportData, importDataFromFile, snoozeBackupReminder, wipeAllData } from './data-io.js';
 import { render } from './router.js';
-import { closeSheet } from './ui/sheet.js';
+import { askConfirm, closeSheet } from './ui/sheet.js';
 import { showToast } from './ui/toast.js';
-import { qs } from './core/dom.js';
+import { escapeHtml, qs } from './core/dom.js';
 import { setThemePref } from './core/theme.js';
 import { openThemeSheet } from './views/theme-sheet.js';
 import { openProfileSheet } from './views/profile.js';
 import { openCategoriesSheet, openCategorySheet } from './views/categories.js';
-import { openSecuritySheet, openPinFormSheet } from './views/security-sheet.js';
+import { openSecuritySheet, openPinFormSheet, showLockScreen } from './views/security-sheet.js';
 import { setTab } from './views/nav.js';
 import { openTransactionSheet } from './views/transactions.js';
-import { openBudgetEditSheet } from './views/budget.js';
+import { openBudgetEditSheet, suggestBudgets } from './views/budget.js';
 import { openGoalSheet } from './views/goals.js';
-import { openBillSheet } from './views/bills.js';
 import { openDebtSheet, openDebtPaymentSheet } from './views/debts.js';
 import { paymentsForDebt, personById, debtsForPerson } from './core/debt-selectors.js';
 import { openPeopleSheet, openPersonDetailSheet, openPersonSheet } from './views/people.js';
-import { openInvestmentSheet } from './views/investments.js';
+import { openInvestmentDetail, openInvestmentMoveSheet, openInvestmentSheet } from './views/investments.js';
 import { loadState } from './core/state.js';
+import { openAccountsSheet, openAccountSheet, openTransferSheet } from './views/accounts.js';
+import { openRecurringFormSheet } from './views/recurring.js';
+import { isOccurrencePaid, settleOccurrence, unsettleOccurrence } from './core/recurring.js';
 
 document.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-action]');
@@ -35,7 +37,7 @@ document.addEventListener('click', async (e) => {
   const action = t.dataset.action;
 
   if (action === 'nav') { e.preventDefault(); setTab(t.dataset.tab); return; }
-  if (action === 'nav-more') { closeSheet(); UI.tab = t.dataset.tab; location.hash = '#/' + UI.tab; render(); return; }
+  if (action === 'nav-more') { closeSheet(); UI.tab = t.dataset.tab; location.hash = '#/' + UI.tab; render(); window.scrollTo(0, 0); return; }
   if (action === 'close-sheet') { closeSheet(); return; }
 
   if (action === 'open-tx-sheet') {
@@ -44,7 +46,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (action === 'delete-tx') {
-    if (confirm('Eliminar este lançamento?')) {
+    if (await askConfirm('Eliminar este lançamento?')) {
       await DB.delete('transactions', t.dataset.id);
       await loadState();
       closeSheet();
@@ -59,6 +61,8 @@ document.addEventListener('click', async (e) => {
 
   if (action === 'budget-month-prev') { UI.budgetMonth = shiftMonth(UI.budgetMonth, -1); render(); return; }
   if (action === 'budget-month-next') { UI.budgetMonth = shiftMonth(UI.budgetMonth, 1); render(); return; }
+  if (action === 'budget-toggle-all') { UI.budgetShowAll = !UI.budgetShowAll; render(); return; }
+  if (action === 'budget-suggest') { await suggestBudgets(); return; }
   if (action === 'edit-budget') { openBudgetEditSheet(t.dataset.cat); return; }
 
   if (action === 'open-goal-sheet') {
@@ -67,7 +71,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (action === 'delete-goal') {
-    if (confirm('Eliminar esta meta?')) {
+    if (await askConfirm('Eliminar esta meta?')) {
       await DB.delete('goals', t.dataset.id);
       await loadState();
       closeSheet();
@@ -77,28 +81,17 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
-  if (action === 'open-bill-sheet') {
-    const b = t.dataset.id ? STATE.bills.find((x) => x.id === t.dataset.id) : null;
-    openBillSheet(b);
-    return;
-  }
-  if (action === 'delete-bill') {
-    if (confirm('Eliminar esta conta?')) {
-      await DB.delete('bills', t.dataset.id);
-      await loadState();
-      closeSheet();
-      render();
-      showToast('Conta eliminada');
+  if (action === 'pay-occurrence') {
+    const { id, date } = t.dataset;
+    const rule = STATE.recurring.find((r) => r.id === id);
+    if (!rule) return;
+    if (isOccurrencePaid(rule, date)) {
+      await unsettleOccurrence(id, date);
+      showToast('Desfeito');
+    } else {
+      await settleOccurrence(id, date);
+      showToast(rule.type === 'income' ? 'Recebido — movimento criado' : 'Pago — despesa registada');
     }
-    return;
-  }
-  if (action === 'toggle-bill-paid') {
-    const b = STATE.bills.find((x) => x.id === t.dataset.id);
-    b.paidMonths = b.paidMonths || [];
-    const idx = b.paidMonths.indexOf(UI.billsMonth);
-    if (idx >= 0) b.paidMonths.splice(idx, 1); else b.paidMonths.push(UI.billsMonth);
-    await DB.put('bills', b);
-    await loadState();
     render();
     return;
   }
@@ -112,7 +105,7 @@ document.addEventListener('click', async (e) => {
   }
   if (action === 'open-debt-payment-sheet') { openDebtPaymentSheet(t.dataset.id); return; }
   if (action === 'delete-debt') {
-    if (confirm('Eliminar este kilape? O histórico de abatimentos também será apagado.')) {
+    if (await askConfirm('Eliminar este kilape? O histórico de abatimentos também será apagado.')) {
       const payments = paymentsForDebt(t.dataset.id);
       for (const p of payments) await DB.delete('debtPayments', p.id);
       await DB.delete('debts', t.dataset.id);
@@ -136,7 +129,7 @@ document.addEventListener('click', async (e) => {
     if (!person) return;
     const linked = debtsForPerson(person);
     if (linked.length) { showToast('Esta pessoa tem kilapes ligados — elimina-os primeiro'); return; }
-    if (confirm(`Eliminar ${person.name}?`)) {
+    if (await askConfirm(`Eliminar ${escapeHtml(person.name)}?`, 'Eliminar')) {
       await DB.delete('people', person.id);
       await loadState();
       closeSheet();
@@ -151,8 +144,21 @@ document.addEventListener('click', async (e) => {
     openInvestmentSheet(i);
     return;
   }
+  if (action === 'open-investment-detail') { openInvestmentDetail(t.dataset.id); return; }
+  if (action === 'open-investment-move') { openInvestmentMoveSheet(t.dataset.id, t.dataset.kind); return; }
+  if (action === 'delete-investment-move') {
+    const inv = STATE.investments.find((x) => x.id === t.dataset.id);
+    if (inv && await askConfirm('Eliminar este movimento?')) {
+      await DB.put('investments', { ...inv, moves: (inv.moves || []).filter((m) => m.id !== t.dataset.move) });
+      await loadState();
+      render();
+      openInvestmentDetail(inv.id);
+      showToast('Movimento eliminado');
+    }
+    return;
+  }
   if (action === 'delete-investment') {
-    if (confirm('Eliminar este ativo?')) {
+    if (await askConfirm('Eliminar este ativo?')) {
       await DB.delete('investments', t.dataset.id);
       await loadState();
       closeSheet();
@@ -162,9 +168,57 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
+  if (action === 'open-accounts-sheet') { openAccountsSheet(); return; }
+  if (action === 'open-account-sheet') {
+    openAccountSheet(t.dataset.id ? STATE.accounts.find((a) => a.id === t.dataset.id) : null);
+    return;
+  }
+  if (action === 'delete-account') {
+    const id = t.dataset.id;
+    if (STATE.accounts.length <= 1) { showToast('Tem de existir pelo menos uma conta'); return; }
+    if (STATE.transactions.some((x) => x.accountId === id) || STATE.transfers.some((x) => x.fromId === id || x.toId === id) || STATE.recurring.some((x) => x.accountId === id)) {
+      showToast('Esta conta tem movimentos — não pode ser eliminada'); return;
+    }
+    if (await askConfirm('Eliminar esta conta?')) {
+      await DB.delete('accounts', id);
+      await loadState();
+      closeSheet();
+      openAccountsSheet();
+      render();
+      showToast('Conta eliminada');
+    }
+    return;
+  }
+  if (action === 'open-transfer-sheet') { openTransferSheet(); return; }
+  if (action === 'delete-transfer') {
+    if (await askConfirm('Eliminar esta transferência?')) {
+      await DB.delete('transfers', t.dataset.id);
+      await loadState();
+      closeSheet();
+      openAccountsSheet();
+      render();
+      showToast('Transferência eliminada');
+    }
+    return;
+  }
+
+  if (action === 'open-recurring-form') {
+    openRecurringFormSheet(t.dataset.id ? STATE.recurring.find((r) => r.id === t.dataset.id) : null);
+    return;
+  }
+  if (action === 'delete-recurring') {
+    if (await askConfirm('Eliminar esta conta fixa? Os movimentos já criados são mantidos.')) {
+      await DB.delete('recurring', t.dataset.id);
+      await loadState();
+      closeSheet();
+      render();
+      showToast('Conta fixa eliminada');
+    }
+    return;
+  }
+
   if (action === 'bi-section') { UI.biSection = t.dataset.value; render(); return; }
   if (action === 'bi-range') { UI.biRangeMonths = parseInt(t.dataset.value, 10); render(); return; }
-  if (action === 'bi-proj-range') { UI.biProjMonths = parseInt(t.dataset.value, 10); render(); return; }
   if (action === 'bi-cat-month-prev') { UI.biCatMonth = shiftMonth(UI.biCatMonth, -1); render(); return; }
   if (action === 'bi-cat-month-next') { UI.biCatMonth = shiftMonth(UI.biCatMonth, 1); render(); return; }
 
@@ -179,7 +233,7 @@ document.addEventListener('click', async (e) => {
     const msg = inUse
       ? 'Esta categoria já tem lançamentos associados. Eles manterão o nome da categoria, mas ela deixará de aparecer nas listas. Eliminar mesmo assim?'
       : 'Eliminar esta categoria?';
-    if (confirm(msg)) {
+    if (await askConfirm(msg)) {
       await DB.delete('categories', t.dataset.id);
       await loadState();
       closeSheet();
@@ -190,13 +244,16 @@ document.addEventListener('click', async (e) => {
   }
 
   if (action === 'open-security-sheet') { openSecuritySheet(); return; }
+  if (action === 'lock-now') { showLockScreen(); return; }
+  if (action === 'toggle-privacy') { setAmountsHidden(!amountsHidden()); render(); return; }
   if (action === 'open-pin-form') { openPinFormSheet(t.dataset.mode); return; }
 
   if (action === 'open-profile-sheet') { openProfileSheet(); return; }
   if (action === 'open-theme-sheet') { openThemeSheet(); return; }
   if (action === 'set-theme') { setThemePref(t.dataset.theme); closeSheet(); return; }
 
-  if (action === 'export-data') { exportData(); return; }
+  if (action === 'export-data') { await exportData(); return; }
+  if (action === 'backup-snooze') { await snoozeBackupReminder(); render(); showToast('Lembro-te daqui a 7 dias'); return; }
   if (action === 'trigger-import') { qs('#importInput').click(); return; }
   if (action === 'wipe-data') { wipeAllData(); return; }
   if (action === 'install-app') {

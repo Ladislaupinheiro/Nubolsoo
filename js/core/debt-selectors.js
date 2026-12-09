@@ -22,18 +22,6 @@ export function debtStatus(d) {
   return d.dueDate < todayISO() ? 'overdue' : 'pending';
 }
 
-/** Score de confiança: com base no histórico de kilapes já liquidados desta pessoa (só faz sentido para "a_receber") */
-export function personTrustBadge(d) {
-  const settledOnes = STATE.debts.filter((x) => x.direction === 'a_receber' && x.settled &&
-    (d.personId ? x.personId === d.personId : x.person === d.person));
-  if (settledOnes.length < 2) return null; // histórico curto demais para dizer algo útil
-  const onTime = settledOnes.filter((x) => !x.dueDate || !x.settledAt || x.settledAt <= x.dueDate).length;
-  const ratio = onTime / settledOnes.length;
-  if (ratio >= 0.8) return { label: 'Bom pagador', cls: 'paid' };
-  if (ratio >= 0.5) return { label: 'Pagamentos irregulares', cls: 'pending' };
-  return { label: 'Atrasos frequentes', cls: 'overdue' };
-}
-
 /* ----------------------- Pessoas ----------------------- */
 export function personById(id) { return STATE.people.find((p) => p.id === id) || null; }
 

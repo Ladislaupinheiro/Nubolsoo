@@ -11,8 +11,10 @@ import { render, routeFromHash } from './router.js';
 import { renderTopbar } from './views/topbar.js';
 import { openTransactionSheet } from './views/transactions.js';
 import { openGoalSheet } from './views/goals.js';
-import { showLockScreen } from './views/security-sheet.js';
+import { setupAutoLock, showLockScreen } from './views/security-sheet.js';
 import { showUpdateBanner } from './app-update.js';
+import { processRecurring } from './core/recurring.js';
+import { requestPersistentStorage } from './data-io.js';
 
 // Liga a delegação de eventos (data-action) assim que a app arranca.
 import './actions.js';
@@ -32,8 +34,11 @@ window.addEventListener('hashchange', () => { routeFromHash(); render(); });
     });
   }
 
+  setupAutoLock();
   routeFromHash();
   await loadState();
+  await processRecurring();
+  requestPersistentStorage();
   render();
 
   // App Shortcuts (long-press no ícone) chegam com ?action=... na URL
@@ -85,3 +90,9 @@ window.addEventListener('hashchange', () => { routeFromHash(); render(); });
     }
   }
 })();
+
+// Ao voltar à app (ex.: aberta há dias em segundo plano), gera os recorrentes entretanto vencidos.
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible') return;
+  if (await processRecurring()) render();
+});

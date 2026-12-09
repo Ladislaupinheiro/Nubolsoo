@@ -7,7 +7,7 @@ import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { catList } from '../core/finance-selectors.js';
 import { STATE, loadState } from '../core/state.js';
 import { render } from '../router.js';
-import { closeSheet, openSheet } from '../ui/sheet.js';
+import { askConfirm, closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { catDotHtml } from '../ui/widgets.js';
 
@@ -66,6 +66,11 @@ export function openCategorySheet(existing, forcedType) {
         </div>
       </div>
       <button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : 'Adicionar categoria'}</button>
+      ${existing && STATE.categories.filter((c) => c.type === type && c.id !== existing.id).length ? `
+        <div class="field" style="margin-top:8px"><label>Arrumar: fundir noutra categoria</label>
+          <select class="glass-input" name="mergeInto"><option value="">Escolher categoria…</option>${STATE.categories.filter((c) => c.type === type && c.id !== existing.id).map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}</select>
+          <button type="button" class="btn btn-block" id="mergeBtn" style="margin-top:8px">Fundir</button>
+        </div>` : ''}
       ${existing ? `<button type="button" class="btn btn-danger btn-block" data-action="delete-category" data-id="${existing.id}">Eliminar categoria</button>` : ''}
     </form>
   `);
@@ -84,6 +89,21 @@ export function openCategorySheet(existing, forcedType) {
       sw.classList.add('active');
     });
   });
+
+  const mergeBtn = qs('#mergeBtn', body);
+  if (mergeBtn) {
+    mergeBtn.addEventListener('click', async () => {
+      const target = STATE.categories.find((c) => c.id === body.mergeInto.value);
+      if (!target) { showToast('Escolhe a categoria de destino'); return; }
+      const ok = await askConfirm(`Passar todos os movimentos de <b>${escapeHtml(existing.name)}</b> para <b>${escapeHtml(target.name)}</b> e eliminar “${escapeHtml(existing.name)}”?`, 'Fundir');
+      if (!ok) return;
+      await mergeCategories(existing, target);
+      closeSheet();
+      openCategoriesSheet();
+      render();
+      showToast('Categorias fundidas');
+    });
+  }
 
   body.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -107,4 +127,21 @@ export function openCategorySheet(existing, forcedType) {
   });
 
   openSheet(existing ? 'Editar categoria' : 'Nova categoria', body);
+}
+
+/** Passa movimentos, regras recorrentes e limite de orçamento de `src` para `dst` e elimina `src`. */
+async function mergeCategories(src, dst) {
+  for (const t of STATE.transactions.filter((x) => x.type === src.type && x.category === src.name)) {
+    await DB.put('transactions', { ...t, category: dst.name });
+  }
+  for (const r of STATE.recurring.filter((x) => x.type === src.type && x.category === src.name)) {
+    await DB.put('recurring', { ...r, category: dst.name });
+  }
+  if (src.type === 'expense') {
+    const srcLimit = STATE.budgets[src.name] || 0;
+    if (srcLimit) await DB.put('budgets', { category: dst.name, limit: (STATE.budgets[dst.name] || 0) + srcLimit });
+    await DB.delete('budgets', src.name);
+  }
+  await DB.delete('categories', src.id);
+  await loadState();
 }

@@ -3,7 +3,7 @@
    Sem dependências externas. API baseada em Promises.
    ========================================================= */
 const DB_NAME = 'financas-db';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 const STORES = {
   transactions: 'id',
@@ -15,6 +15,9 @@ const STORES = {
   debts: 'id',
   debtPayments: 'id',
   people: 'id',
+  accounts: 'id',
+  transfers: 'id',
+  recurring: 'id',
   settings: 'key'
 };
 

@@ -1,5 +1,7 @@
 /* =========================================================
-   views/security-sheet.js — Definições de segurança (PIN) e ecrã de bloqueio.
+   views/security-sheet.js — Bloqueio de privacidade por PIN: definições, bloqueio automático ao voltar do
+   segundo plano, atraso crescente após tentativas erradas e ecrã de bloqueio.
+   NOTA HONESTA: o PIN impede que outra pessoa abra o app no teu telemóvel, mas NÃO cifra os dados guardados.
    ========================================================= */
 
 import { el, qs, qsa } from '../core/dom.js';
@@ -9,15 +11,37 @@ import { STATE } from '../core/state.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 
+const LOCK_OPTIONS = [[0, 'Já'], [60000, '1 min'], [300000, '5 min']];
+const MAX_FREE_TRIES = 5;
+
+export function hasPin() { return !!(STATE.security && STATE.security.pinHash); }
+const pinLength = () => (STATE.security && STATE.security.pinLength) || 4;
+const lockAfter = () => (STATE.security && STATE.security.lockAfterMs !== undefined ? STATE.security.lockAfterMs : 60000);
+
+/* ----------------------- Definições ----------------------- */
 export function openSecuritySheet() {
-  if (!STATE.security) { openPinFormSheet('create'); return; }
+  if (!hasPin()) { openPinFormSheet('create'); return; }
   const body = el(`
-    <div class="stack">
-      <p style="font-size:12.5px;color:var(--text-dim)">O bloqueio por PIN pede um código de 4 dígitos sempre que abres o Nubolso.</p>
+    <div class="stack" style="gap:16px">
+      <p style="margin:0;font-size:14px;line-height:1.45;color:var(--text-muted)">O PIN impede que outra pessoa abra o Nubolso no teu telemóvel. Não cifra os dados guardados: para os proteger, mantém o telemóvel com código de desbloqueio.</p>
+      <div class="field">
+        <label>Bloquear ao voltar ao app após</label>
+        <div class="segmented" id="lockAfterSeg">
+          ${LOCK_OPTIONS.map(([ms, label]) => `<button type="button" class="${lockAfter() === ms ? 'active neutral' : ''}" data-ms="${ms}">${label}</button>`).join('')}
+        </div>
+      </div>
+      <button type="button" class="btn btn-block" data-action="lock-now">Bloquear agora</button>
       <button type="button" class="btn btn-block" data-action="open-pin-form" data-mode="change">Alterar PIN</button>
-      <button type="button" class="btn btn-block btn-danger" data-action="open-pin-form" data-mode="disable">Desativar bloqueio por PIN</button>
+      <button type="button" class="btn btn-block btn-danger" data-action="open-pin-form" data-mode="disable">Desativar bloqueio</button>
     </div>
   `);
+  qsa('#lockAfterSeg button', body).forEach((btn) => btn.addEventListener('click', async () => {
+    const record = { ...STATE.security, lockAfterMs: Number(btn.dataset.ms) };
+    await DB.put('settings', record);
+    STATE.security = record;
+    qsa('#lockAfterSeg button', body).forEach((b) => b.classList.remove('active', 'neutral'));
+    btn.classList.add('active', 'neutral');
+  }));
   openSheet('Segurança', body);
 }
 
@@ -26,14 +50,34 @@ export function openPinFormSheet(mode) {
   const needsNew = mode === 'create' || mode === 'change';
   const body = el(`
     <form class="stack" id="pinForm">
-      ${needsCurrent ? `<div class="field"><label>PIN atual</label><input class="glass-input" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" name="current" required autofocus></div>` : ''}
+      ${needsCurrent ? `<div class="field"><label>PIN atual</label><input class="glass-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" name="current" required autocomplete="off"></div>` : ''}
       ${needsNew ? `
-        <div class="field"><label>${mode === 'change' ? 'Novo PIN' : 'PIN'} (4 dígitos)</label><input class="glass-input" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" name="pin1" required ${needsCurrent ? '' : 'autofocus'}></div>
-        <div class="field"><label>Confirmar PIN</label><input class="glass-input" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" name="pin2" required></div>
+        <div class="field">
+          <label>Tamanho do PIN</label>
+          <div class="segmented" id="pinLenSeg">
+            <button type="button" class="${pinLength() === 4 && mode !== 'create' ? 'active neutral' : mode === 'create' ? 'active neutral' : ''}" data-len="4">4 dígitos</button>
+            <button type="button" data-len="6">6 dígitos (mais seguro)</button>
+          </div>
+        </div>
+        <div class="field"><label>${mode === 'change' ? 'Novo PIN' : 'PIN'}</label><input class="glass-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" name="pin1" required autocomplete="off"></div>
+        <div class="field"><label>Confirmar PIN</label><input class="glass-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" name="pin2" required autocomplete="off"></div>
       ` : ''}
-      <button type="submit" class="btn ${mode === 'disable' ? 'btn-danger' : 'btn-accent'} btn-block">${mode === 'disable' ? 'Desativar bloqueio' : mode === 'change' ? 'Guardar novo PIN' : 'Ativar bloqueio por PIN'}</button>
+      <div class="sheet-actions">
+        <button type="submit" class="btn ${mode === 'disable' ? 'btn-danger' : 'btn-accent'} btn-block">${mode === 'disable' ? 'Desativar bloqueio' : mode === 'change' ? 'Guardar novo PIN' : 'Ativar bloqueio'}</button>
+      </div>
     </form>
   `);
+
+  let len = 4;
+  const setLen = (n) => {
+    len = n;
+    qsa('#pinLenSeg button', body).forEach((b) => { const on = Number(b.dataset.len) === n; b.classList.toggle('active', on); b.classList.toggle('neutral', on); });
+    ['pin1', 'pin2'].forEach((name) => { if (body[name]) { body[name].maxLength = n; body[name].value = ''; } });
+  };
+  if (needsNew) {
+    qsa('#pinLenSeg button', body).forEach((b) => b.addEventListener('click', () => setLen(Number(b.dataset.len))));
+    setLen(mode === 'change' ? pinLength() : 4);
+  }
 
   body.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -43,39 +87,69 @@ export function openPinFormSheet(mode) {
       const currentHash = await hashPin(f.current.value, STATE.security.pinSalt);
       if (currentHash !== STATE.security.pinHash) { showToast('PIN atual incorreto'); return; }
     }
-
     if (mode === 'disable') {
       await DB.delete('settings', 'security');
       STATE.security = null;
       closeSheet();
-      showToast('Bloqueio por PIN desativado');
+      showToast('Bloqueio desativado');
       return;
     }
-
-    if (!/^\d{4}$/.test(f.pin1.value)) { showToast('O PIN deve ter 4 dígitos'); return; }
+    if (!new RegExp(`^\\d{${len}}$`).test(f.pin1.value)) { showToast(`O PIN deve ter ${len} dígitos`); return; }
     if (f.pin1.value !== f.pin2.value) { showToast('Os PINs não coincidem'); return; }
 
     const salt = randomSalt();
     const hash = await hashPin(f.pin1.value, salt);
-    const record = { key: 'security', pinHash: hash, pinSalt: salt };
+    const record = { key: 'security', pinHash: hash, pinSalt: salt, pinLength: len, lockAfterMs: STATE.security && STATE.security.lockAfterMs !== undefined ? STATE.security.lockAfterMs : 60000 };
     await DB.put('settings', record);
     STATE.security = record;
     closeSheet();
-    showToast(mode === 'change' ? 'PIN atualizado' : 'Bloqueio por PIN ativado');
+    showToast(mode === 'change' ? 'PIN atualizado' : 'Bloqueio ativado');
   });
 
-  openSheet(mode === 'disable' ? 'Desativar bloqueio' : mode === 'change' ? 'Alterar PIN' : 'Ativar PIN', body);
+  openSheet(mode === 'disable' ? 'Desativar bloqueio' : mode === 'change' ? 'Alterar PIN' : 'Ativar bloqueio', body);
 }
 
+/* ----------------------- Bloqueio automático ----------------------- */
+let hiddenAt = null;
+
+/** Liga o bloqueio ao ciclo de vida do app: ao voltar do segundo plano, pede o PIN se passou o tempo escolhido. */
+export function setupAutoLock() {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+    if (hasPin() && hiddenAt !== null && Date.now() - hiddenAt >= lockAfter()) showLockScreen();
+    hiddenAt = null;
+  });
+}
+
+/* ----------------------- Atraso após tentativas erradas ----------------------- */
+async function getLockout() { return (await DB.get('settings', 'lockout')) || { key: 'lockout', fails: 0, until: 0 }; }
+
+async function registerFail() {
+  const l = await getLockout();
+  l.fails += 1;
+  if (l.fails >= MAX_FREE_TRIES) {
+    // 30 s, 60 s, 2 min, 4 min… até 15 min
+    l.until = Date.now() + Math.min(15 * 60000, 30000 * 2 ** (l.fails - MAX_FREE_TRIES));
+  }
+  await DB.put('settings', l);
+  return l;
+}
+
+async function clearFails() { await DB.put('settings', { key: 'lockout', fails: 0, until: 0 }); }
+
+/* ----------------------- Ecrã de bloqueio ----------------------- */
 export function showLockScreen() {
+  if (document.getElementById('lockScreen')) return;
+  closeSheet();
   document.body.classList.add('locked');
+  const len = pinLength();
   const overlay = el(`
     <div class="lock-screen" id="lockScreen">
       <div class="lock-screen__inner">
         <p class="lock-screen__icon">${iconLock}</p>
         <h1 class="display">Nubolso</h1>
-        <p class="lock-screen__sub">Introduz o teu PIN</p>
-        <div class="lock-dots" id="lockDots"><span></span><span></span><span></span><span></span></div>
+        <p class="lock-screen__sub" id="lockSub">Introduz o teu PIN</p>
+        <div class="lock-dots" id="lockDots">${'<span></span>'.repeat(len)}</div>
         <p class="lock-screen__error" id="lockError">PIN incorreto</p>
         <div class="keypad" id="lockKeypad">
           ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" data-key="${n}">${n}</button>`).join('')}
@@ -89,36 +163,58 @@ export function showLockScreen() {
   document.body.appendChild(overlay);
 
   let entered = '';
+  let timer = null;
   const dots = qsa('#lockDots span', overlay);
   const errorEl = qs('#lockError', overlay);
+  const subEl = qs('#lockSub', overlay);
   const inner = qs('.lock-screen__inner', overlay);
+  const keypad = qs('#lockKeypad', overlay);
 
-  function updateDots() {
-    dots.forEach((d, i) => d.classList.toggle('filled', i < entered.length));
+  const updateDots = () => dots.forEach((d, i) => d.classList.toggle('filled', i < entered.length));
+
+  async function refreshLockout() {
+    const l = await getLockout();
+    const left = Math.ceil((l.until - Date.now()) / 1000);
+    clearInterval(timer);
+    if (left > 0) {
+      keypad.style.opacity = '.35'; keypad.style.pointerEvents = 'none';
+      const tick = () => {
+        const s = Math.ceil((l.until - Date.now()) / 1000);
+        if (s <= 0) { clearInterval(timer); keypad.style.opacity = ''; keypad.style.pointerEvents = ''; subEl.textContent = 'Introduz o teu PIN'; return; }
+        subEl.textContent = `Demasiadas tentativas. Tenta daqui a ${s >= 60 ? Math.ceil(s / 60) + ' min' : s + ' s'}`;
+      };
+      tick();
+      timer = setInterval(tick, 1000);
+    }
   }
+  refreshLockout();
 
   async function attempt() {
     const hash = await hashPin(entered, STATE.security.pinSalt);
     if (hash === STATE.security.pinHash) {
+      clearInterval(timer);
+      await clearFails();
       overlay.remove();
       document.body.classList.remove('locked');
     } else {
+      const l = await registerFail();
       errorEl.style.visibility = 'visible';
       inner.classList.add('shake');
       setTimeout(() => inner.classList.remove('shake'), 320);
       entered = '';
       updateDots();
+      if (l.until > Date.now()) refreshLockout();
     }
   }
 
-  qs('#lockKeypad', overlay).addEventListener('click', (e) => {
+  keypad.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-key]');
     if (!btn) return;
     errorEl.style.visibility = 'hidden';
     if (btn.dataset.key === 'back') { entered = entered.slice(0, -1); updateDots(); return; }
-    if (entered.length >= 4) return;
+    if (entered.length >= len) return;
     entered += btn.dataset.key;
     updateDots();
-    if (entered.length === 4) setTimeout(attempt, 140);
+    if (entered.length === len) setTimeout(attempt, 140);
   });
 }

@@ -2,9 +2,11 @@
    core/constants.js — Constantes estáticas de configuração (categorias por omissão, paleta de cores, navegação, textos fixos). Sem lógica.
    ========================================================= */
 
-import { iconChart, iconHandshake, iconHome, iconMore, iconPie, iconReceipt, iconSwap, iconTarget, iconTrend } from './icons.js';
+import { iconChart, iconHandshake, iconHome, iconMore, iconPie, iconPlus, iconReceipt, iconSwap, iconTarget, iconTrend } from './icons.js';
 
 /* ----------------------- Constantes ----------------------- */
+/* Poucas categorias, com significado claro: menos escolhas ao lançar e orçamentos que dá para manter.
+   (Quem já tem categorias antigas pode fundi-las em Mais → Categorias → editar → "Fundir com…".) */
 export const DEFAULT_EXPENSE_CATS = [
   { name: 'Alimentação', color: '#c9a227' },
   { name: 'Transporte', color: '#4fa37b' },
@@ -12,16 +14,9 @@ export const DEFAULT_EXPENSE_CATS = [
   { name: 'Saúde', color: '#c0563e' },
   { name: 'Educação', color: '#8b6dae' },
   { name: 'Lazer', color: '#d4915d' },
-  { name: 'Compras', color: '#5ea8a0' },
-  { name: 'Outros', color: '#8fa396' },
-  { name: 'Roupas do Dia a Dia', color: '#6fb88a' },
-  { name: 'Ocasiões Especiais', color: '#a8763e' },
-  { name: 'Calçados & Acessórios', color: '#5a7fc4' },
-  { name: 'Manutenção de Roupas', color: '#c46f9e' },
-  { name: 'Apoio Familiar / Emergências', color: '#9c7b4f' },
-  { name: 'Social & Lazer Informal', color: '#5b8fae' },
-  { name: 'Pequenos Gastos', color: '#a55b6b' },
-  { name: 'Manutenção Doméstica', color: '#7fa65a' }
+  { name: 'Roupas & Calçados', color: '#c46f9e' },
+  { name: 'Família & Apoio', color: '#9c7b4f' },
+  { name: 'Outros', color: '#8fa396' }
 ];
 
 export const DEFAULT_INCOME_CATS = [
@@ -44,16 +39,31 @@ export const THEME_LABELS = { light: 'Claro', dark: 'Escuro', system: 'Automáti
 
 export const NAV_ITEMS = [
   { id: 'dashboard', label: 'Início', icon: iconHome },
-  { id: 'transacoes', label: 'Lançar', icon: iconSwap },
+  { id: 'transacoes', label: 'Movimentos', icon: iconSwap },
+  { id: 'novo', label: 'Novo', icon: iconPlus, center: true },
   { id: 'orcamento', label: 'Orçamento', icon: iconPie },
-  { id: 'bi', label: 'BI', icon: iconChart },
   { id: 'mais', label: 'Mais', icon: iconMore }
 ];
+
+/* Ecrãs acessíveis pelo menu "Mais": o separador "Mais" fica aceso e o cabeçalho mostra "‹ Mais". */
+export const MORE_TABS = ['contas', 'dividas', 'metas', 'investimentos', 'bi'];
+
+/* Título de cada ecrã e ação de adicionar do cabeçalho (substitui o botão flutuante que mudava de função). */
+export const PAGE_META = {
+  dashboard: { title: 'Início' },
+  transacoes: { title: 'Movimentos' },
+  orcamento: { title: 'Orçamento' },
+  bi: { title: 'Análises' },
+  contas: { title: 'Contas fixas', add: { action: 'open-recurring-form', label: 'Nova' } },
+  dividas: { title: 'Kilapes', add: { action: 'open-debt-sheet', label: 'Novo' } },
+  metas: { title: 'Metas', add: { action: 'open-goal-sheet', label: 'Nova' } },
+  investimentos: { title: 'Investimentos', add: { action: 'open-investment-sheet', label: 'Novo' } }
+};
 
 /* Sidebar de desktop: mostra mais itens de primeiro nível de uma vez, já que há espaço. */
 export const SIDEBAR_ITEMS = [
   { id: 'dashboard', label: 'Início', icon: iconHome },
-  { id: 'transacoes', label: 'Lançar', icon: iconSwap },
+  { id: 'transacoes', label: 'Movimentos', icon: iconSwap },
   { id: 'orcamento', label: 'Orçamento', icon: iconPie },
   { id: 'bi', label: 'BI', icon: iconChart },
   { id: 'contas', label: 'Contas', icon: iconReceipt },
@@ -62,10 +72,3 @@ export const SIDEBAR_ITEMS = [
   { id: 'metas', label: 'Metas', icon: iconTarget }
 ];
 
-export const BI_SECTIONS = [
-  { id: 'geral', label: 'Geral' },
-  { id: 'tendencias', label: 'Tendências' },
-  { id: 'categorias', label: 'Categorias' },
-  { id: 'cruzada', label: 'Cruzada' },
-  { id: 'projecoes', label: 'Projeções' }
-];

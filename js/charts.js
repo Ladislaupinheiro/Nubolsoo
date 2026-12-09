@@ -72,11 +72,11 @@ function renderDonutChart(container, data, centerLabel, formatter) {
           size: '68%',
           labels: {
             show: true,
-            name: { color: t.dim, fontSize: '10px', offsetY: 18 },
+            name: { color: t.dim, fontSize: '11px', offsetY: -8 },
             value: {
               color: t.text,
-              fontSize: '15px',
-              fontWeight: 700,
+              fontSize: '12px',
+              fontWeight: 700, offsetY: 8,
               fontFamily: t.mono,
               formatter: (v) => (formatter ? formatter(Number(v)) : v)
             },

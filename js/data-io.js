@@ -1,44 +1,114 @@
 /* =========================================================
-   data-io.js — Exportação, importação e limpeza de todos os dados da app.
+   data-io.js — Cópia de segurança (partilha/Ficheiros), restauro validado e limpeza total dos dados.
+   Os dados vivem só no aparelho; a cópia é a única proteção contra perda (Safari pode limpar o armazenamento).
    ========================================================= */
 
 import { todayISO } from './core/format.js';
-import { loadState } from './core/state.js';
+import { STATE, loadState } from './core/state.js';
 import { render } from './router.js';
-import { closeSheet } from './ui/sheet.js';
+import { askConfirm, closeSheet } from './ui/sheet.js';
 import { showToast } from './ui/toast.js';
 
+const DAY = 864e5;
+const BACKUP_STORES = ['transactions', 'budgets', 'goals', 'investments', 'categories', 'debts', 'debtPayments', 'people', 'accounts', 'transfers', 'recurring'];
+
+/* ----------------------- Estado da cópia ----------------------- */
+export function backupAgeDays() {
+  const last = STATE.backup && STATE.backup.lastAt;
+  return last ? Math.floor((Date.now() - last) / DAY) : null;
+}
+
+export function backupLabel() {
+  const d = backupAgeDays();
+  if (d === null) return 'nunca';
+  if (d === 0) return 'hoje';
+  return d === 1 ? 'ontem' : `há ${d} dias`;
+}
+
+/** Deve o Início lembrar de fazer cópia? Só depois de haver dados que valham a pena (≥ 5 movimentos). */
+export function backupReminderDue() {
+  if (STATE.transactions.length < 5) return false;
+  const snooze = STATE.backup && STATE.backup.snoozeUntil;
+  if (snooze && Date.now() < snooze) return false;
+  const d = backupAgeDays();
+  return d === null || d >= 30;
+}
+
+export async function snoozeBackupReminder() {
+  await DB.put('settings', { ...(STATE.backup || {}), key: 'backup', snoozeUntil: Date.now() + 7 * DAY });
+  await loadState();
+}
+
+/** Pede ao navegador que não apague os dados do app quando o armazenamento aperta. */
+export async function requestPersistentStorage() {
+  try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) { /* sem suporte */ }
+}
+
+/* ----------------------- Exportar ----------------------- */
 export async function exportData() {
   const data = await DB.exportAll();
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
+  data._meta = { app: 'nubolso', version: 2, exportedAt: new Date().toISOString() };
+  const json = JSON.stringify(data);
+  const name = `nubolso-copia-${todayISO()}.json`;
+  const file = new File([json], name, { type: 'application/json' });
+
+  // Folha de partilha do iOS: permite "Guardar em Ficheiros" (iCloud Drive), AirDrop, e-mail…
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: 'Cópia de segurança Nubolso' });
+    } catch (e) {
+      if (e && e.name === 'AbortError') return false; // o utilizador fechou a folha: não conta como cópia
+      downloadFile(file, name);
+    }
+  } else {
+    downloadFile(file, name);
+  }
+  await DB.put('settings', { key: 'backup', lastAt: Date.now(), snoozeUntil: 0 });
+  await loadState();
+  render();
+  showToast('Cópia de segurança guardada');
+  return true;
+}
+
+function downloadFile(file, name) {
+  const url = URL.createObjectURL(file);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `financas-backup-${todayISO()}.json`;
+  a.download = name;
   document.body.appendChild(a);
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
-  showToast('Backup exportado');
 }
 
+/* ----------------------- Importar ----------------------- */
 export async function importDataFromFile(file) {
+  let data;
   try {
-    const text = await file.text();
-    const data = JSON.parse(text);
+    data = JSON.parse(await file.text());
+  } catch (e) {
+    showToast('Ficheiro inválido'); return;
+  }
+  const present = BACKUP_STORES.filter((s) => Array.isArray(data && data[s]));
+  if (!data || typeof data !== 'object' || !present.length) { showToast('Este ficheiro não é uma cópia do Nubolso'); return; }
+  const when = data._meta && data._meta.exportedAt ? ` de ${data._meta.exportedAt.slice(0, 10).split('-').reverse().join('/')}` : '';
+  const ok = await askConfirm(`Restaurar a cópia${when}? Isto <b>substitui</b> os dados que tens agora (${data.transactions ? data.transactions.length : 0} movimentos na cópia).`, 'Restaurar');
+  if (!ok) return;
+  try {
     await DB.importAll(data);
     await loadState();
     closeSheet();
     render();
-    showToast('Dados importados com sucesso');
+    showToast('Cópia restaurada');
   } catch (err) {
-    showToast('Arquivo inválido');
+    showToast('Não foi possível restaurar');
   }
 }
 
+/* ----------------------- Apagar tudo ----------------------- */
 export async function wipeAllData() {
-  if (!confirm('Isto apagará TODOS os dados do app permanentemente. Continuar?')) return;
-  await Promise.all(['transactions', 'budgets', 'goals', 'bills', 'investments', 'categories', 'debts', 'debtPayments', 'people'].map((s) => DB.clear(s)));
+  if (!(await askConfirm('Isto apagará <b>todos</b> os dados do app, para sempre. Continuar?', 'Apagar tudo'))) return;
+  await Promise.all(['transactions', 'budgets', 'goals', 'bills', 'investments', 'categories', 'debts', 'debtPayments', 'people', 'accounts', 'transfers', 'recurring', 'settings'].map((s) => DB.clear(s)));
   await loadState();
   closeSheet();
   render();

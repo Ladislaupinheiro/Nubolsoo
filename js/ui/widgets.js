@@ -4,7 +4,7 @@
 
 import { personInitial } from '../core/debt-selectors.js';
 import { catColor } from '../core/finance-selectors.js';
-import { iconUser } from '../core/icons.js';
+import { iconChevronLeft, iconChevronRight, iconUser } from '../core/icons.js';
 
 /* ----------------------- Cat dot (ícone circular) ----------------------- */
 export function catDotHtml(category, type) {
@@ -47,4 +47,14 @@ export function fileToResizedDataUrl(file, maxSize, quality) {
     };
     reader.readAsDataURL(file);
   });
+}
+
+/* ----------------------- Navegação de mês (‹ Dezembro 2026 ›) ----------------------- */
+export function monthNavHtml(prevAction, nextAction, label) {
+  return `
+    <div class="monthnav">
+      <button class="icon-btn" data-action="${prevAction}" aria-label="Mês anterior">${iconChevronLeft}</button>
+      <strong>${label}</strong>
+      <button class="icon-btn" data-action="${nextAction}" aria-label="Mês seguinte">${iconChevronRight}</button>
+    </div>`;
 }
