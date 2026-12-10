@@ -35,6 +35,12 @@ export function localISO(d = new Date()) {
 
 export function todayISO() { return localISO(); }
 
+/** "dd/mm" ou "dd/mm/aaaa" se não for este ano. */
+export function shortDate(iso) {
+  const [y, m, d] = iso.split('-');
+  return y === todayISO().slice(0, 4) ? `${d}/${m}` : `${d}/${m}/${y}`;
+}
+
 export function currentMonthKey() { return localISO().slice(0, 7); }
 
 export function monthLabel(key) {

@@ -158,9 +158,12 @@ async function renameCategoryRefs(old, newName) {
   for (const r of STATE.recurring.filter((x) => x.type === old.type && x.category === old.name)) {
     await DB.put('recurring', { ...r, category: newName });
   }
-  if (old.type === 'expense' && STATE.budgets[old.name]) {
-    await DB.put('budgets', { category: newName, limit: STATE.budgets[old.name] });
-    await DB.delete('budgets', old.name);
+  if (old.type === 'expense') {
+    for (const p of STATE.budgetPlans.filter((x) => x.limits && x.limits[old.name])) {
+      const limits = { ...p.limits, [newName]: p.limits[old.name] };
+      delete limits[old.name];
+      await DB.put('budgetPlans', { ...p, limits });
+    }
   }
 }
 
@@ -173,9 +176,11 @@ async function mergeCategories(src, dst) {
     await DB.put('recurring', { ...r, category: dst.name });
   }
   if (src.type === 'expense') {
-    const srcLimit = STATE.budgets[src.name] || 0;
-    if (srcLimit) await DB.put('budgets', { category: dst.name, limit: (STATE.budgets[dst.name] || 0) + srcLimit });
-    await DB.delete('budgets', src.name);
+    for (const p of STATE.budgetPlans.filter((x) => x.limits && x.limits[src.name])) {
+      const limits = { ...p.limits, [dst.name]: (p.limits[dst.name] || 0) + p.limits[src.name] };
+      delete limits[src.name];
+      await DB.put('budgetPlans', { ...p, limits });
+    }
   }
   await DB.delete('categories', src.id);
   await loadState();

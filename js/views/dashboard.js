@@ -4,17 +4,20 @@
    ========================================================= */
 
 import { MONTH_NAMES } from '../core/constants.js';
-import { totalOwedByMe, totalOwedToMe } from '../core/debt-selectors.js';
+import { dueText, kilapeTotals, openPeople } from '../core/kilapes.js';
 import { el, escapeHtml, qs } from '../core/dom.js';
-import { accountBalance, categoryBreakdown, monthExpense, monthIncome, netWorth, totalBalance, totalInvestments } from '../core/finance-selectors.js';
-import { amountsHidden, currentMonthKey, formatKz, formatNum, localISO, shiftMonth, todayISO } from '../core/format.js';
-import { iconCheck, iconChevronRight, iconPlus, iconShield } from '../core/icons.js';
+import { accountBalance, monthExpense, monthIncome, netWorth, totalBalance } from '../core/finance-selectors.js';
+import { goalInfo, inDaysText, isGoal, maturityDays, potValue, totalSavings } from '../core/savings.js';
+import { amountsHidden, currentMonthKey, formatKz, formatNum, shiftMonth } from '../core/format.js';
+import { iconCheck, iconChevronRight, iconPie, iconPlus, iconShield } from '../core/icons.js';
 import { monthItems } from '../core/recurring.js';
 import { backupReminderDue } from '../data-io.js';
 import { STATE } from '../core/state.js';
-import { catDotHtml, countUp } from '../ui/widgets.js';
+import { avatarHtml, catDotHtml, countUp } from '../ui/widgets.js';
 import { accountDotHtml } from './accounts.js';
-import { goalProgressRow } from './goals.js';
+import { goalsInOrder, potRowHtml, tileHtml } from './savings.js';
+import { budgetOverview } from '../core/budget.js';
+import { paceBarHtml } from './budget.js';
 
 /** Último saldo mostrado no herói — o próximo render anima a partir daqui. */
 let lastHeroBalance = null;
@@ -23,15 +26,15 @@ function heroEl(mKey) {
   const bal = totalBalance();
   const inc = monthIncome(mKey);
   const exp = monthExpense(mKey);
-  const saved = inc - exp;
-  const rate = inc > 0 ? Math.round((saved / inc) * 100) : null;
+  const left = inc - exp;
+  const rate = inc > 0 ? Math.round((left / inc) * 100) : null;
   const monthName = MONTH_NAMES[Number(mKey.split('-')[1]) - 1].toLowerCase();
-  const inv = totalInvestments();
+  const saved = totalSavings();
   const hero = el(`
     <section class="hero" aria-label="Resumo">
       <div class="hero__label">Saldo total</div>
       <div class="hero__value ${bal < 0 ? 'neg' : ''}"><span class="cur">Kz</span><span data-hero-value>${bal < 0 ? '-' : ''}${formatNum(Math.abs(bal))}</span></div>
-      ${inv > 0 ? `<div class="hero__sub">Com investimentos: ${formatKz(netWorth())}</div>` : ''}
+      ${saved > 0 ? `<div class="hero__sub">Com a poupança: ${formatKz(netWorth())}</div>` : ''}
       ${inc === 0 && exp === 0 ? `<div class="hero__foot"><span>Ainda sem movimentos em ${monthName}.</span></div>` : `
       <div class="hero__split">
         <div class="hero__pill"><div class="l"><i class="bg-pos"></i>Receitas</div><div class="v pos">+${formatKz(inc)}</div></div>
@@ -39,7 +42,7 @@ function heroEl(mKey) {
       </div>
       <div class="hero__foot">
         <span>Sobrou em ${monthName}</span>
-        <b class="${saved >= 0 ? 't-pos' : 't-neg'}">${saved >= 0 ? '+' : ''}${formatKz(saved)}${rate !== null ? ` · ${rate}%` : ''}</b>
+        <b class="${left >= 0 ? 't-pos' : 't-neg'}">${left >= 0 ? '+' : ''}${formatKz(left)}${rate !== null ? ` · ${rate}%` : ''}</b>
       </div>`}
     </section>`);
 
@@ -106,36 +109,60 @@ function todoItems(mKey) {
       </div>`
     });
   });
-  const todayStr = todayISO();
-  const inAWeek = localISO(new Date(Date.now() + 7 * 864e5));
-  const fmtDate = (iso) => iso.split('-').reverse().slice(0, 2).join('/');
-  STATE.debts.filter((d) => !d.settled && d.dueDate && d.dueDate <= inAWeek).forEach((d) => {
-    const overdue = d.dueDate < todayStr;
-    const mine = d.direction === 'devo';
+  // Kilapes com prazo nos próximos 7 dias (ou já atrasados)
+  openPeople().filter((x) => x.days !== null && x.days <= 7).forEach(({ person: p, balance, days }) => {
+    const owesMe = balance > 0;
     items.push({
-      rank: overdue ? 1 : 4,
+      rank: days < 0 ? 1 : 4,
       html: `
-      <div class="todo-row" data-action="nav" data-tab="dividas" role="button">
-        <div class="cat-dot debt-dot ${mine ? '' : 'in'}">${escapeHtml((d.person || '?').charAt(0).toUpperCase())}</div>
+      <div class="todo-row" data-action="open-kilape-person" data-id="${p.id}" role="button">
+        ${avatarHtml(p.photo, p.name)}
         <div class="todo-row__body">
-          <div class="todo-row__title">${mine ? `Deves ${formatKz(d.remainingAmount)} a ${escapeHtml(d.person)}` : `${escapeHtml(d.person)} deve-te ${formatKz(d.remainingAmount)}`}</div>
-          <div class="todo-row__sub ${overdue ? 'overdue' : ''}">${overdue ? 'Venceu a' : 'Vence a'} ${fmtDate(d.dueDate)}</div>
+          <div class="todo-row__title">${owesMe ? `${escapeHtml(p.name)} deve-te ${formatKz(balance)}` : `Deves ${formatKz(-balance)} a ${escapeHtml(p.name)}`}</div>
+          <div class="todo-row__sub ${days < 0 ? 'overdue' : ''}">Kilape · ${dueText(days, p.dueDate)}</div>
         </div>
         ${iconChevronRight}
       </div>`
     });
   });
+  // Aplicações a vencer (7 dias) ou vencidas há pouco, e metas cujo prazo passou há menos de um mês
+  STATE.savings.forEach((p) => {
+    const days = maturityDays(p);
+    if (days !== null && days <= 7 && days >= -30) {
+      items.push({
+        rank: days < 0 ? 1 : 3,
+        html: potTodoHtml(p, escapeHtml(p.name), `${days < 0 ? `Venceu há ${-days} ${days === -1 ? 'dia' : 'dias'} · renova ou retira` : `Vence ${inDaysText(days)}`} · ${formatKz(potValue(p.id))}`, days < 0)
+      });
+    }
+    if (isGoal(p) && p.deadline) {
+      const g = goalInfo(p);
+      if (g.status === 'late' && g.daysLeft >= -30) items.push({ rank: 5, html: potTodoHtml(p, `Meta: ${escapeHtml(p.name)}`, `O prazo passou · faltam ${formatKz(g.remaining)}`, true) });
+    }
+  });
   return items.sort((a, b) => a.rank - b.rank);
 }
 
+function potTodoHtml(p, title, sub, overdue) {
+  return `
+      <div class="todo-row" data-action="open-pot" data-id="${p.id}" role="button">
+        ${tileHtml(p)}
+        <div class="todo-row__body">
+          <div class="todo-row__title">${title}</div>
+          <div class="todo-row__sub${overdue ? ' overdue' : ''}">${sub}</div>
+        </div>
+        ${iconChevronRight}
+      </div>`;
+}
+
+/** Categorias (e o plano todo) que passaram o limite ou estão a gastar acima do ritmo do mês. */
 function budgetWarnings(mKey) {
-  const warn = categoryBreakdown(mKey)
-    .filter((c) => c.budget > 0 && c.value / c.budget >= 0.8)
-    .sort((a, b) => b.value / b.budget - a.value / a.budget)
-    .slice(0, 3);
-  const totalBudget = STATE.budgets.__total__ || 0;
-  if (totalBudget > 0 && monthExpense(mKey) / totalBudget >= 0.8) warn.unshift({ cat: 'Orçamento do mês', value: monthExpense(mKey), budget: totalBudget });
-  return warn;
+  const o = budgetOverview(mKey);
+  const warn = o.rows.filter((r) => r.status === 'over' || r.status === 'ahead')
+    .sort((a, b) => (b.status === 'over') - (a.status === 'over') || b.pct - a.pct)
+    .slice(0, 3)
+    .map((r) => ({ name: r.name, spent: r.spent, limit: r.limit, status: r.status }));
+  if (o.status === 'over' || o.status === 'ahead') warn.unshift({ name: 'Plano do mês', spent: o.spentAll, limit: o.total, status: o.status, total: true });
+  return { warn, progress: o.progress };
 }
 
 /** Primeiros passos: guia discreto até o essencial estar configurado (some quando tudo está feito). */
@@ -143,7 +170,7 @@ function firstStepsCard() {
   const steps = [
     { done: STATE.transactions.length > 0, title: 'Regista o primeiro movimento', sub: 'Um gasto de hoje, por exemplo.', attrs: 'data-action="open-tx-sheet"' },
     { done: STATE.recurring.length > 0, title: 'Junta as contas fixas', sub: 'Renda, internet, salário… a app lembra-te.', attrs: 'data-action="nav-more" data-tab="contas"' },
-    { done: Object.values(STATE.budgets).some((v) => v > 0), title: 'Define o orçamento do mês', sub: 'Quanto queres gastar, no máximo.', attrs: 'data-action="nav" data-tab="orcamento"' }
+    { done: STATE.budgetPlans.length > 0, title: 'Planeia o mês', sub: 'Quanto queres gastar em cada categoria.', attrs: 'data-action="nav" data-tab="orcamento"' }
   ];
   if (steps.every((s) => s.done) || STATE.transactions.length >= 15) return null;
   const n = steps.filter((s) => s.done).length;
@@ -179,19 +206,19 @@ export function renderDashboard(main) {
     wrap.appendChild(card);
   }
 
-  // Orçamento: só o que merece atenção (≥ 80 % do limite)
-  const warn = budgetWarnings(mKey);
+  // Orçamento: só o que merece atenção (limite passado ou a gastar acima do ritmo)
+  const { warn, progress } = budgetWarnings(mKey);
   if (warn.length) {
     const card = el(`<div class="card"><p class="section-title">Orçamento em risco <a href="#" data-action="nav" data-tab="orcamento">Ver tudo</a></p></div>`);
     warn.forEach((c) => {
-      const pct = Math.min(100, Math.round((c.value / c.budget) * 100));
-      const over = c.value > c.budget;
+      const over = c.status === 'over';
+      const cat = STATE.categories.find((x) => x.type === 'expense' && x.name === c.name);
       card.appendChild(el(`
-        <div class="alert-row">
-          ${catDotHtml(c.cat, 'expense')}
+        <div class="alert-row" data-action="nav" data-tab="orcamento" role="button">
+          ${c.total ? `<div class="cat-dot" style="background:var(--accent-soft);color:var(--accent)">${iconPie}</div>` : catDotHtml(c.name, 'expense')}
           <div class="alert-row__body">
-            <div class="alert-row__title"><span>${escapeHtml(c.cat)}</span><span class="${over ? 'over' : 't-foot'}">${over ? `excedeu ${formatKz(c.value - c.budget)}` : `${pct}%`}</span></div>
-            <div class="progress"><div class="progress__fill" style="width:${pct}%;${over ? 'background:var(--neg)' : pct >= 90 ? 'background:var(--warn)' : ''}"></div></div>
+            <div class="alert-row__title"><span>${escapeHtml(c.name)}</span><span class="${over ? 'over' : 't-warn'}">${over ? `excedeu ${formatKz(c.spent - c.limit)}` : `${Math.round((c.spent / c.limit) * 100)}% · acima do ritmo`}</span></div>
+            ${paceBarHtml(c.spent, c.limit, progress, c.status, cat ? cat.color : null)}
           </div>
         </div>`));
     });
@@ -215,22 +242,23 @@ export function renderDashboard(main) {
   }
 
   // Kilapes em aberto
-  if (STATE.debts.some((d) => !d.settled)) {
+  if (openPeople().length) {
+    const { toMe, byMe } = kilapeTotals();
     wrap.appendChild(el(`
-      <div class="card" data-action="nav" data-tab="dividas" role="button">
+      <div class="card" data-action="nav-more" data-tab="kilapes" role="button">
         <p class="section-title">Kilapes <span class="link">Ver</span></p>
         <div class="grid-2">
-          <div><div class="t-foot">Eu devo</div><div class="kv-num t-neg">${formatKz(totalOwedByMe())}</div></div>
-          <div><div class="t-foot">Devem-me</div><div class="kv-num t-pos">${formatKz(totalOwedToMe())}</div></div>
+          <div><div class="t-foot">Devem-te</div><div class="kv-num t-pos">${formatKz(toMe)}</div></div>
+          <div><div class="t-foot">Deves</div><div class="kv-num${byMe ? ' t-neg' : ''}">${formatKz(byMe)}</div></div>
         </div>
       </div>`));
   }
 
   // Metas em progresso
-  if (STATE.goals.length) {
-    const goalsCard = el(`<div class="card"><p class="section-title">Metas <a href="#" data-action="nav-more" data-tab="metas">Ver todas</a></p><div class="stack" id="goalsPreview"></div></div>`);
-    const holder = qs('#goalsPreview', goalsCard);
-    STATE.goals.slice(0, 3).forEach((g) => holder.appendChild(goalProgressRow(g)));
-    wrap.appendChild(goalsCard);
+  const goals = goalsInOrder();
+  if (goals.length) {
+    const card = el(`<div class="card"><p class="section-title">Metas <a href="#" data-action="nav-more" data-tab="poupanca">Ver poupança</a></p></div>`);
+    goals.slice(0, 3).forEach((p) => card.appendChild(el(potRowHtml(p))));
+    wrap.appendChild(card);
   }
 }

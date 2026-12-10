@@ -11,6 +11,7 @@ import { STATE, UI, loadState } from '../core/state.js';
 import { render } from '../router.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
+import { budgetAlert, variableSpend } from '../core/budget.js';
 import { catDotHtml, fitAmountInput, monthNavHtml, emptyArtHtml } from '../ui/widgets.js';
 import { accountDotHtml } from './accounts.js';
 
@@ -101,7 +102,7 @@ export function renderTransactions(main) {
   main.appendChild(wrap);
 }
 
-function transactionRow(t) {
+export function transactionRow(t) {
   const acc = STATE.accounts.length > 1 ? accountById(t.accountId) : null;
   const sub = [t.description ? t.category : '', acc ? escapeHtml(acc.name) : '', t.recurringId ? '↻ recorrente' : ''].filter(Boolean).join(' · ');
   return el(`
@@ -216,12 +217,18 @@ export function openTransactionSheet(existing, forcedType, draft) {
       accountId: accChip ? accChip.dataset.acc : accId
     };
     if (!record.amount || record.amount <= 0) { showToast('Indica um valor válido', 'warn'); f.amount.focus(); return; }
+    // Gasto variável da categoria antes e depois, para avisar ao passar 80 % / 100 % do limite.
+    const mKey = record.date.slice(0, 7);
+    const tracked = type === 'expense' && !record.recurringId;
+    const before = tracked ? variableSpend(mKey)[record.category] || 0 : 0;
     await DB.put('transactions', record);
     await loadState();
+    const alert = tracked ? budgetAlert(record.category, mKey, before, variableSpend(mKey)[record.category] || 0) : null;
     closeSheet();
     UI.txMonth = record.date.slice(0, 7);
     render();
-    showToast(existing ? 'Movimento atualizado' : (type === 'income' ? 'Receita guardada' : 'Despesa guardada'));
+    if (alert) showToast(alert, 'warn');
+    else showToast(existing ? 'Movimento atualizado' : (type === 'income' ? 'Receita guardada' : 'Despesa guardada'));
   });
 
   openSheet(existing ? 'Editar movimento' : 'Novo movimento', body);

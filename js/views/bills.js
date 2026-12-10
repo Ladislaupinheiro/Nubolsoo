@@ -43,7 +43,7 @@ export function renderBills(main) {
   wrap.appendChild(el(monthNavHtml('bills-month-prev', 'bills-month-next', monthLabel(UI.billsMonth))));
 
   if (!STATE.recurring.length) {
-    wrap.appendChild(el(`<div class="empty card">${emptyArtHtml('calendar')}<p class="display">Nenhuma conta fixa</p><p>Adiciona a renda, a internet, o salário… A app lembra-te do que falta pagar e cria sozinho o que é automático.</p><button type="button" class="btn btn-accent" data-action="open-recurring-form">Adicionar conta fixa</button></div>`));
+    wrap.appendChild(el(`<div class="empty card">${emptyArtHtml('calendar')}<p class="display">Nenhuma conta fixa</p><p>Adiciona a renda, a internet, o salário… A app lembra-te do que falta pagar e cria sozinho o que é automático.</p></div>`));
     main.appendChild(wrap);
     return;
   }

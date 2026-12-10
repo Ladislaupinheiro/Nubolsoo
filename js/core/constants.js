@@ -2,11 +2,12 @@
    core/constants.js — Constantes estáticas de configuração (categorias por omissão, paleta de cores, navegação, textos fixos). Sem lógica.
    ========================================================= */
 
-import { iconHome, iconMore, iconPie, iconPlus, iconSwap } from './icons.js';
+import { catIconSvg } from './cat-icons.js';
+import { iconHandshake, iconHome, iconPie, iconSwap } from './icons.js';
 
 /* ----------------------- Constantes ----------------------- */
 /* Poucas categorias, com significado claro: menos escolhas ao lançar e orçamentos que dá para manter.
-   (Quem já tem categorias antigas pode fundi-las em Mais → Categorias → editar → "Fundir com…".) */
+   (Quem já tem categorias antigas pode fundi-las em Perfil → Categorias → editar → "Fundir com…".) */
 export const DEFAULT_EXPENSE_CATS = [
   { name: 'Alimentação', color: '#c9a227' },
   { name: 'Transporte', color: '#4fa37b' },
@@ -28,8 +29,6 @@ export const DEFAULT_INCOME_CATS = [
 
 export const CATEGORY_PALETTE = ['#c9a227', '#4fa37b', '#c0563e', '#7a8fa6', '#8b6dae', '#d4915d', '#5ea8a0', '#8fa396', '#6fb88a', '#a8763e', '#5a7fc4', '#c46f9e', '#9c7b4f', '#5b8fae', '#a55b6b', '#7fa65a'];
 
-export const INVESTMENT_TYPES = ['Poupança', 'Ações', 'Fundos', 'Imóveis', 'Criptomoeda', 'Outros'];
-
 export const MONTH_NAMES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
 /* ----------------------- Tema (claro / escuro / automático) ----------------------- */
@@ -40,24 +39,23 @@ export const THEME_LABELS = { light: 'Claro', dark: 'Escuro', system: 'Automáti
 export const NAV_ITEMS = [
   { id: 'dashboard', label: 'Início', icon: iconHome },
   { id: 'transacoes', label: 'Movimentos', icon: iconSwap },
-  { id: 'novo', label: 'Novo', icon: iconPlus, center: true },
+  { id: 'kilapes', label: 'Kilapes', icon: iconHandshake },
   { id: 'orcamento', label: 'Orçamento', icon: iconPie },
-  { id: 'mais', label: 'Mais', icon: iconMore }
+  { id: 'poupanca', label: 'Poupança', icon: catIconSvg('piggy') }
 ];
 
-/* Ecrãs acessíveis pelo menu "Mais": o separador "Mais" fica aceso e o cabeçalho mostra "‹ Mais". */
-export const MORE_TABS = ['contas', 'dividas', 'metas', 'investimentos', 'bi'];
+/* Ecrãs do menu ☰ do Início (os que não cabem na barra inferior): têm ‹ voltar ao Início. */
+export const MENU_TABS = ['bi', 'contas'];
 
-/* Título de cada ecrã e ação de adicionar do cabeçalho (substitui o botão flutuante que mudava de função). */
+/* Título de cada ecrã. A ação principal de cada um vive no botão flutuante (views/fab.js). */
 export const PAGE_META = {
   dashboard: { title: 'Início' },
   transacoes: { title: 'Movimentos' },
   orcamento: { title: 'Orçamento' },
   bi: { title: 'Análises' },
-  contas: { title: 'Contas fixas', add: { action: 'open-recurring-form', label: 'Nova' } },
-  dividas: { title: 'Kilapes', add: { action: 'open-debt-sheet', label: 'Novo' } },
-  metas: { title: 'Metas', add: { action: 'open-goal-sheet', label: 'Nova' } },
-  investimentos: { title: 'Investimentos', add: { action: 'open-investment-sheet', label: 'Novo' } }
+  contas: { title: 'Contas fixas' },
+  kilapes: { title: 'Kilapes' },
+  poupanca: { title: 'Poupança' }
 };
 
 /* Sidebar de desktop: mostra mais itens de primeiro nível de uma vez, já que há espaço. */

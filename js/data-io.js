@@ -11,7 +11,7 @@ import { startOnboarding } from './views/onboarding.js';
 import { showToast } from './ui/toast.js';
 
 const DAY = 864e5;
-const BACKUP_STORES = ['transactions', 'budgets', 'goals', 'investments', 'categories', 'debts', 'debtPayments', 'people', 'accounts', 'transfers', 'recurring'];
+const BACKUP_STORES = ['transactions', 'budgetPlans', 'savings', 'savingMoves', 'categories', 'people', 'kilapes', 'accounts', 'transfers', 'recurring'];
 
 /* ----------------------- Estado da cópia ----------------------- */
 function backupAgeDays() {
@@ -109,7 +109,7 @@ export async function importDataFromFile(file) {
 /* ----------------------- Apagar tudo ----------------------- */
 export async function wipeAllData() {
   if (!(await askConfirm('Isto apagará <b>todos</b> os dados da app, para sempre. Continuar?', 'Apagar tudo'))) return;
-  await Promise.all(['transactions', 'budgets', 'goals', 'investments', 'categories', 'debts', 'debtPayments', 'people', 'accounts', 'transfers', 'recurring', 'settings'].map((s) => DB.clear(s)));
+  await Promise.all(['transactions', 'budgetPlans', 'savings', 'savingMoves', 'categories', 'people', 'kilapes', 'accounts', 'transfers', 'recurring', 'settings'].map((s) => DB.clear(s)));
   await loadState();
   closeSheet();
   render();

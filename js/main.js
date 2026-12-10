@@ -10,7 +10,7 @@ import { loadState, STATE } from './core/state.js';
 import { render, routeFromHash } from './router.js';
 import { renderTopbar } from './views/topbar.js';
 import { openTransactionSheet } from './views/transactions.js';
-import { openGoalSheet } from './views/goals.js';
+import { openPotSheet } from './views/savings.js';
 import { setupAutoLock, showLockScreen } from './views/security-sheet.js';
 import { showUpdateBanner } from './app-update.js';
 import { processRecurring } from './core/recurring.js';
@@ -52,7 +52,7 @@ window.addEventListener('scroll', () => {
   // App Shortcuts (long-press no ícone) chegam com ?action=... na URL
   const shortcutAction = new URLSearchParams(location.search).get('action');
   if (shortcutAction === 'new-tx') openTransactionSheet();
-  if (shortcutAction === 'new-goal') openGoalSheet();
+  if (shortcutAction === 'new-pot') openPotSheet();
   if (shortcutAction) {
     history.replaceState(null, '', location.pathname + location.hash);
   }

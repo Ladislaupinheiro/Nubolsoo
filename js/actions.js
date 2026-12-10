@@ -12,20 +12,17 @@ import { exportData, importDataFromFile, snoozeBackupReminder, wipeAllData } fro
 import { render } from './router.js';
 import { askConfirm, closeSheet } from './ui/sheet.js';
 import { showToast } from './ui/toast.js';
-import { escapeHtml, qs } from './core/dom.js';
+import { qs } from './core/dom.js';
 import { setThemePref } from './core/theme.js';
 import { openThemeSheet } from './views/theme-sheet.js';
 import { openProfileSheet } from './views/profile.js';
 import { openCategoriesSheet, openCategorySheet } from './views/categories.js';
 import { openSecuritySheet, openPinFormSheet, showLockScreen } from './views/security-sheet.js';
-import { setTab } from './views/nav.js';
+import { openSettingsSheet, setTab, toggleTopMenu } from './views/nav.js';
 import { openTransactionSheet } from './views/transactions.js';
-import { openBudgetEditSheet, suggestBudgets } from './views/budget.js';
-import { openGoalSheet } from './views/goals.js';
-import { openDebtSheet, openDebtPaymentSheet } from './views/debts.js';
-import { paymentsForDebt, personById, debtsForPerson } from './core/debt-selectors.js';
-import { openPeopleSheet, openPersonDetailSheet, openPersonSheet } from './views/people.js';
-import { openInvestmentDetail, openInvestmentMoveSheet, openInvestmentSheet } from './views/investments.js';
+import { openBudgetCategorySheet, openBudgetPlanSheet } from './views/budget.js';
+import { deletePerson, openDueSheet, openEntrySheet, openKilapePerson, openNewKilapeSheet, openPersonEditSheet, openSettleSheet } from './views/kilapes.js';
+import { deletePot, openPot, openPotMoveEditSheet, openPotMoveSheet, openPotSheet } from './views/savings.js';
 import { loadState } from './core/state.js';
 import { openAccountsSheet, openAccountSheet, openTransferSheet } from './views/accounts.js';
 import { openRecurringFormSheet } from './views/recurring.js';
@@ -37,7 +34,7 @@ document.addEventListener('click', async (e) => {
   const action = t.dataset.action;
 
   if (action === 'nav') { e.preventDefault(); setTab(t.dataset.tab); return; }
-  if (action === 'nav-more') { closeSheet(); UI.tab = t.dataset.tab; location.hash = '#/' + UI.tab; render(); window.scrollTo(0, 0); return; }
+  if (action === 'nav-more') { e.preventDefault(); closeSheet(); UI.tab = t.dataset.tab; UI.kilapePerson = null; UI.potId = null; location.hash = '#/' + UI.tab; render(); window.scrollTo(0, 0); return; }
   if (action === 'close-sheet') { closeSheet(); return; }
 
   if (action === 'open-tx-sheet') {
@@ -61,25 +58,9 @@ document.addEventListener('click', async (e) => {
 
   if (action === 'budget-month-prev') { UI.budgetMonth = shiftMonth(UI.budgetMonth, -1); render(); return; }
   if (action === 'budget-month-next') { UI.budgetMonth = shiftMonth(UI.budgetMonth, 1); render(); return; }
-  if (action === 'budget-toggle-all') { UI.budgetShowAll = !UI.budgetShowAll; render(); return; }
-  if (action === 'budget-suggest') { await suggestBudgets(); return; }
-  if (action === 'edit-budget') { openBudgetEditSheet(t.dataset.cat); return; }
+  if (action === 'budget-plan') { openBudgetPlanSheet(); return; }
+  if (action === 'budget-cat') { openBudgetCategorySheet(t.dataset.cat); return; }
 
-  if (action === 'open-goal-sheet') {
-    const g = t.dataset.id ? STATE.goals.find((x) => x.id === t.dataset.id) : null;
-    openGoalSheet(g);
-    return;
-  }
-  if (action === 'delete-goal') {
-    if (await askConfirm('Eliminar esta meta?')) {
-      await DB.delete('goals', t.dataset.id);
-      await loadState();
-      closeSheet();
-      render();
-      showToast('Meta eliminada');
-    }
-    return;
-  }
 
   if (action === 'pay-occurrence') {
     const { id, date } = t.dataset;
@@ -98,75 +79,23 @@ document.addEventListener('click', async (e) => {
   if (action === 'bills-month-prev') { UI.billsMonth = shiftMonth(UI.billsMonth, -1); render(); return; }
   if (action === 'bills-month-next') { UI.billsMonth = shiftMonth(UI.billsMonth, 1); render(); return; }
 
-  if (action === 'open-debt-sheet') {
-    const d = t.dataset.id ? STATE.debts.find((x) => x.id === t.dataset.id) : null;
-    openDebtSheet(d, t.dataset.dir, t.dataset.personId);
-    return;
-  }
-  if (action === 'open-debt-payment-sheet') { openDebtPaymentSheet(t.dataset.id); return; }
-  if (action === 'delete-debt') {
-    if (await askConfirm('Eliminar este kilape? O histórico de abatimentos também será apagado.')) {
-      const payments = paymentsForDebt(t.dataset.id);
-      for (const p of payments) await DB.delete('debtPayments', p.id);
-      await DB.delete('debts', t.dataset.id);
-      await loadState();
-      closeSheet();
-      render();
-      showToast('Kilape eliminado');
-    }
-    return;
-  }
+  // Kilapes
+  if (action === 'new-kilape') { openNewKilapeSheet({ personId: t.dataset.personId }); return; }
+  if (action === 'open-kilape-person') { openKilapePerson(t.dataset.id); return; }
+  if (action === 'kilape-settle') { openSettleSheet(t.dataset.id); return; }
+  if (action === 'kilape-due') { openDueSheet(t.dataset.id); return; }
+  if (action === 'edit-kilape-entry') { openEntrySheet(t.dataset.id); return; }
+  if (action === 'edit-person') { openPersonEditSheet(t.dataset.id); return; }
+  if (action === 'delete-person') { await deletePerson(t.dataset.id); return; }
+  if (action === 'kilapes-toggle-settled') { UI.kilapesShowSettled = !UI.kilapesShowSettled; render(); return; }
 
-  if (action === 'open-people-sheet') { openPeopleSheet(); return; }
-  if (action === 'open-person-detail') { openPersonDetailSheet(t.dataset.id); return; }
-  if (action === 'open-person-sheet') {
-    const p = t.dataset.id ? personById(t.dataset.id) : null;
-    openPersonSheet(p);
-    return;
-  }
-  if (action === 'delete-person') {
-    const person = personById(t.dataset.id);
-    if (!person) return;
-    const linked = debtsForPerson(person);
-    if (linked.length) { showToast('Esta pessoa tem kilapes ligados — elimina-os primeiro', 'warn'); return; }
-    if (await askConfirm(`Eliminar ${escapeHtml(person.name)}?`, 'Eliminar')) {
-      await DB.delete('people', person.id);
-      await loadState();
-      closeSheet();
-      openPeopleSheet();
-      showToast('Pessoa eliminada');
-    }
-    return;
-  }
-
-  if (action === 'open-investment-sheet') {
-    const i = t.dataset.id ? STATE.investments.find((x) => x.id === t.dataset.id) : null;
-    openInvestmentSheet(i);
-    return;
-  }
-  if (action === 'open-investment-detail') { openInvestmentDetail(t.dataset.id); return; }
-  if (action === 'open-investment-move') { openInvestmentMoveSheet(t.dataset.id, t.dataset.kind); return; }
-  if (action === 'delete-investment-move') {
-    const inv = STATE.investments.find((x) => x.id === t.dataset.id);
-    if (inv && await askConfirm('Eliminar este movimento?')) {
-      await DB.put('investments', { ...inv, moves: (inv.moves || []).filter((m) => m.id !== t.dataset.move) });
-      await loadState();
-      render();
-      openInvestmentDetail(inv.id);
-      showToast('Movimento eliminado');
-    }
-    return;
-  }
-  if (action === 'delete-investment') {
-    if (await askConfirm('Eliminar este ativo?')) {
-      await DB.delete('investments', t.dataset.id);
-      await loadState();
-      closeSheet();
-      render();
-      showToast('Ativo eliminado');
-    }
-    return;
-  }
+  // Poupança
+  if (action === 'new-pot') { openPotSheet(); return; }
+  if (action === 'open-pot') { openPot(t.dataset.id); return; }
+  if (action === 'edit-pot') { openPotSheet(t.dataset.id); return; }
+  if (action === 'pot-move') { openPotMoveSheet(t.dataset.id, t.dataset.kind); return; }
+  if (action === 'edit-pot-move') { openPotMoveEditSheet(t.dataset.id); return; }
+  if (action === 'delete-pot') { await deletePot(t.dataset.id); return; }
 
   if (action === 'open-accounts-sheet') { openAccountsSheet(); return; }
   if (action === 'open-account-sheet') {
@@ -249,6 +178,8 @@ document.addEventListener('click', async (e) => {
   if (action === 'open-pin-form') { openPinFormSheet(t.dataset.mode); return; }
 
   if (action === 'open-profile-sheet') { openProfileSheet(); return; }
+  if (action === 'open-settings') { openSettingsSheet(); return; }
+  if (action === 'toggle-menu') { toggleTopMenu(t); return; }
   if (action === 'open-theme-sheet') { openThemeSheet(); return; }
   if (action === 'set-theme') { setThemePref(t.dataset.theme); closeSheet(); return; }
 

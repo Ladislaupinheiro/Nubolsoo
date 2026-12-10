@@ -3,17 +3,16 @@
    Sem dependências externas. API baseada em Promises.
    ========================================================= */
 const DB_NAME = 'financas-db';
-const DB_VERSION = 6;
+const DB_VERSION = 9;
 
 const STORES = {
   transactions: 'id',
-  budgets: 'category',
-  goals: 'id',
-  investments: 'id',
+  budgetPlans: 'month',
   categories: 'id',
-  debts: 'id',
-  debtPayments: 'id',
   people: 'id',
+  kilapes: 'id',
+  savings: 'id',
+  savingMoves: 'id',
   accounts: 'id',
   transfers: 'id',
   recurring: 'id',
@@ -33,7 +32,9 @@ function openDB() {
           db.createObjectStore(name, { keyPath });
         }
       });
-      if (db.objectStoreNames.contains('bills')) db.deleteObjectStore('bills'); // substituído por 'recurring'
+      // Stores antigas substituídas: 'bills' → 'recurring'; 'debts' + 'debtPayments' → 'kilapes' (conta corrente por pessoa);
+      // 'goals' + 'investments' → 'savings' + 'savingMoves' (mealheiros); 'budgets' → 'budgetPlans' (plano por mês).
+      ['bills', 'debts', 'debtPayments', 'goals', 'investments', 'budgets'].forEach((old) => { if (db.objectStoreNames.contains(old)) db.deleteObjectStore(old); });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);

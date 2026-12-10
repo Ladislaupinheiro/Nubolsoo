@@ -6,7 +6,7 @@ import { DEFAULT_EXPENSE_CATS, DEFAULT_INCOME_CATS } from './constants.js';
 import { currentMonthKey } from './format.js';
 
 /* ----------------------- Estado global ----------------------- */
-export let STATE = { transactions: [], budgets: {}, goals: [], investments: [], categories: [], security: null, debts: [], debtPayments: [], people: [], accounts: [], transfers: [], recurring: [], backup: null, profile: { name: '', photo: null } };
+export let STATE = { transactions: [], budgetPlans: [], savings: [], savingMoves: [], categories: [], security: null, kilapes: [], people: [], accounts: [], transfers: [], recurring: [], backup: null, profile: { name: '', photo: null } };
 
 export let UI = {
   tab: 'dashboard',
@@ -19,26 +19,27 @@ export let UI = {
   biSection: 'mes',
   biCatMonth: currentMonthKey(),
   biRangeMonths: 6,
+  kilapePerson: null,
+  kilapesShowSettled: false,
+  potId: null,
   themePref: 'system',
   themeResolved: 'dark'
 };
 
 /* ----------------------- Carregamento inicial ----------------------- */
 export async function loadState() {
-  const [transactions, budgetsArr, goals, investments, categories, security, debts, debtPayments, people, profile, accounts, transfers, recurring] = await Promise.all([
-    DB.getAll('transactions'), DB.getAll('budgets'), DB.getAll('goals'), DB.getAll('investments'),
-    DB.getAll('categories'), DB.get('settings', 'security'), DB.getAll('debts'), DB.getAll('debtPayments'), DB.getAll('people'),
+  const [transactions, budgetPlans, savings, savingMoves, categories, security, kilapes, people, profile, accounts, transfers, recurring] = await Promise.all([
+    DB.getAll('transactions'), DB.getAll('budgetPlans'), DB.getAll('savings'), DB.getAll('savingMoves'),
+    DB.getAll('categories'), DB.get('settings', 'security'), DB.getAll('kilapes'), DB.getAll('people'),
     DB.get('settings', 'profile'), DB.getAll('accounts'), DB.getAll('transfers'), DB.getAll('recurring')
   ]);
   STATE.transactions = transactions.sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
-  STATE.budgets = {};
-  budgetsArr.forEach((b) => { STATE.budgets[b.category] = b.limit; });
-  STATE.goals = goals;
-  STATE.investments = investments;
+  STATE.budgetPlans = budgetPlans.sort((a, b) => a.month.localeCompare(b.month));
+  STATE.savings = savings.sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+  STATE.savingMoves = savingMoves;
   STATE.categories = categories;
   STATE.security = security || null;
-  STATE.debts = debts.sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
-  STATE.debtPayments = debtPayments;
+  STATE.kilapes = kilapes;
   STATE.people = people.sort((a, b) => a.name.localeCompare(b.name));
   STATE.profile = profile || { name: '', photo: null };
   STATE.accounts = accounts;

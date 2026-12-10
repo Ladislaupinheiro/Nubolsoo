@@ -1,12 +1,16 @@
 /* =========================================================
-   views/topbar.js — Cabeçalho com título grande (estilo iOS): ‹ voltar (para ecrãs do menu "Mais"),
-   título, ação de adicionar do ecrã e avatar do perfil. O saldo total vive no herói do Início.
+   views/topbar.js — Cabeçalho com título grande (estilo iOS). Só o Início tem o avatar (perfil e definições)
+   e o menu ☰ (outros ecrãs); nos restantes ecrãs só há o título para trabalhar com foco; a ação principal fica no botão flutuante (fab.js).
+   Os ecrãs do menu e as páginas de detalhe têm ‹ voltar.
    ========================================================= */
 
-import { MORE_TABS, PAGE_META } from '../core/constants.js';
+import { MENU_TABS, PAGE_META } from '../core/constants.js';
+import { escapeHtml } from '../core/dom.js';
 import { amountsHidden } from '../core/format.js';
-import { iconChevronLeft, iconEye, iconEyeOff, iconPlus } from '../core/icons.js';
+import { iconChevronLeft, iconEye, iconEyeOff, iconMenu } from '../core/icons.js';
 import { STATE, UI } from '../core/state.js';
+import { personById } from '../core/kilapes.js';
+import { potById } from '../core/savings.js';
 import { avatarHtml } from '../ui/widgets.js';
 
 function todayKicker() {
@@ -17,23 +21,28 @@ function todayKicker() {
 export function renderTopbar() {
   const topbar = document.getElementById('topbar');
   const profile = STATE.profile || {};
-  const meta = PAGE_META[UI.tab] || PAGE_META.dashboard;
+  // Página de detalhe (pessoa dos kilapes, mealheiro): título = nome, voltar = lista.
+  const detail = UI.tab === 'kilapes' && UI.kilapePerson ? personById(UI.kilapePerson)
+    : UI.tab === 'poupanca' && UI.potId ? potById(UI.potId) : null;
+  const meta = detail ? { title: escapeHtml(detail.name) } : PAGE_META[UI.tab] || PAGE_META.dashboard;
   const isHome = UI.tab === 'dashboard';
   const firstName = (profile.name || '').trim().split(/\s+/)[0];
   const title = isHome && firstName ? `Olá, ${firstName}` : meta.title;
-  const back = MORE_TABS.includes(UI.tab)
-    ? `<button type="button" class="topbar__back" data-action="nav" data-tab="mais" aria-label="Voltar ao menu Mais">${iconChevronLeft}</button>`
-    : '';
-  const add = meta.add
-    ? `<button type="button" class="topbar__add" data-action="${meta.add.action}">${iconPlus}${meta.add.label}</button>`
-    : '';
+  // Esquerda: avatar no Início; ‹ voltar nas páginas de detalhe (→ lista) e nos ecrãs do menu (→ Início).
+  const lead = isHome
+    ? `<button type="button" class="topbar__avatar" data-action="open-settings" aria-label="Perfil e definições">${avatarHtml(profile.photo, profile.name, 'avatar--sm')}</button>`
+    : detail
+      ? `<button type="button" class="topbar__back" data-action="nav-more" data-tab="${UI.tab}" aria-label="Voltar a ${PAGE_META[UI.tab].title}">${iconChevronLeft}</button>`
+      : MENU_TABS.includes(UI.tab)
+        ? `<button type="button" class="topbar__back" data-action="nav" data-tab="dashboard" aria-label="Voltar ao Início">${iconChevronLeft}</button>`
+        : '';
   // Título pequeno da barra compacta (aparece ao fazer scroll — ver main.js).
   const compact = document.getElementById('navcompact');
-  if (compact) compact.textContent = isHome ? 'Início' : meta.title;
+  if (compact) compact.textContent = isHome ? 'Início' : detail ? detail.name : meta.title;
   topbar.innerHTML = `
     <div class="topbar__row">
       <div class="topbar__lead">
-        ${back}
+        ${lead}
         <div class="topbar__heading">
           ${isHome ? `<div class="topbar__kicker">${todayKicker()}</div>` : ''}
           <h1 class="topbar__title">${title}</h1>
@@ -41,10 +50,7 @@ export function renderTopbar() {
       </div>
       <div class="topbar__actions">
         ${isHome ? `<button type="button" class="topbar__eye" data-action="toggle-privacy" aria-label="${amountsHidden() ? 'Mostrar valores' : 'Esconder valores'}">${amountsHidden() ? iconEyeOff : iconEye}</button>` : ''}
-        ${add}
-        ${back ? '' : `<button type="button" class="topbar__avatar" data-action="open-profile-sheet" aria-label="Perfil">
-          ${avatarHtml(profile.photo, profile.name, 'avatar--sm')}
-        </button>`}
+        ${isHome ? `<button type="button" class="topbar__menu" data-action="toggle-menu" aria-label="Menu" aria-haspopup="menu" aria-expanded="false">${iconMenu}</button>` : ''}
       </div>
     </div>
   `;

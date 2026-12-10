@@ -2,7 +2,6 @@
    ui/widgets.js — Pequenos componentes de UI reutilizáveis (bolinha de categoria, avatar, redimensionamento de imagem para avatar).
    ========================================================= */
 
-import { personInitial } from '../core/debt-selectors.js';
 import { CAT_ICONS, catIconSvg, guessCatIcon } from '../core/cat-icons.js';
 import { STATE } from '../core/state.js';
 import { iconChevronLeft, iconChevronRight, iconUser } from '../core/icons.js';
@@ -64,6 +63,7 @@ export function countUp(node, from, to, format) {
 }
 
 /* ----------------------- Avatar (foto, iniciais ou ícone genérico) ----------------------- */
+const personInitial = (name) => (name || '?').trim().charAt(0).toUpperCase();
 export function avatarHtml(photo, name, extraClass) {
   const cls = `avatar ${extraClass || ''}`.trim();
   if (photo) return `<div class="${cls} avatar--photo"><img src="${photo}" alt=""></div>`;
