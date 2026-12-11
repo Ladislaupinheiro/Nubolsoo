@@ -25,7 +25,7 @@ import { deletePerson, openDueSheet, openEntrySheet, openKilapePerson, openNewKi
 import { deletePot, openPot, openPotMoveEditSheet, openPotMoveSheet, openPotSheet } from './views/savings.js';
 import { loadState } from './core/state.js';
 import { openAccountsSheet, openAccountSheet, openTransferSheet } from './views/accounts.js';
-import { openRecurringFormSheet } from './views/recurring.js';
+import { openRecurringFormSheet, openSettleOccurrenceSheet } from './views/recurring.js';
 import { isOccurrencePaid, settleOccurrence, unsettleOccurrence } from './core/recurring.js';
 
 document.addEventListener('click', async (e) => {
@@ -69,9 +69,12 @@ document.addEventListener('click', async (e) => {
     if (isOccurrencePaid(rule, date)) {
       await unsettleOccurrence(id, date);
       showToast('Desfeito', 'info');
+    } else if (rule.variable) {
+      openSettleOccurrenceSheet(rule, date);
+      return;
     } else {
       await settleOccurrence(id, date);
-      showToast(rule.type === 'income' ? 'Recebido — movimento criado' : 'Pago — despesa registada');
+      showToast(rule.type === 'income' ? 'Entrou — receita registada' : 'Pago — despesa registada');
     }
     render();
     return;
@@ -136,12 +139,12 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (action === 'delete-recurring') {
-    if (await askConfirm('Eliminar esta conta fixa? Os movimentos já criados são mantidos.')) {
+    if (await askConfirm('Eliminar esta recorrente? Os movimentos já criados são mantidos.')) {
       await DB.delete('recurring', t.dataset.id);
       await loadState();
       closeSheet();
       render();
-      showToast('Conta fixa eliminada');
+      showToast('Recorrente eliminada');
     }
     return;
   }

@@ -1,12 +1,12 @@
 /* =========================================================
-   views/recurring.js — Formulário de conta fixa / recorrente (renda, internet, salário, assinaturas).
+   views/recurring.js — Formulário de recorrente (renda, internet, salário, assinaturas).
    A listagem vive no ecrã "Contas" (views/bills.js).
    ========================================================= */
 
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { catList } from '../core/finance-selectors.js';
 import { todayISO } from '../core/format.js';
-import { FREQUENCY_LABELS, firstIndexAfter, isAuto, processRecurring } from '../core/recurring.js';
+import { FREQUENCY_LABELS, firstIndexAfter, isAuto, processRecurring, settleOccurrence } from '../core/recurring.js';
 import { STATE, loadState } from '../core/state.js';
 import { render } from '../router.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
@@ -19,8 +19,8 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
   const d = draft || {};
   const freq = d.frequency || (existing ? existing.frequency : 'monthly');
   const accId = d.accountId || (existing ? existing.accountId : STATE.accounts[0].id);
-  // Por omissão: despesas pedem confirmação (contas a pagar), receitas são automáticas (salário).
-  const auto = d.auto !== undefined ? d.auto : (existing ? isAuto(existing) : type === 'income');
+  // Por omissão pede-se confirmação nos dois tipos: marcas "Paguei" / "Entrou" quando acontece (o valor real pode variar).
+  const auto = d.auto !== undefined ? d.auto : (existing ? isAuto(existing) : false);
   const activeCat = d.category && cats.some((c) => c.name === d.category) ? d.category
     : (existing && existing.type === type ? existing.category : cats[0] && cats[0].name);
 
@@ -44,10 +44,11 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
       <div class="field">
         <label>Como registar</label>
         <div class="segmented" id="recModeSeg">
-          <button type="button" class="${!auto ? 'active neutral' : ''}" data-auto="0">${type === 'income' ? 'Eu confirmo' : 'Eu pago'}</button>
+          <button type="button" class="${!auto ? 'active neutral' : ''}" data-auto="0">${type === 'income' ? 'Marco quando entrar' : 'Marco quando pagar'}</button>
           <button type="button" class="${auto ? 'active neutral' : ''}" data-auto="1">Automático</button>
         </div>
         <p class="t-foot" id="recModeHint"></p>
+        <label class="check-row"><input type="checkbox" name="variable" ${(d.variable !== undefined ? d.variable : existing && existing.variable) ? 'checked' : ''}> O valor varia <span class="opt">(confirmo o valor ao marcar)</span></label>
       </div>
       <div class="field">
         <label>Repete</label>
@@ -72,7 +73,7 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
     const income = type === 'income';
     qs('#recModeHint', body).textContent = isAutoNow
       ? `O movimento é criado sozinho na data${income ? ' (ideal para o salário)' : ' (ideal para assinaturas e débitos diretos)'}.`
-      : `Aparece em Contas como “por ${income ? 'receber' : 'pagar'}” e só entra nos movimentos quando tocares em ${income ? 'Receber' : 'Pagar'}.`;
+      : `Aparece em Recorrentes como “por ${income ? 'receber' : 'pagar'}” e só vira movimento quando tocares em ${income ? 'Recebi' : 'Paguei'}. Sem digitar nada.`;
   };
   hint();
 
@@ -89,6 +90,7 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
   const collect = () => ({
     amount: form.amount.value, description: form.description.value, start: form.start.value, end: form.end.value,
     auto: qs('#recModeSeg button.active', body).dataset.auto === '1',
+    variable: form.variable.checked,
     frequency: qs('#recFreqChips .chip.active', body).dataset.freq,
     accountId: form.account ? form.account.value : accId
   });
@@ -121,6 +123,7 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
       endDate: f.end.value || null,
       active: existing ? f.active.checked : true,
       autoPost: c.auto,
+      variable: f.variable.checked,
       nextIndex: existing ? existing.nextIndex || 0 : 0
     };
     // Mudar início/frequência recalcula as datas; o que já foi lançado não se duplica.
@@ -136,5 +139,33 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
     showToast(created ? `${created} movimento(s) criado(s)` : (existing ? 'Atualizado' : 'Adicionado'));
   });
 
-  openSheet(existing ? 'Editar conta fixa' : 'Nova conta fixa', body);
+  openSheet(existing ? 'Editar recorrente' : 'Nova recorrente', body);
+}
+
+/** Confirma o valor real de uma ocorrência variável antes de a marcar como recebida/paga. */
+export function openSettleOccurrenceSheet(rule, date) {
+  const income = rule.type === 'income';
+  const body = el(`
+    <form class="stack">
+      <div class="field">
+        <label>${income ? 'Valor recebido' : 'Valor pago'} <span class="opt">(${escapeHtml(rule.description || rule.category)})</span></label>
+        <input class="input amount-input" name="amount" type="number" inputmode="decimal" step="0.01" min="0" value="${rule.amount}" required>
+      </div>
+      <div class="sheet-actions">
+        <button type="submit" class="btn btn-accent btn-block">${income ? 'Recebi' : 'Paguei'}</button>
+      </div>
+    </form>
+  `);
+  fitAmountInput(body.amount);
+  body.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const amount = parseFloat(body.amount.value);
+    if (!amount || amount <= 0) { showToast('Indica um valor válido', 'warn'); return; }
+    await settleOccurrence(rule.id, date, amount);
+    closeSheet();
+    render();
+    showToast(income ? 'Entrou — receita registada' : 'Pago — despesa registada');
+  });
+  openSheet(income ? 'Quanto recebeste?' : 'Quanto pagaste?', body);
+  setTimeout(() => { body.amount.focus(); body.amount.select(); }, 60);
 }

@@ -36,7 +36,7 @@ function fabSpec() {
       return { action: 'pot-move', label: 'Guardar', icon: iconPlus, data: { kind: 'in', id: p.id } };
     }
     case 'contas':
-      return { action: 'open-recurring-form', label: 'Nova conta', icon: iconPlus };
+      return { action: 'open-recurring-form', label: 'Nova recorrente', icon: iconPlus };
     default:
       return null;
   }

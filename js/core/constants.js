@@ -53,7 +53,7 @@ export const PAGE_META = {
   transacoes: { title: 'Movimentos' },
   orcamento: { title: 'Orçamento' },
   bi: { title: 'Análises' },
-  contas: { title: 'Contas fixas' },
+  contas: { title: 'Recorrentes' },
   kilapes: { title: 'Kilapes' },
   poupanca: { title: 'Poupança' }
 };

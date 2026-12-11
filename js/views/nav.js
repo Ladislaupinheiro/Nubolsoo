@@ -79,7 +79,7 @@ export function toggleTopMenu(btn) {
       <div class="topmenu__scrim" data-menu-close></div>
       <div class="topmenu__panel menu-list" role="menu">
         ${row(iconChart, 'Análises', 'bi', '', 'bi')}
-        ${row(iconRepeat, 'Contas fixas', 'contas', STATE.recurring.length ? String(STATE.recurring.length) : '', 'repeat')}
+        ${row(iconRepeat, 'Recorrentes', 'contas', STATE.recurring.length ? String(STATE.recurring.length) : '', 'repeat')}
         ${menuRow(iconWallet, 'Contas & carteiras', { action: 'open-accounts-sheet' }, String(STATE.accounts.length), 'wallet', '')}
       </div>
     </div>`);

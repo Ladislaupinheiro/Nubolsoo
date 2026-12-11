@@ -81,7 +81,7 @@ export function renderTransactions(main) {
       results.appendChild(el(`<div class="day-head"><span>${list.length} resultado${list.length === 1 ? '' : 's'}</span><span>${total >= 0 ? '+' : ''}${formatKz(total)}</span></div>`));
     }
     if (!list.length) {
-      results.appendChild(el(`<div class="empty card">${emptyArtHtml(searching ? 'search' : 'receipt')}<p class="display">Nada por aqui</p><p>${searching ? 'Nenhum movimento corresponde à pesquisa.' : monthTx.length ? 'Nenhum movimento com este filtro.' : 'Ainda não há movimentos neste mês.'}</p>${searching ? '' : '<button type="button" class="btn btn-accent" data-action="open-tx-sheet">Adicionar movimento</button>'}</div>`));
+      results.appendChild(el(`<div class="empty card">${emptyArtHtml(searching ? 'search' : 'receipt')}<p class="display">Nada por aqui</p><p>${searching ? 'Nenhum movimento corresponde à pesquisa.' : monthTx.length ? 'Nenhum movimento com este filtro.' : 'Ainda não há movimentos neste mês.'}</p></div>`));
       return;
     }
     const days = {};

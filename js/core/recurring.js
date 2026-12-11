@@ -61,12 +61,12 @@ export function monthItems(mKey) {
 }
 
 /** Marca uma ocorrência como paga/recebida: cria o movimento ligado à regra. */
-export async function settleOccurrence(ruleId, date) {
+export async function settleOccurrence(ruleId, date, amount) {
   const rule = STATE.recurring.find((r) => r.id === ruleId);
   if (!rule || isOccurrencePaid(rule, date)) return;
   const sameMonth = date.slice(0, 7) === todayISO().slice(0, 7);
   await DB.put('transactions', {
-    id: DB.uid(), type: rule.type, category: rule.category, amount: rule.amount,
+    id: DB.uid(), type: rule.type, category: rule.category, amount: amount > 0 ? amount : rule.amount,
     description: rule.description || '', date: sameMonth ? todayISO() : date,
     accountId: rule.accountId || STATE.accounts[0].id, recurringId: rule.id, recurringDate: date
   });

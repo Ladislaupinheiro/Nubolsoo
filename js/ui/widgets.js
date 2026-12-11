@@ -42,7 +42,12 @@ export function emptyArtHtml(key) {
 /* ----------------------- Campo de valor grande ----------------------- */
 /** Ajusta a largura do campo de valor ao que está escrito, para o "Kz" ficar colado ao número. */
 export function fitAmountInput(input) {
-  const fit = () => { input.style.width = (Math.max(1, String(input.value).length) + 0.6) + 'ch'; };
+  enhanceAmountInput(input);
+  const fit = () => {
+    const t = String(input._display ? input._display() : input.value);
+    const narrow = (t.match(/[.,]/g) || []).length; // pontos e vírgulas ocupam menos que um dígito
+    input.style.width = (Math.max(1, t.length - narrow * 0.55) + 0.6) + 'ch';
+  };
   fit();
   input.addEventListener('input', fit);
 }
@@ -107,4 +112,73 @@ export function monthNavHtml(prevAction, nextAction, label) {
       <strong>${label}</strong>
       <button class="icon-btn" data-action="${nextAction}" aria-label="Mês seguinte">${iconChevronRight}</button>
     </div>`;
+}
+
+/* ----------------------- Valores com milhares ----------------------- */
+/* Os campos numéricos passam a mostrar "1.234.567,50" enquanto se escreve. Por fora continuam a
+   devolver "1234567.5" em `.value`, por isso o resto do código não muda. */
+let nativeValue = null;
+
+function groupDisplay(raw, allowNeg) {
+  let s = String(raw).replace(/\s/g, '').replace(',', '.');
+  const neg = allowNeg && s.startsWith('-');
+  s = s.replace(/[^\d.]/g, '');
+  const dot = s.indexOf('.');
+  let int = dot < 0 ? s : s.slice(0, dot);
+  const dec = dot < 0 ? null : s.slice(dot + 1).replace(/\./g, '').slice(0, 2);
+  int = int.replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return (neg ? '-' : '') + int + (dec === null ? '' : ',' + dec);
+}
+
+export function enhanceAmountInput(input) {
+  if (input._amountEnhanced || input.type !== 'number') return;
+  input._amountEnhanced = true;
+  if (!nativeValue) nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  const allowNeg = !input.hasAttribute('min');
+  const initial = input.value;
+  input.type = 'text';
+  input.setAttribute('inputmode', 'decimal');
+  input.removeAttribute('step'); input.removeAttribute('min');
+  const toRaw = (disp) => {
+    const neg = allowNeg && disp.trim().startsWith('-');
+    const s = disp.replace(/\./g, '').replace(',', '.').replace(/[^\d.]/g, '');
+    return s === '' ? (neg ? '-' : '') : (neg ? '-' : '') + s;
+  };
+  Object.defineProperty(input, 'value', {
+    configurable: true,
+    get() { return toRaw(nativeValue.get.call(input)); },
+    set(v) { nativeValue.set.call(input, groupDisplay(v, allowNeg)); }
+  });
+  input._display = () => nativeValue.get.call(input);
+  input.value = initial;
+  input.addEventListener('input', (e) => {
+    let before = nativeValue.get.call(input);
+    let caret = input.selectionStart == null ? before.length : input.selectionStart;
+    // Um "." escrito vale como vírgula decimal (se ainda não houver uma); os outros pontos são milhares.
+    if (e.data === '.' && before[caret - 1] === '.') {
+      const rest = before.slice(0, caret - 1) + before.slice(caret);
+      before = rest.includes(',') ? rest : before.slice(0, caret - 1) + ',' + before.slice(caret);
+      if (rest.includes(',')) caret -= 1;
+    }
+    const sig = (t) => t.replace(/[^\d,-]/g, '').length;
+    const wanted = sig(before.slice(0, caret));
+    const next = groupDisplay(toRaw(before), allowNeg);
+    if (next === nativeValue.get.call(input)) return;
+    nativeValue.set.call(input, next);
+    let pos = 0, seen = 0;
+    while (pos < next.length && seen < wanted) { if (/[\d,-]/.test(next[pos])) seen++; pos++; }
+    try { input.setSelectionRange(pos, pos); } catch (_) { /* campo sem foco */ }
+  });
+}
+
+/** Aplica a formatação a todos os campos numéricos que apareçam (folhas, ecrãs, onboarding). */
+export function autoFormatAmounts() {
+  const scan = (root) => {
+    if (root.nodeType !== 1) return;
+    if (root.matches && root.matches('input[type="number"]')) enhanceAmountInput(root);
+    root.querySelectorAll && root.querySelectorAll('input[type="number"]').forEach(enhanceAmountInput);
+  };
+  scan(document.body);
+  new MutationObserver((muts) => muts.forEach((m) => m.addedNodes.forEach(scan)))
+    .observe(document.body, { childList: true, subtree: true });
 }

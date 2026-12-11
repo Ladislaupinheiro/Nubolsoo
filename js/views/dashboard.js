@@ -105,7 +105,7 @@ function todoItems(mKey) {
           <div class="todo-row__title">${escapeHtml(rule.description || rule.category)} · ${formatKz(rule.amount)}</div>
           <div class="todo-row__sub ${overdue ? 'overdue' : ''}">${overdue ? `Atrasada desde o dia ${dayNum}` : dueIn === 0 ? 'Vence hoje' : `${income ? 'Recebes' : 'Vence'} dia ${dayNum}`}</div>
         </div>
-        <button type="button" class="pay-btn ${overdue ? 'overdue' : income ? 'income' : ''}" data-action="pay-occurrence" data-id="${rule.id}" data-date="${date}">${income ? 'Receber' : 'Pagar'}</button>
+        <button type="button" class="pay-btn ${overdue ? 'overdue' : income ? 'income' : ''}" data-action="pay-occurrence" data-id="${rule.id}" data-date="${date}">${income ? 'Recebi' : 'Paguei'}</button>
       </div>`
     });
   });
@@ -169,7 +169,7 @@ function budgetWarnings(mKey) {
 function firstStepsCard() {
   const steps = [
     { done: STATE.transactions.length > 0, title: 'Regista o primeiro movimento', sub: 'Um gasto de hoje, por exemplo.', attrs: 'data-action="open-tx-sheet"' },
-    { done: STATE.recurring.length > 0, title: 'Junta as contas fixas', sub: 'Renda, internet, salário… a app lembra-te.', attrs: 'data-action="nav-more" data-tab="contas"' },
+    { done: STATE.recurring.length > 0, title: 'Junta o que se repete', sub: 'Salário, renda, internet… marcas só quando acontece.', attrs: 'data-action="nav-more" data-tab="contas"' },
     { done: STATE.budgetPlans.length > 0, title: 'Planeia o mês', sub: 'Quanto queres gastar em cada categoria.', attrs: 'data-action="nav" data-tab="orcamento"' }
   ];
   if (steps.every((s) => s.done) || STATE.transactions.length >= 15) return null;

@@ -1,5 +1,5 @@
 /* =========================================================
-   views/bills.js — Contas fixas do mês: o que falta pagar/receber, o que é automático e o que já foi feito.
+   views/bills.js — Recorrentes do mês: o que falta pagar/receber, o que é automático e o que já foi feito.
    Alimentado pelas regras recorrentes (core/recurring.js).
    ========================================================= */
 
@@ -23,9 +23,9 @@ function itemRow(it) {
   ].filter(Boolean).join(' · ');
   let action = '';
   if (paid) {
-    action = `<button class="paid-tag" data-action="pay-occurrence" data-id="${rule.id}" data-date="${date}" aria-label="Desfazer">${iconCheck}${income ? 'Recebida' : 'Paga'}</button>`;
+    action = `<button class="paid-tag" data-action="pay-occurrence" data-id="${rule.id}" data-date="${date}" aria-label="Desfazer">${iconCheck}${income ? 'Entrou' : 'Paga'}</button>`;
   } else if (!auto) {
-    action = `<button class="pay-btn ${overdue ? 'overdue' : ''}" data-action="pay-occurrence" data-id="${rule.id}" data-date="${date}">${income ? 'Receber' : 'Pagar'}</button>`;
+    action = `<button class="pay-btn ${overdue ? 'overdue' : ''}" data-action="pay-occurrence" data-id="${rule.id}" data-date="${date}">${income ? 'Recebi' : 'Paguei'}</button>`;
   }
   return el(`
     <div class="list-item">
@@ -43,7 +43,7 @@ export function renderBills(main) {
   wrap.appendChild(el(monthNavHtml('bills-month-prev', 'bills-month-next', monthLabel(UI.billsMonth))));
 
   if (!STATE.recurring.length) {
-    wrap.appendChild(el(`<div class="empty card">${emptyArtHtml('calendar')}<p class="display">Nenhuma conta fixa</p><p>Adiciona a renda, a internet, o salário… A app lembra-te do que falta pagar e cria sozinho o que é automático.</p></div>`));
+    wrap.appendChild(el(`<div class="empty card">${emptyArtHtml('calendar')}<p class="display">Nada recorrente</p><p>Regista o salário, o apoio familiar, a renda, a internet… Cada mês só marcas “Recebi” ou “Paguei”, sem digitar de novo.</p></div>`));
     main.appendChild(wrap);
     return;
   }
@@ -71,11 +71,12 @@ export function renderBills(main) {
     list.forEach((it) => card.appendChild(itemRow(it)));
     wrap.appendChild(card);
   };
-  section('Por tratar', todo);
+  section('Por receber', todo.filter((i) => i.rule.type === 'income'));
+  section('Por pagar', todo.filter((i) => i.rule.type !== 'income'));
   section('Agendados', scheduled);
   section('Concluídos', done);
   if (!items.length) {
-    wrap.appendChild(el(`<div class="empty card">${emptyArtHtml('calendar')}<p class="display">Nada neste mês</p><p>Nenhuma conta fixa cai em ${monthLabel(UI.billsMonth)}.</p></div>`));
+    wrap.appendChild(el(`<div class="empty card">${emptyArtHtml('calendar')}<p class="display">Nada neste mês</p><p>Nada recorrente cai em ${monthLabel(UI.billsMonth)}.</p></div>`));
   }
 
   // Regras pausadas ou terminadas ficam acessíveis, sem poluir o mês.

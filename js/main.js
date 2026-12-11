@@ -14,6 +14,7 @@ import { openPotSheet } from './views/savings.js';
 import { setupAutoLock, showLockScreen } from './views/security-sheet.js';
 import { showUpdateBanner } from './app-update.js';
 import { processRecurring } from './core/recurring.js';
+import { autoFormatAmounts } from './ui/widgets.js';
 import { requestPersistentStorage } from './data-io.js';
 import { shouldOnboard, startOnboarding } from './views/onboarding.js';
 
@@ -35,6 +36,7 @@ window.addEventListener('scroll', () => {
 }, { passive: true });
 
 (async function init() {
+  autoFormatAmounts();
   applyTheme(getStoredThemePref());
   if (window.matchMedia) {
     window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
