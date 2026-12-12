@@ -22,7 +22,10 @@ import { openSettingsSheet, setTab, toggleTopMenu } from './views/nav.js';
 import { openTransactionSheet } from './views/transactions.js';
 import { openBudgetCategorySheet, openBudgetPlanSheet } from './views/budget.js';
 import { deletePerson, openDueSheet, openEntrySheet, openKilapePerson, openNewKilapeSheet, openPersonEditSheet, openSettleSheet } from './views/kilapes.js';
-import { deletePot, openPot, openPotMoveEditSheet, openPotMoveSheet, openPotSheet } from './views/savings.js';
+import {
+  deleteGoal, deletePot, openGoal, openGoalSaveSheet, openGoalSheet, openLinkPotSheet, openPot, openPotGoalSheet,
+  openPotMoveEditSheet, openPotMoveSheet, openPotSheet, setFutureView
+} from './views/savings.js';
 import { loadState } from './core/state.js';
 import { openAccountsSheet, openAccountSheet, openTransferSheet } from './views/accounts.js';
 import { openRecurringFormSheet, openSettleOccurrenceSheet } from './views/recurring.js';
@@ -34,7 +37,7 @@ document.addEventListener('click', async (e) => {
   const action = t.dataset.action;
 
   if (action === 'nav') { e.preventDefault(); setTab(t.dataset.tab); return; }
-  if (action === 'nav-more') { e.preventDefault(); closeSheet(); UI.tab = t.dataset.tab; UI.kilapePerson = null; UI.potId = null; location.hash = '#/' + UI.tab; render(); window.scrollTo(0, 0); return; }
+  if (action === 'nav-more') { e.preventDefault(); closeSheet(); UI.tab = t.dataset.tab; UI.kilapePerson = null; UI.potId = null; UI.goalId = null; location.hash = '#/' + UI.tab; render(); window.scrollTo(0, 0); return; }
   if (action === 'close-sheet') { closeSheet(); return; }
 
   if (action === 'open-tx-sheet') {
@@ -92,8 +95,16 @@ document.addEventListener('click', async (e) => {
   if (action === 'delete-person') { await deletePerson(t.dataset.id); return; }
   if (action === 'kilapes-toggle-settled') { UI.kilapesShowSettled = !UI.kilapesShowSettled; render(); return; }
 
-  // Poupança
-  if (action === 'new-pot') { openPotSheet(); return; }
+  // Futuro: metas (destino) e aplicações (veículo)
+  if (action === 'future-view') { setFutureView(t.dataset.view); return; }
+  if (action === 'new-goal') { openGoalSheet(); return; }
+  if (action === 'open-goal') { openGoal(t.dataset.id); return; }
+  if (action === 'edit-goal') { openGoalSheet(t.dataset.id); return; }
+  if (action === 'delete-goal') { await deleteGoal(t.dataset.id); return; }
+  if (action === 'goal-save') { openGoalSaveSheet(t.dataset.id); return; }
+  if (action === 'goal-link-pot') { openLinkPotSheet(t.dataset.id); return; }
+  if (action === 'pot-goal') { openPotGoalSheet(t.dataset.id); return; }
+  if (action === 'new-pot') { openPotSheet(null, t.dataset.goalId || null); return; }
   if (action === 'open-pot') { openPot(t.dataset.id); return; }
   if (action === 'edit-pot') { openPotSheet(t.dataset.id); return; }
   if (action === 'pot-move') { openPotMoveSheet(t.dataset.id, t.dataset.kind); return; }

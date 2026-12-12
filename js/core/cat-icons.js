@@ -40,6 +40,7 @@ export const CAT_ICONS = {
   laptop: '<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>',
   trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
   coins: '<ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v5c0 1.7 2.7 3 6 3s6-1.3 6-3V7"/><path d="M9 15v2c0 1.7 2.7 3 6 3s6-1.3 6-3v-5c0-1.7-2.7-3-6-3"/>',
+  sprout: '<path d="M12 21v-9"/><path d="M12 12c0-4.4-3-7-8-7 0 4.4 3 7 8 7z"/><path d="M12 14.5c0-3.6 2.4-6 7-6 0 3.6-2.4 6-7 6z"/>',
   piggy: '<path d="M19 11c0-3.9-3.6-7-8-7S3 7.1 3 11c0 2.2 1.2 4.2 3 5.5V20h3v-2h4v2h3v-3.5c1-.7 1.8-1.6 2.3-2.5H21v-3z"/><circle cx="15.5" cy="10" r=".7"/>',
   church: '<path d="M12 2v6M9.5 4.5h5"/><path d="M5 22V12l7-4 7 4v10M10 22v-5h4v5"/>',
   wallet: '<path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2z"/><circle cx="16.5" cy="14.5" r="1"/>',
@@ -50,7 +51,7 @@ export const CAT_ICONS = {
 };
 
 /** Ordem do seletor de ícones (as mais comuns primeiro). */
-export const CAT_ICON_ORDER = ['cart', 'utensils', 'coffee', 'car', 'bus', 'fuel', 'home', 'bolt', 'droplet', 'wifi', 'phone', 'heart', 'pill', 'cap', 'book', 'ticket', 'music', 'game', 'shirt', 'users', 'baby', 'paw', 'dumbbell', 'sparkle', 'gift', 'plane', 'tools', 'receipt', 'bank', 'briefcase', 'laptop', 'trend', 'coins', 'piggy', 'church', 'wallet', 'card', 'cash', 'tag', 'dots'];
+export const CAT_ICON_ORDER = ['cart', 'utensils', 'coffee', 'car', 'bus', 'fuel', 'home', 'bolt', 'droplet', 'wifi', 'phone', 'heart', 'pill', 'cap', 'book', 'ticket', 'music', 'game', 'shirt', 'users', 'baby', 'paw', 'dumbbell', 'sparkle', 'gift', 'plane', 'tools', 'receipt', 'bank', 'briefcase', 'laptop', 'trend', 'coins', 'piggy', 'sprout', 'church', 'wallet', 'card', 'cash', 'tag', 'dots'];
 
 const RULES = [
   [/aliment|comida|supermerc|mercado|mercearia|cantina/, 'cart'],

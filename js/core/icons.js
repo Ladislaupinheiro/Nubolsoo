@@ -48,6 +48,8 @@ export const iconAuto = icon('<rect x="3" y="4.5" width="18" height="12" rx="2"/
 export const iconCamera = icon('<path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="14" r="3.5"/>');
 
 export const iconAlert = icon('<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.5h.01"/>');
+
+export const iconOver = icon('<path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5"/><path d="M12 17.5h.01"/>');
 export const iconShield = icon('<path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/>');
 export const iconCheck = icon('<path d="M20 6 9 17l-5-5"/>');
 

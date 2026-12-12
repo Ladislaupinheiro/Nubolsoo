@@ -10,7 +10,7 @@ import { amountsHidden } from '../core/format.js';
 import { iconChevronLeft, iconEye, iconEyeOff, iconMenu } from '../core/icons.js';
 import { STATE, UI } from '../core/state.js';
 import { personById } from '../core/kilapes.js';
-import { potById } from '../core/savings.js';
+import { goalById, potById } from '../core/savings.js';
 import { avatarHtml } from '../ui/widgets.js';
 
 function todayKicker() {
@@ -21,9 +21,10 @@ function todayKicker() {
 export function renderTopbar() {
   const topbar = document.getElementById('topbar');
   const profile = STATE.profile || {};
-  // Página de detalhe (pessoa dos kilapes, mealheiro): título = nome, voltar = lista.
+  // Página de detalhe (pessoa dos kilapes, meta ou aplicação): título = nome, voltar = lista.
   const detail = UI.tab === 'kilapes' && UI.kilapePerson ? personById(UI.kilapePerson)
-    : UI.tab === 'poupanca' && UI.potId ? potById(UI.potId) : null;
+    : UI.tab === 'futuro' && UI.goalId ? goalById(UI.goalId)
+      : UI.tab === 'futuro' && UI.potId ? potById(UI.potId) : null;
   const meta = detail ? { title: escapeHtml(detail.name) } : PAGE_META[UI.tab] || PAGE_META.dashboard;
   const isHome = UI.tab === 'dashboard';
   const firstName = (profile.name || '').trim().split(/\s+/)[0];
@@ -31,6 +32,9 @@ export function renderTopbar() {
   // Esquerda: avatar no Início; ‹ voltar nas páginas de detalhe (→ lista) e nos ecrãs do menu (→ Início).
   const lead = isHome
     ? `<button type="button" class="topbar__avatar" data-action="open-settings" aria-label="Perfil e definições">${avatarHtml(profile.photo, profile.name, 'avatar--sm')}</button>`
+    : detail && UI.potId && detail.goalId && goalById(detail.goalId)
+      // Aplicação ligada a uma meta: voltar leva à meta (de onde normalmente se chega).
+      ? `<button type="button" class="topbar__back" data-action="open-goal" data-id="${detail.goalId}" aria-label="Voltar à meta">${iconChevronLeft}</button>`
     : detail
       ? `<button type="button" class="topbar__back" data-action="nav-more" data-tab="${UI.tab}" aria-label="Voltar a ${PAGE_META[UI.tab].title}">${iconChevronLeft}</button>`
       : MENU_TABS.includes(UI.tab)
@@ -39,6 +43,7 @@ export function renderTopbar() {
   // Título pequeno da barra compacta (aparece ao fazer scroll — ver main.js).
   const compact = document.getElementById('navcompact');
   if (compact) compact.textContent = isHome ? 'Início' : detail ? detail.name : meta.title;
+  topbar.classList.toggle('topbar--home', isHome);
   topbar.innerHTML = `
     <div class="topbar__row">
       <div class="topbar__lead">

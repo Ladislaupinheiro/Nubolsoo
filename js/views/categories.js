@@ -4,6 +4,7 @@
 
 import { CAT_ICON_ORDER, catIconSvg, guessCatIcon } from '../core/cat-icons.js';
 import { CATEGORY_PALETTE } from '../core/constants.js';
+import { colorVar } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { catList } from '../core/finance-selectors.js';
 import { STATE, loadState } from '../core/state.js';
@@ -66,7 +67,7 @@ export function openCategorySheet(existing, forcedType) {
       <div class="field">
         <label>Cor</label>
         <div class="chip-group" id="catColorChips">
-          ${CATEGORY_PALETTE.map((c) => `<button type="button" class="color-swatch ${c === color ? 'active' : ''}" data-color="${c}" style="background:${c}" aria-label="Cor ${c}"></button>`).join('')}
+          ${CATEGORY_PALETTE.map((c) => `<button type="button" class="color-swatch ${c === color ? 'active' : ''}" data-color="${c}" style="background:${colorVar(c)}" aria-label="Cor ${c.slice(1)}"></button>`).join('')}
         </div>
       </div>
       <div class="field">
@@ -98,10 +99,9 @@ export function openCategorySheet(existing, forcedType) {
   const grid = qs('#catIconGrid', body);
   const sync = () => {
     const key = icon || guessCatIcon(body.name.value);
-    preview.style.background = color + '24';
-    preview.style.color = color;
+    preview.style.setProperty('--tc', colorVar(color));
     preview.innerHTML = catIconSvg(key);
-    grid.style.setProperty('--c', color);
+    grid.style.setProperty('--c', colorVar(color));
     qsa('.icon-grid__btn', grid).forEach((b) => b.classList.toggle('active', b.dataset.icon === key));
   };
   sync();

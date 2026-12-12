@@ -4,6 +4,7 @@
    ========================================================= */
 
 import { accountIconKey, catIconSvg } from '../core/cat-icons.js';
+import { tintStyle } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { iconCheck, iconChevronLeft, iconPlus, iconShield, iconTrend } from '../core/icons.js';
 import { STATE, loadState } from '../core/state.js';
@@ -14,9 +15,9 @@ import { renderTopbar } from './topbar.js';
 const KEY = 'onboarding';
 
 const ACCOUNT_CHOICES = [
-  { type: 'cash', label: 'Dinheiro', hint: 'Na carteira', name: 'Dinheiro', color: '#4fa37b' },
-  { type: 'bank', label: 'Banco', hint: 'Conta bancária', name: 'Banco', color: '#5a7fc4' },
-  { type: 'wallet', label: 'Digital', hint: 'Multicaixa Express…', name: 'Carteira digital', color: '#c9a227' }
+  { type: 'cash', label: 'Dinheiro', hint: 'Na carteira', name: 'Dinheiro', color: 'c6' },
+  { type: 'bank', label: 'Banco', hint: 'Conta bancária', name: 'Banco', color: 'c1' },
+  { type: 'wallet', label: 'Digital', hint: 'Multicaixa Express…', name: 'Carteira digital', color: 'c4' }
 ];
 
 /* Marca: um bolso com uma moeda a cair lá dentro. */
@@ -100,7 +101,7 @@ export function startOnboarding() {
           <div class="onb__choices">
             ${ACCOUNT_CHOICES.map((c) => `
               <button type="button" class="onb__choice ${c.type === data.choice.type ? 'active' : ''}" data-type="${c.type}">
-                <span class="cat-dot" style="background:${c.color}24;color:${c.color}">${catIconSvg(accountIconKey(c.type))}</span>
+                <span class="cat-dot" style="${tintStyle(c.color)}">${catIconSvg(accountIconKey(c.type))}</span>
                 <b>${c.label}</b><span>${c.hint}</span>
               </button>`).join('')}
           </div>

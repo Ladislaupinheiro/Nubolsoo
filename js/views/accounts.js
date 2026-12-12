@@ -4,6 +4,7 @@
 
 import { accountIconKey, catIconSvg } from '../core/cat-icons.js';
 import { CATEGORY_PALETTE } from '../core/constants.js';
+import { colorVar, tintStyle } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { accountBalance, accountById, totalBalance } from '../core/finance-selectors.js';
 import { formatKz, todayISO } from '../core/format.js';
@@ -16,7 +17,7 @@ const ACCOUNT_TYPES = { cash: 'Dinheiro', bank: 'Banco', wallet: 'Carteira digit
 
 export function accountDotHtml(acc, size) {
   const color = acc.color || CATEGORY_PALETTE[0];
-  return `<div class="cat-dot${size === 'sm' ? ' cat-dot--sm' : ''}" style="background:${color}24;color:${color}">${catIconSvg(accountIconKey(acc.type))}</div>`;
+  return `<div class="cat-dot${size === 'sm' ? ' cat-dot--sm' : ''}" style="${tintStyle(color)}">${catIconSvg(accountIconKey(acc.type))}</div>`;
 }
 
 function accountRow(acc, attrs) {
@@ -92,7 +93,7 @@ export function openAccountSheet(existing) {
       <div class="field">
         <label>Cor</label>
         <div class="chip-group" id="accColorChips">
-          ${CATEGORY_PALETTE.map((c) => `<button type="button" class="color-swatch ${(existing ? existing.color : CATEGORY_PALETTE[0]) === c ? 'active' : ''}" data-color="${c}" style="background:${c}"></button>`).join('')}
+          ${CATEGORY_PALETTE.map((c) => `<button type="button" class="color-swatch ${(existing ? existing.color : CATEGORY_PALETTE[0]) === c ? 'active' : ''}" data-color="${c}" style="background:${colorVar(c)}" aria-label="Cor ${c.slice(1)}"></button>`).join('')}
         </div>
       </div>
       <button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : 'Adicionar conta'}</button>

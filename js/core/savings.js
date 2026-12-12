@@ -1,28 +1,37 @@
 /* =========================================================
-   core/savings.js — Poupança: mealheiros com dinheiro real.
-   Um mealheiro (store 'savings') pode ter um objetivo (target + deadline → é uma meta),
-   uma aplicação (invest + rate + maturity → é um investimento), as duas coisas, ou nenhuma.
-   O valor vem dos movimentos (store 'savingMoves'):
+   core/savings.js — Futuro: metas (o destino) e aplicações (o veículo).
+   Meta (store 'goals'): para quê, quanto e até quando. Não guarda dinheiro: o seu valor é a soma
+     das aplicações ligadas a ela. `emergency` marca o fundo de emergência.
+   Aplicação (store 'savings'): onde o dinheiro está de facto (dinheiro guardado, depósito a prazo, OT…),
+     com taxa e vencimento. Serve no máximo uma meta (`goalId`); uma meta pode juntar várias.
+   O valor de cada aplicação vem dos movimentos (store 'savingMoves'):
      in    — guardei   (sai de uma conta, se indicada)
      out   — retirei   (entra numa conta, se indicada)
      value — rendimento/atualização de valor (com sinal; não mexe nas contas)
    ========================================================= */
 
-import { currentMonthKey, localISO, todayISO } from './format.js';
+import { currentMonthKey, localISO, shortDate, shiftMonth, todayISO } from './format.js';
 import { STATE } from './state.js';
 
-/** Tipos de aplicação, com o ícone do azulejo. */
+/**
+ * Tipos de aplicação, com o ícone do azulejo.
+ *   yields   — rende/oscila: mostra taxa, vencimento e "Atualizar valor"
+ *   risky    — o valor pode cair de um mês para o outro
+ *   illiquid — não se transforma em dinheiro depressa
+ */
 export const INVEST_TYPES = [
-  { key: 'dp', label: 'Depósito a prazo', icon: 'bank' },
-  { key: 'ot', label: 'Obrigações do Tesouro', icon: 'receipt' },
-  { key: 'fundo', label: 'Fundo', icon: 'trend' },
-  { key: 'acoes', label: 'Ações', icon: 'trend' },
-  { key: 'poupanca', label: 'Conta poupança', icon: 'piggy' },
-  { key: 'imovel', label: 'Imóvel', icon: 'home' },
-  { key: 'cripto', label: 'Cripto', icon: 'coins' },
-  { key: 'outro', label: 'Outro', icon: 'dots' }
+  { key: 'cash', label: 'Dinheiro guardado', icon: 'piggy', yields: false },
+  { key: 'poupanca', label: 'Conta poupança', icon: 'bank', yields: true },
+  { key: 'dp', label: 'Depósito a prazo', icon: 'bank', yields: true },
+  { key: 'ot', label: 'Obrigações do Tesouro', icon: 'receipt', yields: true },
+  { key: 'fundo', label: 'Fundo', icon: 'trend', yields: true },
+  { key: 'acoes', label: 'Ações', icon: 'trend', yields: true, risky: true },
+  { key: 'cripto', label: 'Cripto', icon: 'coins', yields: true, risky: true },
+  { key: 'imovel', label: 'Imóvel', icon: 'home', yields: true, illiquid: true },
+  { key: 'outro', label: 'Outro', icon: 'dots', yields: true }
 ];
-export const investType = (key) => INVEST_TYPES.find((t) => t.key === key) || null;
+export const investType = (key) => INVEST_TYPES.find((t) => t.key === key) || INVEST_TYPES[0];
+export const potYields = (p) => investType(p.invest).yields;
 
 const MOVE_SIGN = { in: 1, out: -1, value: 1 };
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -30,21 +39,25 @@ const dayMs = 864e5;
 const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / dayMs);
 
 export function potById(id) { return STATE.savings.find((p) => p.id === id) || null; }
-export const isGoal = (p) => p.target > 0;
-export const isInvest = (p) => !!p.invest;
+export function goalById(id) { return STATE.goals.find((g) => g.id === id) || null; }
+/** Aplicações ligadas a uma meta. */
+export function potsOfGoal(goalId) { return STATE.savings.filter((p) => p.goalId === goalId); }
+/** Meta de uma aplicação (ou null). */
+export function goalOfPot(p) { return p && p.goalId ? goalById(p.goalId) : null; }
 
-/** Movimentos de um mealheiro, do mais recente para o mais antigo. */
-export function movesFor(potId) {
-  return STATE.savingMoves.filter((m) => m.potId === potId)
-    .sort((a, b) => (b.date + (b.createdAt || '')).localeCompare(a.date + (a.createdAt || '')));
-}
+/* ----------------------- Aplicações ----------------------- */
 
-/** Valor do mealheiro (até uma data ISO, se dada). */
+const byRecent = (a, b) => (b.date + (b.createdAt || '')).localeCompare(a.date + (a.createdAt || ''));
+
+/** Movimentos de uma aplicação, do mais recente para o mais antigo. */
+export function movesFor(potId) { return STATE.savingMoves.filter((m) => m.potId === potId).sort(byRecent); }
+
+/** Valor da aplicação (até uma data ISO, se dada). */
 export function potValue(potId, untilISO) {
   return round2(STATE.savingMoves.reduce((s, m) => (m.potId === potId && (!untilISO || m.date <= untilISO) ? s + MOVE_SIGN[m.kind] * m.amount : s), 0));
 }
 
-/** Total guardado em todos os mealheiros. */
+/** Total guardado e investido em todas as aplicações. */
 export function totalSavings(untilISO) { return round2(STATE.savings.reduce((s, p) => s + potValue(p.id, untilISO), 0)); }
 
 /** Efeito no saldo das contas: guardar tira dinheiro da conta, retirar põe. */
@@ -66,7 +79,7 @@ export function potStats(potId) {
   return { value: round2(contributed + gain), contributed: round2(contributed), gain: round2(gain), yearGain: round2(yearGain), gainPct: contributed > 0 ? gain / contributed * 100 : null };
 }
 
-/** Resumo de toda a poupança: total, rendimento deste ano e quanto se guardou (líquido) este mês. */
+/** Resumo de tudo: total, rendimento deste ano e quanto se guardou (líquido) este mês. */
 export function savingsSummary() {
   const year = todayISO().slice(0, 4), month = currentMonthKey();
   let yearGain = 0, monthSaved = 0;
@@ -74,6 +87,27 @@ export function savingsSummary() {
     if (m.kind === 'value') { if (m.date.startsWith(year)) yearGain += m.amount; } else if (m.date.startsWith(month)) monthSaved += MOVE_SIGN[m.kind] * m.amount;
   });
   return { total: totalSavings(), yearGain: round2(yearGain), monthSaved: round2(monthSaved) };
+}
+
+/** Dias até ao vencimento da aplicação (negativo = já venceu), ou null. */
+export function maturityDays(pot) {
+  return potYields(pot) && pot.maturity ? daysBetween(todayISO(), pot.maturity) : null;
+}
+
+/** Rendimento mensal estimado (bruto) a partir da taxa anual. */
+export function monthlyYield(pot) {
+  return potYields(pot) && pot.rate > 0 ? Math.round(potValue(pot.id) * pot.rate / 100 / 12) : null;
+}
+
+/* ----------------------- Metas ----------------------- */
+
+/** Valor de uma meta: soma das aplicações ligadas. */
+export function goalValue(goal) { return round2(potsOfGoal(goal.id).reduce((s, p) => s + potValue(p.id), 0)); }
+
+/** Movimentos de todas as aplicações de uma meta, do mais recente para o mais antigo. */
+export function goalMoves(goal) {
+  const ids = new Set(potsOfGoal(goal.id).map((p) => p.id));
+  return STATE.savingMoves.filter((m) => ids.has(m.potId)).sort(byRecent);
 }
 
 /** Meses inteiros que faltam até uma data (mínimo 1). */
@@ -90,22 +124,23 @@ function monthsUntil(iso) {
  *   ontrack — com prazo e ao ritmo certo
  *   open    — sem prazo
  */
-export function goalInfo(pot) {
-  const value = potValue(pot.id);
-  const target = pot.target || 0;
+export function goalInfo(goal) {
+  const value = goalValue(goal);
+  const target = goal.target || 0;
   const pct = target > 0 ? Math.max(0, Math.min(100, (value / target) * 100)) : 0;
   const remaining = round2(Math.max(0, target - value));
   const today = todayISO();
   let status = 'open', monthly = null, daysLeft = null;
   // Atingida uma vez, fica cumprida: gastar o dinheiro naquilo para que se juntou não a torna "atrasada".
-  if (value >= target || goalReachedMoveId(pot)) return { value, target, pct: 100, remaining: 0, status: 'done', monthly, daysLeft };
-  if (pot.deadline) {
-    daysLeft = daysBetween(today, pot.deadline);
+  // O fundo de emergência é a exceção: se baixar do alvo, volta a precisar de ser reposto.
+  if (value >= target || (!goal.emergency && goalReachedMoveId(goal))) return { value, target, pct: 100, remaining: 0, status: 'done', monthly, daysLeft };
+  if (goal.deadline) {
+    daysLeft = daysBetween(today, goal.deadline);
     if (daysLeft < 0) status = 'late';
     else {
-      monthly = Math.ceil(remaining / monthsUntil(pot.deadline));
-      const start = (pot.createdAt || today).slice(0, 10);
-      const span = Math.max(1, daysBetween(start, pot.deadline));
+      monthly = Math.ceil(remaining / monthsUntil(goal.deadline));
+      const start = (goal.createdAt || today).slice(0, 10);
+      const span = Math.max(1, daysBetween(start, goal.deadline));
       const expected = target * Math.min(1, Math.max(0, daysBetween(start, today) / span));
       status = value + 0.5 >= expected * 0.9 ? 'ontrack' : 'behind';
     }
@@ -113,26 +148,69 @@ export function goalInfo(pot) {
   return { value, target, pct, remaining, status, monthly, daysLeft };
 }
 
-/** Data em que a meta foi atingida pela primeira vez (para a marca no histórico), ou null. */
-export function goalReachedMoveId(pot) {
-  if (!isGoal(pot)) return null;
+/** Movimento com que a meta foi atingida pela primeira vez (para a marca no histórico), ou null. */
+export function goalReachedMoveId(goal) {
+  if (!(goal.target > 0)) return null;
   let run = 0;
-  for (const m of [...movesFor(pot.id)].reverse()) {
+  for (const m of [...goalMoves(goal)].reverse()) {
     run = round2(run + MOVE_SIGN[m.kind] * m.amount);
-    if (run >= pot.target) return m.id;
+    if (run >= goal.target) return m.id;
   }
   return null;
 }
 
-/** Dias até ao vencimento da aplicação (negativo = já venceu), ou null. */
-export function maturityDays(pot) {
-  return pot.invest && pot.maturity ? daysBetween(todayISO(), pot.maturity) : null;
+/** Despesa média por mês nos últimos 3 meses completos com despesas (para sugerir o fundo de emergência). */
+export function avgMonthlyExpense() {
+  const cur = currentMonthKey();
+  const totals = [1, 2, 3].map((n) => shiftMonth(cur, -n)).map((k) => STATE.transactions
+    .filter((t) => t.type === 'expense' && t.date.slice(0, 7) === k).reduce((s, t) => s + t.amount, 0)).filter((v) => v > 0);
+  if (totals.length) return Math.round(totals.reduce((s, v) => s + v, 0) / totals.length);
+  return Math.round(STATE.transactions.filter((t) => t.type === 'expense' && t.date.slice(0, 7) === cur).reduce((s, t) => s + t.amount, 0));
 }
 
-/** Rendimento mensal estimado (bruto) a partir da taxa anual. */
-export function monthlyYield(pot) {
-  return pot.rate > 0 ? Math.round(potValue(pot.id) * pot.rate / 100 / 12) : null;
+/* ----------------------- Avisos: o prazo da meta escolhe o veículo ----------------------- */
+
+/** A meta é de curto prazo (até 1 ano) ou é o fundo de emergência: pede segurança e acesso rápido. */
+function needsSafety(goal) {
+  return !!goal.emergency || (!!goal.deadline && daysBetween(todayISO(), goal.deadline) <= 365);
 }
+
+/**
+ * Avisos de uma meta sobre as aplicações onde está o dinheiro. Cada aviso: { potId, kind, text }.
+ *   maturity  — a aplicação vence depois do prazo da meta
+ *   liquidity — fundo de emergência preso numa aplicação que ainda não venceu
+ *   risk      — prazo curto numa aplicação que oscila
+ *   illiquid  — prazo curto num bem que não se vende depressa
+ */
+export function goalWarnings(goal) {
+  const out = [];
+  const status = goalInfo(goal).status;
+  if (status === 'done' && !goal.emergency) return out;
+  const safe = needsSafety(goal);
+  const why = goal.emergency ? 'O fundo de emergência precisa de dinheiro seguro e à mão.' : 'Para um prazo de menos de 1 ano, prefere algo seguro e de acesso rápido.';
+  potsOfGoal(goal.id).forEach((p) => {
+    if (potValue(p.id) <= 0) return;
+    const t = investType(p.invest);
+    const mDays = maturityDays(p);
+    if (goal.deadline && mDays !== null && mDays >= 0 && p.maturity > goal.deadline) {
+      out.push({ potId: p.id, kind: 'maturity', text: `${p.name} só vence a ${shortDate(p.maturity)}, depois do prazo da meta (${shortDate(goal.deadline)}). O dinheiro pode não estar disponível a tempo.` });
+    } else if (goal.emergency && mDays !== null && mDays > 31) {
+      out.push({ potId: p.id, kind: 'liquidity', text: `${p.name} só vence a ${shortDate(p.maturity)}. ${why}` });
+    }
+    const named = p.name.toLowerCase().includes(t.label.toLowerCase()) ? p.name : `${p.name} (${t.label.toLowerCase()})`;
+    if (safe && t.risky) out.push({ potId: p.id, kind: 'risk', text: `${named} pode cair de valor de um mês para o outro. ${why}` });
+    if (safe && t.illiquid) out.push({ potId: p.id, kind: 'illiquid', text: `${p.name} é um imóvel: não se transforma em dinheiro depressa. ${why}` });
+  });
+  return out;
+}
+
+/** Avisos que dizem respeito a uma aplicação (pela meta a que serve). */
+export function potWarnings(p) {
+  const g = goalOfPot(p);
+  return g ? goalWarnings(g).filter((w) => w.potId === p.id) : [];
+}
+
+/* ----------------------- Datas ----------------------- */
 
 /** Texto de um número de dias no futuro: "hoje", "amanhã", "em 5 dias", "em 3 meses". */
 export function inDaysText(days) {

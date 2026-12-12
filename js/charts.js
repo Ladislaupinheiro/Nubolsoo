@@ -21,6 +21,15 @@ function chartTokens() {
   };
 }
 
+/** Cor guardada ("c3", "var(--x)" ou hex) → valor real, porque o ApexCharts não entende variáveis CSS. */
+function resolveColor(c) {
+  const css = getComputedStyle(document.documentElement);
+  if (!c) return css.getPropertyValue('--c0').trim();
+  if (/^c\d$/.test(c)) return css.getPropertyValue('--' + c).trim();
+  const m = /^var\((--[\w-]+)\)$/.exec(c);
+  return m ? css.getPropertyValue(m[1]).trim() : c;
+}
+
 /** Opções base partilhadas por todos os gráficos (tema escuro/ledger) */
 function baseOptions(extraChart) {
   const t = chartTokens();
@@ -33,7 +42,7 @@ function baseOptions(extraChart) {
       animations: { speed: 260 },
       ...extraChart
     },
-    grid: { borderColor: t.border, strokeDashArray: 3, padding: { left: 8, right: 8 } },
+    grid: { borderColor: t.border, strokeDashArray: 0, padding: { left: 8, right: 8 } },
     tooltip: { theme: document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark' }
   };
 }
@@ -55,7 +64,7 @@ function renderDonutChart(container, data, centerLabel, formatter) {
     ...baseOptions({ type: 'donut', height: 220 }),
     series: data.map((d) => d.value),
     labels: data.map((d) => d.label),
-    colors: data.map((d) => d.color),
+    colors: data.map((d) => resolveColor(d.color)),
     stroke: { width: 0 },
     dataLabels: { enabled: false },
     legend: {

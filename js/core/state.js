@@ -6,7 +6,7 @@ import { DEFAULT_EXPENSE_CATS, DEFAULT_INCOME_CATS } from './constants.js';
 import { currentMonthKey } from './format.js';
 
 /* ----------------------- Estado global ----------------------- */
-export let STATE = { transactions: [], budgetPlans: [], savings: [], savingMoves: [], categories: [], security: null, kilapes: [], people: [], accounts: [], transfers: [], recurring: [], backup: null, profile: { name: '', photo: null } };
+export let STATE = { transactions: [], budgetPlans: [], goals: [], savings: [], savingMoves: [], categories: [], security: null, kilapes: [], people: [], accounts: [], transfers: [], recurring: [], backup: null, profile: { name: '', photo: null } };
 
 export let UI = {
   tab: 'dashboard',
@@ -22,19 +22,22 @@ export let UI = {
   kilapePerson: null,
   kilapesShowSettled: false,
   potId: null,
+  goalId: null,
+  futureView: 'metas',
   themePref: 'system',
   themeResolved: 'dark'
 };
 
 /* ----------------------- Carregamento inicial ----------------------- */
 export async function loadState() {
-  const [transactions, budgetPlans, savings, savingMoves, categories, security, kilapes, people, profile, accounts, transfers, recurring] = await Promise.all([
-    DB.getAll('transactions'), DB.getAll('budgetPlans'), DB.getAll('savings'), DB.getAll('savingMoves'),
+  const [transactions, budgetPlans, goals, savings, savingMoves, categories, security, kilapes, people, profile, accounts, transfers, recurring] = await Promise.all([
+    DB.getAll('transactions'), DB.getAll('budgetPlans'), DB.getAll('goals'), DB.getAll('savings'), DB.getAll('savingMoves'),
     DB.getAll('categories'), DB.get('settings', 'security'), DB.getAll('kilapes'), DB.getAll('people'),
     DB.get('settings', 'profile'), DB.getAll('accounts'), DB.getAll('transfers'), DB.getAll('recurring')
   ]);
   STATE.transactions = transactions.sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
   STATE.budgetPlans = budgetPlans.sort((a, b) => a.month.localeCompare(b.month));
+  STATE.goals = goals.sort((a, b) => a.name.localeCompare(b.name, 'pt'));
   STATE.savings = savings.sort((a, b) => a.name.localeCompare(b.name, 'pt'));
   STATE.savingMoves = savingMoves;
   STATE.categories = categories;
@@ -62,7 +65,7 @@ export async function loadState() {
 /** Garante que existe pelo menos uma conta (primeira utilização). */
 async function ensureAccounts() {
   if (STATE.accounts.length > 0) return;
-  const rec = { id: DB.uid(), name: 'Carteira', type: 'cash', openingBalance: 0, color: '#2f9e6f' };
+  const rec = { id: DB.uid(), name: 'Carteira', type: 'cash', openingBalance: 0, color: 'c6' };
   await DB.put('accounts', rec);
   STATE.accounts = [rec];
 }

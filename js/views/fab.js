@@ -8,7 +8,7 @@ import { budgetOverview } from '../core/budget.js';
 import { currentMonthKey } from '../core/format.js';
 import { iconArrowIn, iconArrowOut, iconPie, iconPlus } from '../core/icons.js';
 import { personBalance, personById } from '../core/kilapes.js';
-import { potById } from '../core/savings.js';
+import { goalById, potById } from '../core/savings.js';
 import { UI } from '../core/state.js';
 import { qs } from '../core/dom.js';
 
@@ -30,10 +30,14 @@ function fabSpec() {
       if (bal === 0) return { action: 'new-kilape', label: 'Novo kilape', icon: iconPlus, data: { 'person-id': p.id } };
       return { action: 'kilape-settle', label: bal > 0 ? 'Recebi' : 'Paguei', icon: bal > 0 ? iconArrowIn : iconArrowOut, data: { id: p.id } };
     }
-    case 'poupanca': {
+    case 'futuro': {
+      const g = UI.goalId ? goalById(UI.goalId) : null;
+      if (g) return { action: 'goal-save', label: 'Guardar', icon: iconPlus, data: { id: g.id } };
       const p = UI.potId ? potById(UI.potId) : null;
-      if (!p) return { action: 'new-pot', label: 'Novo mealheiro', icon: iconPlus };
-      return { action: 'pot-move', label: 'Guardar', icon: iconPlus, data: { kind: 'in', id: p.id } };
+      if (p) return { action: 'pot-move', label: 'Guardar', icon: iconPlus, data: { kind: 'in', id: p.id } };
+      return UI.futureView === 'aplicacoes'
+        ? { action: 'new-pot', label: 'Nova aplicação', icon: iconPlus }
+        : { action: 'new-goal', label: 'Nova meta', icon: iconPlus };
     }
     case 'contas':
       return { action: 'open-recurring-form', label: 'Nova recorrente', icon: iconPlus };

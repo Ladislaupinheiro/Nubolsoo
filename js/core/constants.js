@@ -3,31 +3,32 @@
    ========================================================= */
 
 import { catIconSvg } from './cat-icons.js';
+import { COLOR_KEYS } from './colors.js';
 import { iconHandshake, iconHome, iconPie, iconSwap } from './icons.js';
 
 /* ----------------------- Constantes ----------------------- */
 /* Poucas categorias, com significado claro: menos escolhas ao lançar e orçamentos que dá para manter.
    (Quem já tem categorias antigas pode fundi-las em Perfil → Categorias → editar → "Fundir com…".) */
 export const DEFAULT_EXPENSE_CATS = [
-  { name: 'Alimentação', color: '#c9a227' },
-  { name: 'Transporte', color: '#4fa37b' },
-  { name: 'Moradia', color: '#7a8fa6' },
-  { name: 'Saúde', color: '#c0563e' },
-  { name: 'Educação', color: '#8b6dae' },
-  { name: 'Lazer', color: '#d4915d' },
-  { name: 'Roupas & Calçados', color: '#c46f9e' },
-  { name: 'Família & Apoio', color: '#9c7b4f' },
-  { name: 'Outros', color: '#8fa396' }
+  { name: 'Alimentação', color: 'c4' },
+  { name: 'Transporte', color: 'c3' },
+  { name: 'Moradia', color: 'c1' },
+  { name: 'Saúde', color: 'c8' },
+  { name: 'Educação', color: 'c7' },
+  { name: 'Lazer', color: 'c2' },
+  { name: 'Roupas & Calçados', color: 'c5' },
+  { name: 'Família & Apoio', color: 'c6' },
+  { name: 'Outros', color: 'c0' }
 ];
 
 export const DEFAULT_INCOME_CATS = [
-  { name: 'Salário', color: '#4fa37b' },
-  { name: 'Freelance', color: '#6fb88a' },
-  { name: 'Investimentos', color: '#c9a227' },
-  { name: 'Outros', color: '#8fa396' }
+  { name: 'Salário', color: 'c6' },
+  { name: 'Freelance', color: 'c3' },
+  { name: 'Investimentos', color: 'c1' },
+  { name: 'Outros', color: 'c0' }
 ];
 
-export const CATEGORY_PALETTE = ['#c9a227', '#4fa37b', '#c0563e', '#7a8fa6', '#8b6dae', '#d4915d', '#5ea8a0', '#8fa396', '#6fb88a', '#a8763e', '#5a7fc4', '#c46f9e', '#9c7b4f', '#5b8fae', '#a55b6b', '#7fa65a'];
+export const CATEGORY_PALETTE = COLOR_KEYS;
 
 export const MONTH_NAMES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
@@ -41,7 +42,7 @@ export const NAV_ITEMS = [
   { id: 'transacoes', label: 'Movimentos', icon: iconSwap },
   { id: 'kilapes', label: 'Kilapes', icon: iconHandshake },
   { id: 'orcamento', label: 'Orçamento', icon: iconPie },
-  { id: 'poupanca', label: 'Poupança', icon: catIconSvg('piggy') }
+  { id: 'futuro', label: 'Futuro', icon: catIconSvg('sprout') }
 ];
 
 /* Ecrãs do menu ☰ do Início (os que não cabem na barra inferior): têm ‹ voltar ao Início. */
@@ -55,7 +56,7 @@ export const PAGE_META = {
   bi: { title: 'Análises' },
   contas: { title: 'Recorrentes' },
   kilapes: { title: 'Kilapes' },
-  poupanca: { title: 'Poupança' }
+  futuro: { title: 'Futuro' }
 };
 
 /* Sidebar de desktop: mostra mais itens de primeiro nível de uma vez, já que há espaço. */

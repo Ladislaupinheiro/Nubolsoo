@@ -10,7 +10,7 @@ import { STATE } from './state.js';
 
 function catColor(name, type) {
   const found = STATE.categories.find((c) => c.type === type && c.name === name);
-  return found ? found.color : '#8fa396';
+  return found ? found.color : 'c0';
 }
 
 export function catList(type) { return STATE.categories.filter((c) => c.type === type); }
@@ -28,7 +28,7 @@ export function totalBalance() {
   return opening + STATE.transactions.reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0) + movedCash();
 }
 
-/** Dinheiro que entrou/saiu das contas sem ser receita nem despesa: guardar/retirar dos mealheiros e kilapes
+/** Dinheiro que entrou/saiu das contas sem ser receita nem despesa: guardar/retirar das aplicações (Futuro) e kilapes
  *  (emprestar ou pedir emprestado, e os acertos). Opcionalmente só de uma conta e/ou até uma data. */
 function movedCash(accountId, untilISO) {
   return savingsCash(accountId, untilISO) + kilapeCash(accountId, untilISO);
@@ -45,7 +45,7 @@ export function accountBalance(id) {
 
 export function accountById(id) { return STATE.accounts.find((a) => a.id === id) || null; }
 
-/** Património: contas + poupança. */
+/** Património: contas + o que está guardado (Futuro). */
 export function netWorth() { return totalBalance() + totalSavings(); }
 
 function balanceUpToMonthEnd(key) {
@@ -55,7 +55,7 @@ function balanceUpToMonthEnd(key) {
     .reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0) + movedCash(null, key + '-31');
 }
 
-/** Património (contas + poupança) no fim de um mês. */
+/** Património (contas + guardado) no fim de um mês. */
 export function netWorthAtMonthEnd(key) { return balanceUpToMonthEnd(key) + totalSavings(key + '-31'); }
 
 /** Ranking de categorias do mês, com variação % face ao mês anterior. */
@@ -88,4 +88,21 @@ export function monthForecast() {
   const projVar = Math.round((variableSoFar / day) * remaining);
   const balance = totalBalance();
   return { balance, pendingOut, pendingIn, projVar, remaining, forecast: balance - pendingOut + pendingIn - projVar };
+}
+
+/** Saldo das contas no fim de um dia (YYYY-MM-DD). */
+function balanceAt(iso) {
+  const opening = STATE.accounts.reduce((s, a) => s + (a.openingBalance || 0), 0);
+  return opening + STATE.transactions
+    .filter((t) => t.date <= iso)
+    .reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0) + movedCash(null, iso);
+}
+
+/** Saldo no fim de cada dia do mês até hoje: [fim do mês anterior, dia 1, …, hoje]. */
+export function monthBalanceSeries(mKey) {
+  const today = Number(localISO().slice(8, 10));
+  const prevEnd = `${shiftMonth(mKey, -1)}-31`;
+  const out = [balanceAt(prevEnd)];
+  for (let d = 1; d <= today; d++) out.push(balanceAt(`${mKey}-${String(d).padStart(2, '0')}`));
+  return out;
 }

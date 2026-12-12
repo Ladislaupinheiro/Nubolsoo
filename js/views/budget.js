@@ -7,6 +7,7 @@
 
 import { budgetOverview, categoryHistory, fixedOverview, limitsFor, planFor, planTotal, savePlan, suggestedLimits } from '../core/budget.js';
 import { MONTH_NAMES } from '../core/constants.js';
+import { colorVar } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { catList, txForMonth } from '../core/finance-selectors.js';
 import { currentMonthKey, formatKz, monthLabel, monthShortLabel } from '../core/format.js';
@@ -23,11 +24,11 @@ const pct = (a, b) => (b > 0 ? Math.max(0, Math.min(100, (a / b) * 100)) : 0);
 const STATUS_COLOR = { over: 'var(--neg)', ahead: 'var(--warn)' };
 
 /** Barra de ritmo: preenchimento = gasto/limite; a marca = onde o mês vai. */
-export function paceBarHtml(spent, limit, progress, status, color, big) {
+export function paceBarHtml(spent, limit, progress, status, big) {
   const showMark = progress > 0 && progress < 1;
   return `
     <div class="pace${big ? ' pace--lg' : ''}">
-      <div class="pace__track"><div class="pace__fill" style="width:${pct(spent, limit)}%;background:${STATUS_COLOR[status] || color || 'var(--pos)'}"></div></div>
+      <div class="pace__track"><div class="pace__fill" style="width:${pct(spent, limit)}%;background:${STATUS_COLOR[status] || 'var(--accent-line)'}"></div></div>
       ${showMark ? `<div class="pace__mark" style="left:${(progress * 100).toFixed(1)}%">${big ? '<span>hoje</span>' : ''}</div>` : ''}
     </div>`;
 }
@@ -152,7 +153,7 @@ function rowHtml(r, progress) {
       ${catDotHtml(r.name, 'expense', 'sm')}
       <span class="bd-row__body">
         <span class="bd-row__top"><span class="bd-row__name">${escapeHtml(r.name)}</span>${meta}</span>
-        ${r.limit ? paceBarHtml(r.spent, r.limit, progress, r.status, cat ? cat.color : null) : ''}
+        ${r.limit ? paceBarHtml(r.spent, r.limit, progress, r.status) : ''}
       </span>
     </button>`;
 }
@@ -225,7 +226,7 @@ export function openBudgetCategorySheet(name) {
   const avg = past.length ? past.reduce((s, h) => s + h.spent, 0) / past.length : 0;
   const editable = mKey >= currentMonthKey();
   const txs = txForMonth(mKey).filter((t) => t.type === 'expense' && !t.recurringId && t.category === name);
-  const color = cat ? cat.color : 'var(--accent)';
+  const color = cat ? colorVar(cat.color) : 'var(--accent-line)';
 
   const body = el(`
     <div class="stack">
@@ -236,7 +237,7 @@ export function openBudgetCategorySheet(name) {
           <div class="t-sub">${r.limit ? (r.status === 'over' ? `<span class="t-neg">excedeu ${formatKz(-r.left)}</span> · limite ${formatKz(r.limit)}` : `de ${formatKz(r.limit)} · restam ${formatKz(r.left)}`) : 'sem limite neste mês'}</div>
         </div>
       </div>
-      ${r.limit ? paceBarHtml(r.spent, r.limit, o.progress, r.status, color, true) : ''}
+      ${r.limit ? paceBarHtml(r.spent, r.limit, o.progress, r.status, true) : ''}
       ${r.status === 'ahead' ? `<p class="t-foot t-warn">A gastar mais depressa do que o mês avança. Para chegar ao fim do mês, gasta até ${formatKz(Math.floor(r.left / Math.max(1, o.daysLeft) / 100) * 100)} por dia.</p>` : ''}
 
       ${editable ? `

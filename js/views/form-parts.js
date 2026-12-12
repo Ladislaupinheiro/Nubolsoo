@@ -1,6 +1,6 @@
 /* =========================================================
    views/form-parts.js — Peças de formulário partilhadas pelas folhas
-   (Kilapes, Poupança): chips de conta, escolha única em chips e campo de data com atalhos.
+   (Kilapes, Futuro): chips de conta, escolha única em chips e campo de data com atalhos.
    ========================================================= */
 
 import { escapeHtml, qs, qsa } from '../core/dom.js';

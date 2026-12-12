@@ -11,7 +11,7 @@ import { renderDashboard } from './views/dashboard.js';
 import { renderFab } from './views/fab.js';
 import { renderKilapes } from './views/kilapes.js';
 import { renderBottomNav } from './views/nav.js';
-import { renderSavings } from './views/savings.js';
+import { renderFuture } from './views/savings.js';
 import { renderTopbar } from './views/topbar.js';
 import { renderTransactions } from './views/transactions.js';
 
@@ -24,7 +24,7 @@ export function render() {
   const main = qs('#main');
   main.innerHTML = '';
   // Ao mudar de ecrã, o conteúdo entra com uma subida suave; ao re-renderizar o mesmo ecrã, não.
-  const viewKey = UI.tab + '/' + (UI.kilapePerson || UI.potId || '');
+  const viewKey = UI.tab + '/' + (UI.kilapePerson || UI.goalId || UI.potId || '');
   main.classList.toggle('view-enter', viewKey !== lastTab);
   lastTab = viewKey;
 
@@ -34,16 +34,19 @@ export function render() {
     case 'orcamento': renderBudget(main); break;
     case 'contas': renderBills(main); break;
     case 'kilapes': renderKilapes(main); break;
-    case 'poupanca': renderSavings(main); break;
+    case 'futuro': renderFuture(main); break;
     case 'bi': renderBI(main); break;
     default: renderDashboard(main);
   }
 }
 
 export function routeFromHash() {
-  const [h, sub] = location.hash.replace('#/', '').split('/');
-  const valid = ['dashboard', 'transacoes', 'orcamento', 'contas', 'kilapes', 'poupanca', 'bi'];
+  const [h, sub, sub2] = location.hash.replace('#/', '').split('/');
+  const valid = ['dashboard', 'transacoes', 'orcamento', 'contas', 'kilapes', 'futuro', 'bi'];
   UI.tab = valid.includes(h) ? h : 'dashboard';
   UI.kilapePerson = UI.tab === 'kilapes' && sub ? decodeURIComponent(sub) : null;
-  UI.potId = UI.tab === 'poupanca' && sub ? decodeURIComponent(sub) : null;
+  // Futuro: #/futuro/meta/<id> (meta) ou #/futuro/<id> (aplicação).
+  const fut = UI.tab === 'futuro' && sub;
+  UI.goalId = fut && sub === 'meta' && sub2 ? decodeURIComponent(sub2) : null;
+  UI.potId = fut && sub !== 'meta' ? decodeURIComponent(sub) : null;
 }

@@ -4,6 +4,8 @@
 
 import { CAT_ICONS, catIconSvg, guessCatIcon } from '../core/cat-icons.js';
 import { STATE } from '../core/state.js';
+import { tintStyle } from '../core/colors.js';
+import { amountInWords } from '../core/format.js';
 import { iconChevronLeft, iconChevronRight, iconUser } from '../core/icons.js';
 
 /* ----------------------- Ícone de categoria (azulejo tingido) ----------------------- */
@@ -11,10 +13,10 @@ import { iconChevronLeft, iconChevronRight, iconUser } from '../core/icons.js';
  *  `label` (opcional): nome mais específico (ex.: "Internet" numa conta fixa de Moradia) — se dele se deduzir um ícone, ganha. */
 export function catDotHtml(category, type, size, label) {
   const rec = STATE.categories.find((c) => c.type === type && c.name === category);
-  const color = rec ? rec.color : '#8f8b80';
+  const color = rec ? rec.color : 'c0';
   const fromLabel = label ? guessCatIcon(label) : 'tag';
   const key = fromLabel !== 'tag' ? fromLabel : (rec && rec.icon) || guessCatIcon(category);
-  return `<div class="cat-dot${size === 'sm' ? ' cat-dot--sm' : ''}" style="background:${color}24;color:${color}">${catIconSvg(key)}</div>`;
+  return `<div class="cat-dot${size === 'sm' ? ' cat-dot--sm' : ''}" style="${tintStyle(color)}">${catIconSvg(key)}</div>`;
 }
 
 /* ----------------------- Ilustração dos estados vazios ----------------------- */
@@ -43,12 +45,17 @@ export function emptyArtHtml(key) {
 /** Ajusta a largura do campo de valor ao que está escrito, para o "Kz" ficar colado ao número. */
 export function fitAmountInput(input) {
   enhanceAmountInput(input);
+  // Mede o texto com a letra real do campo (a Manrope tem algarismos de larguras diferentes).
+  const ctx = document.createElement('canvas').getContext('2d');
   const fit = () => {
-    const t = String(input._display ? input._display() : input.value);
-    const narrow = (t.match(/[.,]/g) || []).length; // pontos e vírgulas ocupam menos que um dígito
-    input.style.width = (Math.max(1, t.length - narrow * 0.55) + 0.6) + 'ch';
+    const t = String(input._display ? input._display() : input.value) || input.placeholder || '0';
+    const cs = getComputedStyle(input);
+    ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = cs.letterSpacing;
+    input.style.width = `${Math.ceil(ctx.measureText(t).width) + 6}px`;
   };
   fit();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
   input.addEventListener('input', fit);
 }
 
@@ -130,7 +137,19 @@ function groupDisplay(raw, allowNeg) {
   return (neg ? '-' : '') + int + (dec === null ? '' : ',' + dec);
 }
 
-export function enhanceAmountInput(input) {
+/** Linha com o valor por extenso: por baixo do valor grande (.amount-field) ou do campo de um .field. */
+function attachWords(input) {
+  const big = input.closest('.amount-field');
+  const anchor = big || (input.parentElement && input.parentElement.classList.contains('field') ? input : null);
+  if (!anchor) return null;
+  const box = document.createElement('div');
+  box.className = 'amount-words';
+  box.setAttribute('aria-live', 'polite');
+  anchor.after(box);
+  return box;
+}
+
+function enhanceAmountInput(input) {
   if (input._amountEnhanced || input.type !== 'number') return;
   input._amountEnhanced = true;
   if (!nativeValue) nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
@@ -144,10 +163,12 @@ export function enhanceAmountInput(input) {
     const s = disp.replace(/\./g, '').replace(',', '.').replace(/[^\d.]/g, '');
     return s === '' ? (neg ? '-' : '') : (neg ? '-' : '') + s;
   };
+  const words = attachWords(input);
+  const sayWords = () => { if (words) words.textContent = amountInWords(parseFloat(toRaw(nativeValue.get.call(input)))); };
   Object.defineProperty(input, 'value', {
     configurable: true,
     get() { return toRaw(nativeValue.get.call(input)); },
-    set(v) { nativeValue.set.call(input, groupDisplay(v, allowNeg)); }
+    set(v) { nativeValue.set.call(input, groupDisplay(v, allowNeg)); sayWords(); }
   });
   input._display = () => nativeValue.get.call(input);
   input.value = initial;
@@ -163,8 +184,9 @@ export function enhanceAmountInput(input) {
     const sig = (t) => t.replace(/[^\d,-]/g, '').length;
     const wanted = sig(before.slice(0, caret));
     const next = groupDisplay(toRaw(before), allowNeg);
-    if (next === nativeValue.get.call(input)) return;
+    if (next === nativeValue.get.call(input)) { sayWords(); return; }
     nativeValue.set.call(input, next);
+    sayWords();
     let pos = 0, seen = 0;
     while (pos < next.length && seen < wanted) { if (/[\d,-]/.test(next[pos])) seen++; pos++; }
     try { input.setSelectionRange(pos, pos); } catch (_) { /* campo sem foco */ }

@@ -22,7 +22,7 @@ export function applyTheme(pref) {
   const resolved = resolveTheme(pref);
   document.documentElement.setAttribute('data-theme', resolved);
   const meta = qs('meta[name="theme-color"]');
-  if (meta) meta.content = resolved === 'light' ? '#f4f2ee' : '#0c0c0e'; // = --bg de cada tema (app.css)
+  if (meta) meta.content = resolved === 'light' ? '#f2f3f5' : '#0b0c10'; // = --bg de cada tema (app.css)
   UI.themePref = pref;
   UI.themeResolved = resolved;
 }
