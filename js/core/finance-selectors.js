@@ -2,6 +2,7 @@
    core/finance-selectors.js — Cálculos financeiros derivados do STATE (saldo, totais por mês, previsão do mês).
    ========================================================= */
 
+import { guessCatIcon } from './cat-icons.js';
 import { monthItems } from './recurring.js';
 import { currentMonthKey, daysInMonth, localISO, shiftMonth } from './format.js';
 import { kilapeCash } from './kilapes.js';
@@ -14,6 +15,53 @@ export function catColor(name, type) {
 }
 
 export function catList(type) { return STATE.categories.filter((c) => c.type === type); }
+
+/* ----------------------- Categoria sugerida (a app escolhe; tu só corriges) ----------------------- */
+const normText = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+const firstWord = (s) => s.split(/\s+/)[0] || '';
+/** Ícones da mesma família: "Almoço" (talheres) cai em Alimentação (carrinho), "Uber" em Transporte, etc. */
+const ICON_FAMILY = {
+  cart: 'food', utensils: 'food', coffee: 'food', car: 'move', bus: 'move', fuel: 'move',
+  heart: 'health', pill: 'health', home: 'house', bolt: 'house', droplet: 'house',
+  ticket: 'fun', music: 'fun', game: 'fun', cap: 'edu', book: 'edu'
+};
+
+/** A categoria que usaste no movimento mais recente deste tipo (sem contar os das recorrentes). */
+export function lastUsedCategory(type) {
+  const names = new Set(catList(type).map((c) => c.name));
+  const t = STATE.transactions.find((x) => x.type === type && !x.recurringId && names.has(x.category));
+  return t ? t.category : null;
+}
+
+/**
+ * Categoria provável para uma descrição. Primeiro o teu histórico: a mesma descrição (a mais recente)
+ * ou, a partir de 3 letras, a categoria mais usada com descrições que começam pela mesma palavra.
+ * Depois, as palavras-chave ("Uber" → Transporte). Devolve null se não houver pista.
+ */
+export function suggestCategory(description, type) {
+  const d = normText(description);
+  if (d.length < 3) return null;
+  const cats = catList(type);
+  const names = new Set(cats.map((c) => c.name));
+  const past = STATE.transactions.filter((t) => t.type === type && t.description && names.has(t.category));
+  const exact = past.find((t) => normText(t.description) === d);
+  if (exact) return exact.category;
+  const w = firstWord(d);
+  if (w.length >= 3) {
+    const count = {};
+    past.forEach((t) => { if (firstWord(normText(t.description)).startsWith(w)) count[t.category] = (count[t.category] || 0) + 1; });
+    const best = Object.entries(count).sort((a, b) => b[1] - a[1])[0];
+    if (best) return best[0];
+  }
+  const key = guessCatIcon(d);
+  if (key === 'tag' || key === 'dots') return null;
+  const iconOf = (c) => c.icon || guessCatIcon(c.name);
+  const same = cats.find((c) => iconOf(c) === key);
+  if (same) return same.name;
+  const fam = ICON_FAMILY[key];
+  const kin = fam ? cats.find((c) => ICON_FAMILY[iconOf(c)] === fam) : null;
+  return kin ? kin.name : null;
+}
 
 /* ----------------------- Consultas derivadas do estado ----------------------- */
 export function txForMonth(key) { return STATE.transactions.filter((t) => t.date.slice(0, 7) === key); }
@@ -31,7 +79,16 @@ export function totalBalance() {
 /** Dinheiro que entrou/saiu das contas sem ser receita nem despesa: guardar/retirar das aplicações (Futuro) e kilapes
  *  (emprestar ou pedir emprestado, e os acertos). Opcionalmente só de uma conta e/ou até uma data. */
 function movedCash(accountId, untilISO) {
-  return savingsCash(accountId, untilISO) + kilapeCash(accountId, untilISO);
+  return savingsCash(accountId, untilISO) + kilapeCash(accountId, untilISO) + adjustCash(accountId, untilISO);
+}
+
+/** Acertos de saldo (store 'transfers', kind 'adjust'): a diferença entre o que a app calculava e o que tinhas
+ *  de facto. Mexem no saldo, mas não são receita nem despesa. */
+export const isAdjust = (tr) => tr.kind === 'adjust';
+function adjustCash(accountId, untilISO) {
+  return STATE.transfers
+    .filter((tr) => isAdjust(tr) && (!accountId || tr.accountId === accountId) && (!untilISO || tr.date <= untilISO))
+    .reduce((s, tr) => s + tr.amount, 0);
 }
 
 /** Saldo de uma conta: saldo inicial + lançamentos + transferências recebidas − enviadas. */

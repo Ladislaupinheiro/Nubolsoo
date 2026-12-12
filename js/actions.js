@@ -27,7 +27,7 @@ import {
   openPotMoveEditSheet, openPotMoveSheet, openPotSheet, setFutureView
 } from './views/savings.js';
 import { loadState } from './core/state.js';
-import { openAccountsSheet, openAccountSheet, openTransferSheet } from './views/accounts.js';
+import { openAccountsSheet, openAccountSheet, openAdjustSheet, openTransferSheet } from './views/accounts.js';
 import { openRecurringFormSheet, openSettleOccurrenceSheet } from './views/recurring.js';
 import { isOccurrencePaid, settleOccurrence, unsettleOccurrence } from './core/recurring.js';
 
@@ -122,7 +122,7 @@ document.addEventListener('click', async (e) => {
   if (action === 'delete-account') {
     const id = t.dataset.id;
     if (STATE.accounts.length <= 1) { showToast('Tem de existir pelo menos uma conta', 'warn'); return; }
-    if (STATE.transactions.some((x) => x.accountId === id) || STATE.transfers.some((x) => x.fromId === id || x.toId === id) || STATE.recurring.some((x) => x.accountId === id)) {
+    if (STATE.transactions.some((x) => x.accountId === id) || STATE.transfers.some((x) => x.fromId === id || x.toId === id || x.accountId === id) || STATE.recurring.some((x) => x.accountId === id)) {
       showToast('Esta conta tem movimentos — não pode ser eliminada', 'warn'); return;
     }
     if (await askConfirm('Eliminar esta conta?', 'Eliminar', true, `${escapeHtml(STATE.accounts.find((a) => a.id === id)?.name || '')} sai da lista. Não dá para desfazer.`)) {
@@ -136,14 +136,17 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (action === 'open-transfer-sheet') { openTransferSheet(); return; }
+  if (action === 'adjust-balance') { openAdjustSheet(t.dataset.id); return; }
   if (action === 'delete-transfer') {
-    if (await askConfirm('Eliminar esta transferência?', 'Eliminar', true, 'Os saldos das duas contas voltam ao que eram.')) {
+    const isAdj = STATE.transfers.some((x) => x.id === t.dataset.id && x.kind === 'adjust');
+    if (await askConfirm(isAdj ? 'Eliminar este acerto?' : 'Eliminar esta transferência?', 'Eliminar', true,
+      isAdj ? 'O saldo da conta volta ao que a app calculava antes do acerto.' : 'Os saldos das duas contas voltam ao que eram.')) {
       await DB.delete('transfers', t.dataset.id);
       await loadState();
       closeSheet();
       openAccountsSheet();
       render();
-      showToast('Transferência eliminada');
+      showToast(isAdj ? 'Acerto eliminado' : 'Transferência eliminada');
     }
     return;
   }

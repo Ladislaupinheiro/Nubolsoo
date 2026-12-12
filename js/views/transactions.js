@@ -8,7 +8,7 @@
 
 import { MONTH_NAMES } from '../core/constants.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
-import { accountById, catColor, catList, txForMonth } from '../core/finance-selectors.js';
+import { accountById, catColor, catList, lastUsedCategory, suggestCategory, txForMonth } from '../core/finance-selectors.js';
 import { currentMonthKey, formatKz, localISO, monthLabel, todayISO } from '../core/format.js';
 import { iconCheck, iconOver } from '../core/icons.js';
 import { colorVar } from '../core/colors.js';
@@ -185,6 +185,9 @@ export function transactionRow(t) {
   `);
 }
 
+const CAT_WHY = { desc: '· pela descrição', last: '· a última que usaste' };
+const descValue = (d) => (d.description || '').trim();
+
 /** `draft` guarda o que já foi escrito quando se troca Receita/Despesa (para não perder o valor). */
 export function openTransactionSheet(existing, forcedType, draft) {
   const type = forcedType || (existing ? existing.type : 'expense');
@@ -194,8 +197,13 @@ export function openTransactionSheet(existing, forcedType, draft) {
   const dateVal = d.date || (existing ? existing.date : todayISO());
   const amountVal = d.amount !== undefined ? d.amount : (existing ? existing.amount : '');
   const descVal = d.description !== undefined ? d.description : (existing ? existing.description || '' : '');
+  // Categoria inicial: a do movimento (ao editar) → a sugerida pela descrição já escrita → a última que usaste → a primeira.
+  const suggested = !existing && descValue(d) ? suggestCategory(d.description, type) : null;
+  const last = !existing ? lastUsedCategory(type) : null;
   const activeCat = d.category && cats.some((c) => c.name === d.category) ? d.category
-    : (existing && existing.type === type ? existing.category : cats[0] && cats[0].name);
+    : existing && existing.type === type ? existing.category
+      : suggested || last || (cats[0] && cats[0].name);
+  const catWhy = existing ? '' : suggested ? CAT_WHY.desc : last && activeCat === last ? CAT_WHY.last : '';
   const yesterday = localISO(new Date(Date.now() - 864e5));
 
   const body = el(`
@@ -211,7 +219,12 @@ export function openTransactionSheet(existing, forcedType, draft) {
       </div>
 
       <div class="field">
-        <label>Categoria</label>
+        <label>Descrição <span class="opt">(opcional)</span></label>
+        <input class="input" type="text" name="description" placeholder="Ex: Almoço, Uber, Salário" value="${escapeHtml(descVal)}" enterkeyhint="done" autocomplete="off">
+      </div>
+
+      <div class="field">
+        <label>Categoria <span class="cat-why" id="txCatWhy">${catWhy}</span></label>
         <div class="cat-scroll" id="txCatChips">
           ${cats.map((c) => `<button type="button" class="chip ${c.name === activeCat ? 'active' : ''}" data-cat="${escapeHtml(c.name)}">${catDotHtml(c.name, type)}${escapeHtml(c.name)}</button>`).join('')}
         </div>
@@ -223,11 +236,6 @@ export function openTransactionSheet(existing, forcedType, draft) {
           ${STATE.accounts.map((a) => `<button type="button" class="chip ${a.id === accId ? 'active' : ''}" data-acc="${a.id}">${accountDotHtml(a)}${escapeHtml(a.name)}</button>`).join('')}
         </div>
       </div>` : ''}
-
-      <div class="field">
-        <label>Descrição <span class="opt">(opcional)</span></label>
-        <input class="input" type="text" name="description" placeholder="Ex: Almoço, Uber, Salário" value="${escapeHtml(descVal)}" enterkeyhint="done">
-      </div>
 
       <div class="field">
         <label>Data</label>
@@ -267,6 +275,21 @@ export function openTransactionSheet(existing, forcedType, draft) {
       qsa(sel, body).forEach((c) => c.classList.remove('active'));
       chip.classList.add('active');
     }));
+  });
+
+  // Escrever a descrição escolhe a categoria, até tocares numa: a partir daí a escolha é tua.
+  const why = qs('#txCatWhy', body);
+  let picked = !!existing;
+  qsa('#txCatChips .chip', body).forEach((chip) => chip.addEventListener('click', () => { picked = true; why.textContent = ''; }));
+  form.description.addEventListener('input', () => {
+    if (picked) return;
+    const s = suggestCategory(form.description.value, type);
+    if (!s) return;
+    const chip = qsa('#txCatChips .chip', body).find((c) => c.dataset.cat === s);
+    if (!chip) return;
+    qsa('#txCatChips .chip', body).forEach((c) => c.classList.toggle('active', c === chip));
+    why.textContent = CAT_WHY.desc;
+    chip.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });
 
   body.addEventListener('submit', async (e) => {

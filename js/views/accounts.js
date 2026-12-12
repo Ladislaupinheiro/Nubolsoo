@@ -6,9 +6,9 @@ import { accountIconKey, catIconSvg } from '../core/cat-icons.js';
 import { CATEGORY_PALETTE, MONTH_NAMES } from '../core/constants.js';
 import { colorVar, tintStyle } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
-import { accountBalance, accountById, totalBalance } from '../core/finance-selectors.js';
+import { accountBalance, accountById, isAdjust, totalBalance } from '../core/finance-selectors.js';
 import { formatKz, todayISO } from '../core/format.js';
-import { iconAlert, iconOver, iconPlus, iconSwap } from '../core/icons.js';
+import { iconAlert, iconCheck, iconOver, iconPlus, iconSwap } from '../core/icons.js';
 import { STATE, loadState } from '../core/state.js';
 import { render } from '../router.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
@@ -52,7 +52,7 @@ export function openAccountsSheet() {
       ? `<b>${escapeHtml(negatives[0].a.name)}</b> está abaixo de zero (${formatKz(negatives[0].bal)}).`
       : negatives.length === 2
         ? `<b>${escapeHtml(negatives[0].a.name)}</b> e <b>${escapeHtml(negatives[1].a.name)}</b> estão abaixo de zero.`
-        : `${negatives.length} contas estão abaixo de zero.`}</span></p>`
+        : `${negatives.length} contas estão abaixo de zero.`} Se não bate com a realidade, toca na conta e usa <b>Acertar saldo</b>.</span></p>`
     : '';
 
   const body = el(`
@@ -78,10 +78,23 @@ export function openAccountsSheet() {
 
   if (STATE.transfers.length) {
     const block = qs('#trfBlock', body);
-    block.appendChild(el(`<p class="acc-sec">Últimas transferências</p>`));
+    block.appendChild(el(`<p class="acc-sec">${STATE.transfers.some(isAdjust) ? 'Transferências e acertos' : 'Últimas transferências'}</p>`));
     block.appendChild(el(`
       <div class="acc-list">
-        ${STATE.transfers.slice(0, 5).map((tr) => {
+        ${STATE.transfers.slice(0, 6).map((tr) => {
+          if (isAdjust(tr)) {
+            const acc = accountById(tr.accountId);
+            return `
+          <div class="list-item">
+            <div class="cat-dot cat-dot--sm acc-trf__ic">${iconCheck}</div>
+            <div class="list-item__body">
+              <div class="list-item__title">Acerto · ${escapeHtml(acc ? acc.name : '?')}</div>
+              <div class="list-item__sub">${shortDate(tr.date)}</div>
+            </div>
+            <div class="list-item__amount">${tr.amount > 0 ? '+' : ''}${formatKz(tr.amount)}</div>
+            <button type="button" class="icon-btn" data-action="delete-transfer" data-id="${tr.id}" aria-label="Eliminar acerto">×</button>
+          </div>`;
+          }
           const from = accountById(tr.fromId), to = accountById(tr.toId);
           return `
           <div class="list-item">
@@ -103,6 +116,11 @@ export function openAccountSheet(existing) {
   const type = existing ? existing.type : 'bank';
   const body = el(`
     <form class="stack" id="accountForm">
+      ${existing ? `
+      <div class="acc-today">
+        <div><span>Saldo hoje</span><b class="${accountBalance(existing.id) < 0 ? 'is-bad' : ''}">${formatKz(accountBalance(existing.id))}</b></div>
+        <button type="button" class="btn btn-sm" data-action="adjust-balance" data-id="${existing.id}">Acertar saldo</button>
+      </div>` : ''}
       <div class="field">
         <label>Nome da conta</label>
         <input class="input" type="text" name="name" placeholder="Ex: Banco BAI, Multicaixa Express, Dinheiro" value="${existing ? escapeHtml(existing.name) : ''}" maxlength="28" required autofocus>
@@ -116,6 +134,7 @@ export function openAccountSheet(existing) {
       <div class="field">
         <label>${existing ? 'Saldo inicial (Kz)' : 'Saldo atual (Kz)'}</label>
         <input class="input" type="number" inputmode="decimal" step="0.01" name="opening" placeholder="0,00" value="${existing ? existing.openingBalance || 0 : ''}">
+        ${existing ? '<span>Mudar isto altera o passado. Para corrigir o saldo de hoje, usa <b>Acertar saldo</b>.</span>' : ''}
       </div>
       <div class="field">
         <label>Cor</label>
@@ -226,4 +245,53 @@ export function openTransferSheet() {
     showToast('Transferência registada');
   });
   openSheet('Transferir entre contas', body);
+}
+
+/* ----------------------- Acertar saldo ----------------------- */
+/** Dizes quanto tens de facto; a diferença fica registada como acerto (hoje), sem mexer no passado
+ *  e sem contar como receita nem despesa. */
+export function openAdjustSheet(accountId) {
+  const acc = accountById(accountId);
+  if (!acc) return;
+  const bal = accountBalance(acc.id);
+  const body = el(`
+    <form class="stack" id="adjustForm">
+      <p class="adj-now">A app calcula <b>${formatKz(bal)}</b> em ${escapeHtml(acc.name)}.</p>
+      <div class="field">
+        <label>Quanto tens de facto?</label>
+        <div class="amount-field amount-field--left"><span class="cur">Kz</span><input type="number" inputmode="decimal" step="0.01" name="real" placeholder="0" value="${Math.round(bal * 100) / 100}" required aria-label="Saldo real em kwanzas"></div>
+      </div>
+      <p class="trf-hint" id="adjHint"></p>
+      <div class="sheet-actions"><button type="submit" class="btn btn-accent btn-block">Acertar saldo</button></div>
+    </form>
+  `);
+  const form = body;
+  fitAmountInput(form.real);
+  const hint = qs('#adjHint', body);
+  const diffOf = () => {
+    const real = parseFloat(form.real.value);
+    return Number.isFinite(real) ? Math.round((real - bal) * 100) / 100 : null;
+  };
+  const update = () => {
+    const diff = diffOf();
+    hint.innerHTML = diff === null || diff === 0
+      ? '<span>Escreve o valor que tens agora. Se for igual, não há nada a acertar.</span>'
+      : `<span>Diferença de <b>${diff > 0 ? '+' : ''}${formatKz(diff)}</b>. Fica registada como acerto de hoje: não conta como receita nem despesa, e o passado não muda.</span>`;
+  };
+  form.real.addEventListener('input', update);
+  update();
+  body.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const diff = diffOf();
+    if (diff === null) { showToast('Indica o valor', 'warn'); return; }
+    if (diff === 0) { showToast('O saldo já bate certo'); closeSheet(); return; }
+    await DB.put('transfers', { id: DB.uid(), kind: 'adjust', accountId: acc.id, amount: diff, date: todayISO(), note: '' });
+    await loadState();
+    closeSheet();
+    openAccountsSheet();
+    render();
+    showToast('Saldo acertado');
+  });
+  openSheet(`Acertar ${escapeHtml(acc.name)}`, body);
+  setTimeout(() => { form.real.focus(); form.real.select(); }, 120);
 }

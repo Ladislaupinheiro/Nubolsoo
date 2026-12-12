@@ -1533,3 +1533,16 @@ path.viz-b.is-now, .viz-legend i.viz-b { fill: var(--text-3); background: var(--
 .onb__progress { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 96px; margin-bottom: 14px; }
 .onb__progress i { height: 4px; border-radius: 2px; background: var(--surface-3); }
 .onb__progress i.on { background: var(--accent-line); }
+
+/* Acertar saldo */
+.acc-today { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: 12px 14px; border-radius: var(--r-md, 14px); background: var(--sheet-field); }
+.acc-today span { display: block; font-size: var(--fs-cap); font-weight: 600; color: var(--text-3); }
+.acc-today b { font-size: var(--fs-callout); font-weight: 800; letter-spacing: -0.01em; }
+.acc-today b.is-bad { color: var(--neg); }
+.adj-now { font-size: var(--fs-sub); font-weight: 600; color: var(--text-2); }
+.adj-now b { font-weight: 800; color: var(--text); }
+.amount-field--left { justify-content: flex-start; padding-left: 4px; }
+
+/* Categoria: porque foi escolhida */
+.cat-why { font-weight: 600; color: var(--accent-text); }
+.acc-today .btn { background: var(--accent-soft); color: var(--accent-text); font-weight: 800; }
