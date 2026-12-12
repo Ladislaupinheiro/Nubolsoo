@@ -1,7 +1,7 @@
 {
   "name": "Nubolso · Finanças Pessoais",
   "short_name": "Nubolso",
-  "description": "Controle suas finanças pessoais offline: lançamentos, orçamento, metas, contas e investimentos.",
+  "description": "Controla as tuas finanças sem internet: movimentos, orçamento, kilapes, metas e poupanças.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -17,9 +17,9 @@
   ],
   "shortcuts": [
     {
-      "name": "Novo lançamento",
-      "short_name": "Lançamento",
-      "description": "Registar uma nova receita ou despesa",
+      "name": "Novo movimento",
+      "short_name": "Movimento",
+      "description": "Registar uma entrada ou um gasto",
       "url": "./index.html?action=new-tx#/transacoes",
       "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
@@ -31,16 +31,16 @@
       "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "Contas a pagar",
+      "name": "Contas fixas",
       "short_name": "Contas",
-      "description": "Ver contas pendentes e vencidas",
+      "description": "Ver o que falta pagar este mês",
       "url": "./index.html#/contas",
       "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "BI · Relatórios",
-      "short_name": "BI",
-      "description": "Ver indicadores, tendências e projeções financeiras",
+      "name": "Análises",
+      "short_name": "Análises",
+      "description": "Ver como está a correr o mês e a evolução",
       "url": "./index.html#/bi",
       "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }

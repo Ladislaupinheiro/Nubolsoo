@@ -1,5 +1,8 @@
 /* =========================================================
-   views/kilapes.js — Kilapes: uma conta corrente com cada pessoa.
+   views/kilapes.js — Kilapes (identidade "Noite expressiva"): uma conta corrente com cada pessoa.
+   Lista: "Quem te deve e a quem deves?" (duas barras na mesma escala) → pessoas em aberto, os prazos
+   mais próximos primeiro, com o estado em ícone + palavra → quites. Dever não é um problema: o vermelho
+   fica só para os atrasos.
    Lista (#/kilapes) → página da pessoa (#/kilapes/<id>) com saldo, ações e histórico.
    Folhas: novo kilape, Recebi/Paguei, prazo combinado, editar lançamento, editar contacto.
    ========================================================= */
@@ -11,8 +14,8 @@ import {
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { formatKz, localISO, shortDate, todayISO } from '../core/format.js';
 import {
-  iconArrowIn, iconArrowOut, iconCalendar, iconCheck, iconChevronRight,
-  iconMessage, iconPhone, iconPlus
+  iconAlert, iconArrowIn, iconArrowOut, iconCalendar, iconCheck, iconChevronRight,
+  iconMessage, iconOver, iconPhone, iconPlus
 } from '../core/icons.js';
 import { STATE, UI, loadState } from '../core/state.js';
 import { render } from '../router.js';
@@ -56,21 +59,11 @@ export function renderKilapes(main) {
     return;
   }
 
-  const { toMe, byMe } = kilapeTotals();
   const open = openPeople();
-  const late = open.filter((x) => x.days !== null && x.days < 0).length;
-  wrap.appendChild(el(`
-    <section class="hero kp-summary" aria-label="Resumo dos kilapes">
-      <div class="hero__label">Kilapes em aberto</div>
-      <div class="hero__split">
-        <div class="hero__pill"><div class="l"><i class="bg-pos"></i>Devem-te</div><div class="v pos">${formatKz(toMe)}</div></div>
-        <div class="hero__pill"><div class="l"><i class="bg-neg"></i>Deves</div><div class="v${byMe ? ' neg' : ''}">${formatKz(byMe)}</div></div>
-      </div>
-      ${late ? `<div class="hero__foot"><span class="t-neg">${late === 1 ? '1 kilape atrasado' : `${late} kilapes atrasados`}</span></div>` : ''}
-    </section>`));
-
   if (open.length) {
-    const card = el(`<div class="card"><p class="section-title">Em aberto <span class="t-foot">${open.length}</span></p></div>`);
+    wrap.appendChild(el(summaryHtml(open)));
+    wrap.appendChild(el(`<div class="section-head"><h2>Em aberto <span class="section-head__n">${open.length}</span></h2></div>`));
+    const card = el('<div class="card kp-list"></div>');
     open.forEach((x) => card.appendChild(el(personRowHtml(x))));
     wrap.appendChild(card);
   } else {
@@ -90,23 +83,72 @@ export function renderKilapes(main) {
   }
 }
 
+/* Quem te deve e a quem deves? — duas barras na mesma escala e a resposta numa frase. */
+function summaryHtml(open) {
+  const { toMe, byMe } = kilapeTotals();
+  const nTo = open.filter((x) => x.balance > 0).length, nBy = open.filter((x) => x.balance < 0).length;
+  const late = open.filter((x) => x.days !== null && x.days < 0);
+  const max = Math.max(toMe, byMe) || 1;
+  const net = toMe - byMe;
+  const people = (n) => `${n} ${n === 1 ? 'pessoa' : 'pessoas'}`;
+  const row = (label, n, v, cls) => `
+    <div class="flow__row">
+      <div class="flow__top"><span>${label}${n ? ` <small>· ${people(n)}</small>` : ''}</span><b class="${cls === 'in' && v ? 'pos' : ''}">${formatKz(v)}</b></div>
+      <div class="flow__bar"><i class="flow__fill ${cls === 'in' ? 'flow__fill--in' : 'flow__fill--out'}" style="width:${v ? Math.max(1.5, (v / max) * 100) : 0}%"></i></div>
+    </div>`;
+  const answer = net > 0 ? `No balanço, tens <b>${formatKz(net)}</b> a receber.`
+    : net < 0 ? `No balanço, deves <b>${formatKz(-net)}</b>.`
+    : 'O que te devem cobre o que deves.';
+  const lateLine = late.length
+    ? `<p class="flow__answer flow__answer--bad">${iconOver}<span><b>${late.length === 1 ? '1 kilape atrasado' : `${late.length} kilapes atrasados`}.</b> ${late.slice(0, 2).map((x) => escapeHtml(firstName(x.person.name))).join(' e ')}${late.length > 2 ? ' e outros' : ''} já ${late.length === 1 ? 'passou' : 'passaram'} do prazo.</span></p>`
+    : '';
+  return `
+    <section class="card" aria-label="Resumo dos kilapes">
+      <div class="card-head"><h2>Quem te deve e a quem deves?</h2></div>
+      <div class="flow">${row('Devem-te', nTo, toMe, 'in')}${row('Deves', nBy, byMe, 'out')}</div>
+      <p class="flow__answer kp-net"><span>${answer}</span></p>
+      ${lateLine}
+    </section>`;
+}
+
+/** Estado do prazo com ícone e palavra: atrasado (vermelho), perto (âmbar), resto discreto. */
+function dueHtml(days, dueDate) {
+  const txt = dueText(days, dueDate);
+  if (!txt) return '';
+  if (days < 0) return `<span class="kp-due kp-due--bad">${iconOver}${txt}</span>`;
+  if (days <= 3) return `<span class="kp-due kp-due--warn">${iconAlert}${txt}</span>`;
+  return `<span class="kp-due">${txt}</span>`;
+}
+
 function personRowHtml({ person, balance, days }) {
   const owesMe = balance > 0;
-  const due = dueText(days, person.dueDate);
-  const dueCls = days !== null && days < 0 ? 't-neg' : days !== null && days <= 3 ? 't-warn' : '';
+  const due = dueHtml(days, person.dueDate);
   return `
     <button type="button" class="kp-row" data-action="open-kilape-person" data-id="${person.id}">
       ${avatarHtml(person.photo, person.name)}
       <span class="kp-row__body">
         <span class="kp-row__name">${escapeHtml(person.name)}</span>
-        <span class="kp-row__sub">${balance === 0 ? 'Quites' : owesMe ? 'Deve-te' : 'Deves-lhe'}${due ? ` · <span class="${dueCls}">${due}</span>` : ''}</span>
+        <span class="kp-row__sub">${balance === 0 ? 'Quites' : owesMe ? 'Deve-te' : 'Deves-lhe'}${due ? ` · ${due}` : ''}</span>
       </span>
-      ${balance !== 0 ? `<span class="kp-row__amount ${owesMe ? 't-pos' : 't-neg'}">${formatKz(Math.abs(balance))}</span>` : ''}
+      ${balance !== 0 ? `<span class="kp-row__amount${owesMe ? ' t-pos' : ''}">${formatKz(Math.abs(balance))}</span>` : ''}
       ${iconChevronRight}
     </button>`;
 }
 
 /* ======================= Página da pessoa ======================= */
+
+/** Desde a última vez que ficaram quites: quanto entrou na dívida e quanto já foi acertado. */
+function repaidSoFar(personId, bal) {
+  const sign = Math.sign(bal);
+  let run = 0, grew = 0, shrank = 0;
+  [...entriesFor(personId)].reverse().forEach((k) => {
+    const d = KIND_SIGN[k.kind] * k.amount;
+    run = Math.round((run + d) * 100) / 100;
+    if (Math.sign(d) === sign) grew += k.amount; else shrank += k.amount;
+    if (run === 0) { grew = 0; shrank = 0; }
+  });
+  return { grew, shrank };
+}
 
 function renderPerson(main, p) {
   const bal = personBalance(p.id);
@@ -115,6 +157,7 @@ function renderPerson(main, p) {
   const first = escapeHtml(firstName(p.name));
   const headline = bal === 0 ? `Tu e ${first} estão quites` : owesMe ? `${first} deve-te` : `Deves a ${first}`;
   const dueCls = days !== null && days < 0 ? ' late' : days !== null && days <= 3 ? ' soon' : '';
+  const dueIc = days !== null && days < 0 ? iconOver : days !== null && days <= 3 ? iconAlert : iconCalendar;
   const phone = (p.phone || '').replace(/[^\d+]/g, '');
 
   const action = (attrs, ic, label) => `
@@ -129,8 +172,9 @@ function renderPerson(main, p) {
       ${avatarHtml(p.photo, p.name, 'avatar--lg')}
       <p class="kp-head__line">${headline}</p>
       ${bal !== 0
-        ? `<div class="kp-head__amount ${owesMe ? 't-pos' : 't-neg'}">${formatKz(Math.abs(bal))}</div>
-           <button type="button" class="due-chip${dueCls}" data-action="kilape-due" data-id="${p.id}">${iconCalendar}${days === null ? 'Combinar prazo' : cap(dueText(days, p.dueDate))}</button>`
+        ? `<div class="kp-head__amount${owesMe ? ' t-pos' : ''}">${formatKz(Math.abs(bal))}</div>
+           ${repaidHtml(p.id, bal)}
+           <button type="button" class="due-chip${dueCls}" data-action="kilape-due" data-id="${p.id}">${dueIc}${days === null ? 'Combinar prazo' : cap(dueText(days, p.dueDate))}</button>`
         : `<div class="kp-head__ok">${iconCheck}</div>`}
     </section>`));
 
@@ -144,7 +188,7 @@ function renderPerson(main, p) {
 
   // Histórico como uma conversa, do mais recente para o mais antigo, com marcas de "quites".
   const entries = entriesFor(p.id);
-  const card = el(`<div class="card"><p class="section-title">Histórico</p><div class="kp-timeline"></div></div>`);
+  const card = el(`<section class="card"><div class="card-head"><h2>O que aconteceu com ${first}?</h2></div><div class="kp-timeline"></div></section>`);
   const list = qs('.kp-timeline', card);
   if (!entries.length) {
     list.appendChild(el(`<p class="t-foot">Ainda sem lançamentos com ${first}.</p>`));
@@ -170,6 +214,18 @@ function renderPerson(main, p) {
         <span class="menu-row__label t-neg">Eliminar ${first}</span>
       </button>
     </div>`));
+}
+
+/** Barra "quanto já foi acertado" — só aparece quando já houve algum pagamento. */
+function repaidHtml(personId, bal) {
+  const { grew, shrank } = repaidSoFar(personId, bal);
+  if (!shrank || !grew) return '';
+  const pctDone = Math.min(100, (shrank / grew) * 100);
+  return `
+    <div class="kp-repaid">
+      <div class="pace__track"><div class="pace__fill" style="width:${pctDone.toFixed(1)}%;background:var(--accent-line)"></div></div>
+      <p>${bal > 0 ? 'Já recebeste' : 'Já pagaste'} <b>${formatKz(shrank)}</b> de ${formatKz(grew)}</p>
+    </div>`;
 }
 
 function entryRowHtml(k) {

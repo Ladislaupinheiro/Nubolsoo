@@ -12,6 +12,7 @@ import { render } from '../router.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { fitAmountInput } from '../ui/widgets.js';
+import { accountDotHtml } from './accounts.js';
 
 export function openRecurringFormSheet(existing, forcedType, draft) {
   const type = forcedType || (existing ? existing.type : 'expense');
@@ -56,7 +57,7 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
           ${Object.entries(FREQUENCY_LABELS).map(([k, v]) => `<button type="button" class="chip ${k === freq ? 'active' : ''}" data-freq="${k}">${v}</button>`).join('')}
         </div>
       </div>
-      ${STATE.accounts.length > 1 ? `<div class="field"><label>Conta</label><select class="input" name="account">${STATE.accounts.map((a) => `<option value="${a.id}" ${a.id === accId ? 'selected' : ''}>${escapeHtml(a.name)}</option>`).join('')}</select></div>` : ''}
+      ${STATE.accounts.length > 1 ? `<div class="field"><label>Conta</label><div class="hscroll" id="recAccChips">${STATE.accounts.map((a) => `<button type="button" class="chip${a.id === accId ? ' active' : ''}" data-acc="${a.id}">${accountDotHtml(a)}${escapeHtml(a.name)}</button>`).join('')}</div></div>` : ''}
       <div class="field"><label>Primeira data <span class="opt">(define o dia)</span></label><input class="input" type="date" name="start" value="${d.start || (existing ? existing.startDate : todayISO())}" required></div>
       <div class="field"><label>Termina em <span class="opt">(opcional)</span></label><input class="input" type="date" name="end" value="${d.end !== undefined ? d.end : (existing && existing.endDate ? existing.endDate : '')}"></div>
       ${existing ? `<label class="check-row"><input type="checkbox" name="active" ${existing.active !== false ? 'checked' : ''}> Ativa</label>` : ''}
@@ -79,7 +80,7 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
 
   fitAmountInput(form.amount);
 
-  ['#recModeSeg button', '#recCatChips .chip', '#recFreqChips .chip'].forEach((sel) => {
+  ['#recModeSeg button', '#recCatChips .chip', '#recFreqChips .chip', '#recAccChips .chip'].forEach((sel) => {
     qsa(sel, body).forEach((item) => item.addEventListener('click', () => {
       qsa(sel, body).forEach((c) => c.classList.remove('active', 'neutral'));
       item.classList.add('active');
@@ -92,7 +93,7 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
     auto: qs('#recModeSeg button.active', body).dataset.auto === '1',
     variable: form.variable.checked,
     frequency: qs('#recFreqChips .chip.active', body).dataset.freq,
-    accountId: form.account ? form.account.value : accId
+    accountId: qs('#recAccChips .chip.active', body) ? qs('#recAccChips .chip.active', body).dataset.acc : accId
   });
   qsa('#recTypeSeg button', body).forEach((btn) => btn.addEventListener('click', () => {
     if (btn.dataset.type === type) return;

@@ -1,35 +1,58 @@
 /* =========================================================
-   views/budget.js — Orçamento: o plano do mês para os gastos variáveis.
-   Herói: quanto podes gastar por dia e o ritmo (barra com a marca de "hoje").
-   Depois: categorias (uma linha cada), contas fixas à parte, folha "Planear o mês"
-   e detalhe da categoria (gastos, últimos meses, limite).
+   views/budget.js — Orçamento (identidade "Noite expressiva"): o plano do mês para os gastos variáveis.
+   Herói: quanto podes gastar por dia, com o estado em ícone + palavra e a barra com o traço de "hoje".
+   Depois: "Estás dentro do plano?" (uma barra por categoria, colorida pelo estado), o que está fora
+   do plano, "As contas fixas estão pagas?", a folha "Planear o mês" e o detalhe da categoria.
    ========================================================= */
 
 import { budgetOverview, categoryHistory, fixedOverview, limitsFor, planFor, planTotal, savePlan, suggestedLimits } from '../core/budget.js';
 import { MONTH_NAMES } from '../core/constants.js';
 import { colorVar } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
-import { catList, txForMonth } from '../core/finance-selectors.js';
-import { currentMonthKey, formatKz, monthLabel, monthShortLabel } from '../core/format.js';
-import { iconCheck } from '../core/icons.js';
-import { STATE, UI, loadState } from '../core/state.js';
+import { catColor, catList, txForMonth } from '../core/finance-selectors.js';
+import { currentMonthKey, formatKz, formatKzCompact, localISO, monthLabel, monthShortLabel } from '../core/format.js';
+import { iconAlert, iconCheck, iconChevronRight, iconOver } from '../core/icons.js';
+import { UI, loadState } from '../core/state.js';
 import { render } from '../router.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { catDotHtml, monthNavHtml } from '../ui/widgets.js';
+import { divergingColumnsHtml, wireTips } from '../ui/viz.js';
 import { transactionRow } from './transactions.js';
 
 const monthName = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1];
 const pct = (a, b) => (b > 0 ? Math.max(0, Math.min(100, (a / b) * 100)) : 0);
 const STATUS_COLOR = { over: 'var(--neg)', ahead: 'var(--warn)' };
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-/** Barra de ritmo: preenchimento = gasto/limite; a marca = onde o mês vai. */
+/** Barra de ritmo: preenchimento = gasto/limite (cor pelo estado); o traço = onde o mês vai ("hoje"). */
 export function paceBarHtml(spent, limit, progress, status, big) {
   const showMark = progress > 0 && progress < 1;
   return `
-    <div class="pace${big ? ' pace--lg' : ''}">
+    <div class="pace${big ? (showMark ? ' pace--lg' : ' pace--lg pace--closed') : ''}">
       <div class="pace__track"><div class="pace__fill" style="width:${pct(spent, limit)}%;background:${STATUS_COLOR[status] || 'var(--accent-line)'}"></div></div>
       ${showMark ? `<div class="pace__mark" style="left:${(progress * 100).toFixed(1)}%">${big ? '<span>hoje</span>' : ''}</div>` : ''}
+    </div>`;
+}
+
+/** Estado do plano: sempre com ícone e palavra (nunca só a cor). */
+function statusBadge(status, closed) {
+  if (status === 'over') return `<b class="badge badge--bad">${iconOver}Passaste o plano</b>`;
+  if (status === 'ahead') return `<b class="badge badge--warn">${iconAlert}Acima do ritmo</b>`;
+  return `<b class="badge badge--good">${iconCheck}${closed ? 'Cumpriste o plano' : 'Vais a tempo'}</b>`;
+}
+
+/** Uma linha "nome · quanto falta / aviso" + barra. Usada aqui e no Início. */
+export function meterHtml(name, r, progress, attrs = '') {
+  const fig = r.status === 'over'
+    ? `<span class="meter__fig meter__fig--bad">${iconOver}passou ${formatKz(-r.left)}</span>`
+    : r.status === 'ahead'
+      ? `<span class="meter__fig meter__fig--warn">${iconAlert}acima do ritmo</span>`
+      : `<span class="meter__fig">${formatKz(r.left)} livres</span>`;
+  return `
+    <div class="meter"${attrs}>
+      <div class="meter__top"><span class="meter__name">${name}</span>${fig}</div>
+      ${paceBarHtml(r.spent, r.limit, progress, r.status)}
     </div>`;
 }
 
@@ -38,63 +61,59 @@ export function paceBarHtml(spent, limit, progress, status, big) {
 function heroHtml(o, mKey) {
   const cur = currentMonthKey();
   const name = monthName(mKey).toLowerCase();
+  const value = (v, cls = '') => `<div class="hero__value ${cls}"><span class="cur">Kz</span>${formatKz(v).replace('Kz ', '')}</div>`;
+  const top = (label, badge) => `<div class="bd-hero__top"><span class="hero__label">${label}</span>${badge || ''}</div>`;
 
   if (!o.hasPlan || o.total <= 0) {
     if (mKey < cur) {
-      return `<section class="hero"><div class="hero__label">Gasto variável em ${name}</div><div class="hero__value"><span class="cur">Kz</span>${formatKz(o.spentAll).replace('Kz ', '')}</div><div class="hero__sub">Sem plano neste mês.</div></section>`;
+      return `<section class="hero">${top(`Gasto variável em ${name}`)}${value(o.spentAll)}<div class="hero__sub">Não havia plano neste mês.</div></section>`;
     }
     return `
-      <section class="hero bd-hero">
-        <div class="hero__label">Planeia ${mKey === cur ? 'o teu mês' : name}</div>
-        <p class="bd-hero__pitch">Decide quanto queres gastar em cada categoria. A app diz-te quanto podes gastar por dia e avisa-te quando estiveres a gastar depressa demais.</p>
+      <section class="hero">
+        ${top(`Ainda sem plano para ${name}`)}
+        <p class="bd-hero__pitch">Decide quanto queres gastar em cada categoria. Mostramos quanto podes gastar por dia e avisamos quando estiveres a gastar depressa demais.</p>
         ${o.spentAll ? `<div class="hero__foot"><span>Gasto variável até agora</span><b>${formatKz(o.spentAll)}</b></div>` : ''}
       </section>`;
   }
 
-  const foot = `<div class="hero__foot"><span>${formatKz(o.spentAll)} de ${formatKz(o.total)}</span>${statusHtml(o)}</div>`;
+  const used = `<div class="hero__foot"><span>Gastaste <b>${formatKz(o.spentAll)}</b> de ${formatKz(o.total)}</span><b>${Math.round((o.spentAll / o.total) * 100)}%</b></div>`;
   if (mKey < cur) {
     const ok = o.left >= 0;
     return `
-      <section class="hero bd-hero">
-        <div class="hero__label">${monthName(mKey)} fechou com</div>
-        <div class="hero__value ${ok ? 'pos' : 'neg'}"><span class="cur">Kz</span>${formatKz(Math.abs(o.left)).replace('Kz ', '')}</div>
-        <div class="hero__sub">${ok ? 'de sobra no plano 🎉' : 'acima do plano'}</div>
-        ${paceBarHtml(o.spentAll, o.total, 1, o.status, null, true)}
-        <div class="hero__foot"><span>Gastaste ${formatKz(o.spentAll)} de ${formatKz(o.total)}</span></div>
+      <section class="hero">
+        ${top(`${monthName(mKey)} fechou com`, statusBadge(ok ? 'ok' : 'over', true))}
+        ${value(Math.abs(o.left), ok ? '' : 'neg')}
+        <div class="hero__sub">${ok ? 'de sobra no plano.' : 'acima do plano.'}</div>
+        ${paceBarHtml(o.spentAll, o.total, 1, ok ? 'ok' : 'over', true)}
+        ${used}
       </section>`;
   }
   if (mKey > cur) {
     return `
-      <section class="hero bd-hero">
-        <div class="hero__label">Plano de ${name}</div>
-        <div class="hero__value"><span class="cur">Kz</span>${formatKz(o.total).replace('Kz ', '')}</div>
+      <section class="hero">
+        ${top(`Plano de ${name}`)}
+        ${value(o.total)}
         <div class="hero__sub">${planFor(mKey).month === mKey ? `Começa a contar a 1 de ${name}.` : 'Igual ao plano atual. Podes ajustá-lo só para este mês.'}</div>
       </section>`;
   }
   if (o.left < 0) {
     return `
-      <section class="hero bd-hero">
-        <div class="hero__label">Passaste o plano em</div>
-        <div class="hero__value neg"><span class="cur">Kz</span>${formatKz(-o.left).replace('Kz ', '')}</div>
-        <div class="hero__sub">Faltam ${o.daysLeft} ${o.daysLeft === 1 ? 'dia' : 'dias'} para o fim do mês.</div>
-        ${paceBarHtml(o.spentAll, o.total, o.progress, 'over', null, true)}
-        ${foot}
+      <section class="hero">
+        ${top('Passaste o plano em', statusBadge('over'))}
+        ${value(-o.left, 'neg')}
+        <div class="hero__sub">Faltam ${plural(o.daysLeft, 'dia', 'dias')} para o fim do mês.</div>
+        ${paceBarHtml(o.spentAll, o.total, o.progress, 'over', true)}
+        ${used}
       </section>`;
   }
   return `
-    <section class="hero bd-hero">
-      <div class="hero__label">Podes gastar por dia</div>
-      <div class="hero__value"><span class="cur">Kz</span><span data-perday>${formatKz(o.perDay).replace('Kz ', '')}</span></div>
-      <div class="hero__sub">Restam ${formatKz(o.left)} para ${o.daysLeft} ${o.daysLeft === 1 ? 'dia' : 'dias'}</div>
-      ${paceBarHtml(o.spentAll, o.total, o.progress, o.status, null, true)}
-      ${foot}
+    <section class="hero">
+      ${top('Podes gastar por dia', statusBadge(o.status))}
+      ${value(o.perDay)}
+      <div class="hero__sub">Restam ${formatKz(o.left)} para ${plural(o.daysLeft, 'dia', 'dias')}.</div>
+      ${paceBarHtml(o.spentAll, o.total, o.progress, o.status, true)}
+      ${used}
     </section>`;
-}
-
-function statusHtml(o) {
-  if (o.status === 'over') return '<b class="t-neg">Acima do plano</b>';
-  if (o.status === 'ahead') return '<b class="t-warn">Acima do ritmo</b>';
-  return '<b class="t-pos">Dentro do ritmo</b>';
 }
 
 /* ======================= Ecrã ======================= */
@@ -111,51 +130,78 @@ export function renderBudget(main) {
   const order = { over: 0, ahead: 1, ok: 2 };
   const planned = o.rows.filter((r) => r.limit > 0).sort((a, b) => order[a.status] - order[b.status] || b.pct - a.pct);
   const outside = o.rows.filter((r) => !r.limit && r.spent > 0).sort((a, b) => b.spent - a.spent);
-  if (planned.length || outside.length) {
-    const card = el(`<div class="card"><p class="section-title">${planned.length ? 'Plano por categoria' : 'Gastos do mês'} <span class="t-foot">variáveis</span></p></div>`);
-    planned.forEach((r) => card.appendChild(el(rowHtml(r, o.progress))));
-    if (outside.length) {
-      if (planned.length) card.appendChild(el(`<p class="bd-sub">Fora do plano <span>${formatKz(o.outside)}</span></p>`));
-      outside.forEach((r) => card.appendChild(el(rowHtml(r, o.progress))));
-    }
-    wrap.appendChild(card);
+  const isNow = mKey === currentMonthKey();
+
+  if (planned.length) {
+    const tap = (r) => ` role="button" tabindex="0" data-action="budget-cat" data-cat="${escapeHtml(r.name)}"`;
+    const showToday = o.progress > 0 && o.progress < 1;
+    wrap.appendChild(el(`
+      <section class="card">
+        <div class="card-head">
+          <h2>${isNow || mKey > currentMonthKey() ? 'Estás dentro do plano?' : 'Cumpriste o plano?'}</h2>
+          ${showToday ? `<span class="legend-today"><i></i>hoje (dia ${Number(localISO().slice(8, 10))})</span>` : ''}
+        </div>
+        <div class="meters">${planned.map((r) => meterHtml(escapeHtml(r.name), r, o.progress, tap(r))).join('')}</div>
+        <p class="card-note">${showToday ? 'O traço é onde devias estar hoje: se a barra passa o traço, estás a gastar mais depressa do que o mês avança. ' : ''}Toca numa categoria para ver os gastos e mudar o limite.</p>
+      </section>`));
+  }
+
+  if (outside.length) {
+    const total = outside.reduce((s, r) => s + r.spent, 0);
+    wrap.appendChild(el(`
+      <section class="card">
+        <div class="card-head card-head--stack">
+          <h2>${planned.length ? 'Fora do plano' : `Gastos variáveis em ${monthName(mKey).toLowerCase()}`}</h2>
+          <p class="card-head__sub"><b>${formatKz(total)}</b> ${planned.length ? 'em categorias sem limite' : 'até agora'}</p>
+        </div>
+        <div class="cat-rows">
+          ${outside.map((r) => `
+            <div class="cat-row" role="button" tabindex="0" data-action="budget-cat" data-cat="${escapeHtml(r.name)}">
+              <i class="cat-row__sw" style="background:${colorVar(catColor(r.name, 'expense'))}"></i>
+              <span class="cat-row__name">${escapeHtml(r.name)}</span>
+              <span class="cat-row__val">${formatKz(r.spent)}</span>
+            </div>`).join('')}
+        </div>
+      </section>`));
   }
 
   // Contas fixas à parte (já reservadas).
   const f = fixedOverview(mKey);
   if (f.items.length) {
-    const card = el(`
-      <div class="card">
-        <p class="section-title">Contas fixas <a href="#" data-action="nav-more" data-tab="contas">Ver</a></p>
-        <p class="bd-fixed-sum">${formatKz(f.total)}${f.pendingCount ? ` · <span class="t-warn">${formatKz(f.pending)} por pagar</span>` : ' · <span class="t-pos">tudo pago</span>'}</p>
-      </div>`);
-    f.items.forEach((i) => card.appendChild(el(`
-      <div class="bd-fixed">
-        ${catDotHtml(i.rule.category || 'Outros', 'expense', 'sm', i.rule.description)}
-        <span class="bd-fixed__name">${escapeHtml(i.rule.description || i.rule.category)}<small>dia ${Number(i.date.slice(8, 10))}</small></span>
-        <span class="bd-fixed__amount${i.paid ? ' is-paid' : i.overdue ? ' t-neg' : ''}">${i.paid ? iconCheck : ''}${formatKz(i.amount)}</span>
-      </div>`)));
-    wrap.appendChild(card);
+    const paidTotal = f.total - f.pending;
+    const today = localISO();
+    const answer = f.pendingCount
+      ? `<p class="card-head__sub">Ainda não. Faltam <b>${formatKz(f.pending)}</b> em ${plural(f.pendingCount, 'conta', 'contas')}.</p>`
+      : `<p class="card-head__sub bd-fixed-ok">${iconCheck}<span>Sim, <b>todas pagas</b> (${formatKz(f.total)}).</span></p>`;
+    wrap.appendChild(el(`
+      <section class="card">
+        <div class="card-head card-head--stack">
+          <h2>As contas fixas estão pagas?</h2>
+          ${answer}
+        </div>
+        ${f.pendingCount ? `<div class="pace bd-fixed-bar"><div class="pace__track"><div class="pace__fill" style="width:${pct(paidTotal, f.total)}%;background:var(--accent-line)"></div></div></div>` : ''}
+        <div class="bd-fixed-list">
+          ${f.items.map((i) => {
+            const late = !i.paid && i.date < today;
+            const state = i.paid ? `<span class="bd-fixed__state is-paid">${iconCheck}paga</span>`
+              : late ? `<span class="badge badge--bad">${iconOver}Atrasada</span>`
+              : i.date === today ? '<span class="badge badge--warn">Hoje</span>'
+              : `<span class="bd-fixed__state">dia ${Number(i.date.slice(8, 10))}</span>`;
+            return `
+            <div class="bd-fixed${i.paid ? ' is-paid' : ''}">
+              ${catDotHtml(i.rule.category || 'Outros', 'expense', 'sm', i.rule.description)}
+              <span class="bd-fixed__name">${escapeHtml(i.rule.description || i.rule.category)}<small>${formatKz(i.amount)}</small></span>
+              ${state}
+            </div>`;
+          }).join('')}
+        </div>
+        <a href="#" class="card-foot" data-action="nav-more" data-tab="contas">Ver recorrentes ${iconChevronRight}</a>
+      </section>`));
   }
 
   if (!planned.length && !outside.length && !f.items.length && o.hasPlan) {
-    wrap.appendChild(el('<div class="card"><p class="t-sub">Ainda sem gastos neste mês.</p></div>'));
+    wrap.appendChild(el(`<div class="card"><p class="card-note">Ainda sem gastos em ${monthName(mKey).toLowerCase()}.</p></div>`));
   }
-}
-
-function rowHtml(r, progress) {
-  const cat = STATE.categories.find((c) => c.type === 'expense' && c.name === r.name);
-  const meta = !r.limit ? `<span class="bd-row__meta">${formatKz(r.spent)}</span>`
-    : r.status === 'over' ? `<span class="bd-row__meta t-neg">excedeu ${formatKz(-r.left)}</span>`
-    : `<span class="bd-row__meta${r.status === 'ahead' ? ' t-warn' : ''}">restam ${formatKz(r.left)}</span>`;
-  return `
-    <button type="button" class="bd-row" data-action="budget-cat" data-cat="${escapeHtml(r.name)}">
-      ${catDotHtml(r.name, 'expense', 'sm')}
-      <span class="bd-row__body">
-        <span class="bd-row__top"><span class="bd-row__name">${escapeHtml(r.name)}</span>${meta}</span>
-        ${r.limit ? paceBarHtml(r.spent, r.limit, progress, r.status) : ''}
-      </span>
-    </button>`;
 }
 
 /* ======================= Planear o mês ======================= */
@@ -219,14 +265,27 @@ export function openBudgetCategorySheet(name) {
   const mKey = UI.budgetMonth;
   const o = budgetOverview(mKey);
   const r = o.rows.find((x) => x.name === name) || { name, limit: 0, spent: 0, left: 0, status: 'none' };
-  const cat = STATE.categories.find((c) => c.type === 'expense' && c.name === name);
   const hist = categoryHistory(name, mKey);
-  const max = Math.max(1, ...hist.map((h) => Math.max(h.spent, h.limit)));
   const past = hist.slice(0, -1).filter((h) => h.spent > 0);
   const avg = past.length ? past.reduce((s, h) => s + h.spent, 0) / past.length : 0;
   const editable = mKey >= currentMonthKey();
   const txs = txForMonth(mKey).filter((t) => t.type === 'expense' && !t.recurringId && t.category === name);
-  const color = cat ? colorVar(cat.color) : 'var(--accent-line)';
+  const isNow = mKey === currentMonthKey();
+
+  const sub = !r.limit ? 'Sem limite neste mês.'
+    : r.status === 'over' ? `Passou <b>${formatKz(-r.left)}</b> do limite de ${formatKz(r.limit)}.`
+    : `De ${formatKz(r.limit)} · ${isNow ? 'restam' : 'sobraram'} <b>${formatKz(r.left)}</b>.`;
+  const advice = r.status === 'ahead'
+    ? `<p class="bd-advice">${iconAlert}<span><b>Acima do ritmo.</b> Para chegar ao fim do mês, gasta até ${formatKz(Math.floor(r.left / Math.max(1, o.daysLeft) / 100) * 100)} por dia nesta categoria.</span></p>`
+    : '';
+  const rows = hist.map((h) => ({
+    label: monthShortLabel(h.month).toLowerCase(),
+    value: h.spent,
+    current: h.month === mKey,
+    bad: h.limit > 0 && h.spent > h.limit,
+    tip: `${monthName(h.month)}: ${formatKz(h.spent)}${h.limit ? ` de ${formatKz(h.limit)}` : ''}`
+  }));
+  const anyHist = rows.some((x) => x.value > 0);
 
   const body = el(`
     <div class="stack">
@@ -234,11 +293,11 @@ export function openBudgetCategorySheet(name) {
         ${catDotHtml(name, 'expense')}
         <div>
           <div class="bd-cat-head__amount">${formatKz(r.spent)}</div>
-          <div class="t-sub">${r.limit ? (r.status === 'over' ? `<span class="t-neg">excedeu ${formatKz(-r.left)}</span> · limite ${formatKz(r.limit)}` : `de ${formatKz(r.limit)} · restam ${formatKz(r.left)}`) : 'sem limite neste mês'}</div>
+          <div class="bd-cat-head__sub">${sub}</div>
         </div>
       </div>
       ${r.limit ? paceBarHtml(r.spent, r.limit, o.progress, r.status, true) : ''}
-      ${r.status === 'ahead' ? `<p class="t-foot t-warn">A gastar mais depressa do que o mês avança. Para chegar ao fim do mês, gasta até ${formatKz(Math.floor(r.left / Math.max(1, o.daysLeft) / 100) * 100)} por dia.</p>` : ''}
+      ${advice}
 
       ${editable ? `
       <form class="bd-limit" id="bdLimit">
@@ -247,27 +306,25 @@ export function openBudgetCategorySheet(name) {
         <button type="submit" class="btn btn-sm btn-accent">Guardar</button>
       </form>` : ''}
 
-      <div class="card bd-hist-card">
-        <p class="section-title">Últimos 6 meses ${avg ? `<span class="t-foot">média ${formatKz(avg)}</span>` : ''}</p>
-        <div class="bd-hist">
-          ${hist.map((h) => `
-            <div class="bd-hist__col${h.month === mKey ? ' is-current' : ''}">
-              <div class="bd-hist__bar">
-                ${h.limit ? `<i class="bd-hist__limit" style="bottom:${pct(h.limit, max)}%"></i>` : ''}
-                <div style="height:${Math.max(h.spent ? 3 : 0, pct(h.spent, max))}%;background:${h.limit && h.spent > h.limit ? 'var(--neg)' : color}"></div>
-              </div>
-              <span>${monthShortLabel(h.month)}</span>
-            </div>`).join('')}
+      ${anyHist ? `
+      <section class="card">
+        <div class="card-head">
+          <h2>Quanto gastaste por mês?</h2>
+          ${r.limit ? '<span class="legend-ref"><i></i>limite</span>' : ''}
         </div>
-      </div>
+        ${divergingColumnsHtml(rows, (v) => formatKzCompact(v).replace('Kz ', ''), { ref: r.limit })}
+        <p class="card-note">${avg ? `Nos meses anteriores gastaste em média ${formatKz(avg)}. ` : ''}${rows.some((x) => x.bad) ? 'A vermelho, os meses acima do limite. ' : ''}Toca num mês para ver o valor.</p>
+      </section>` : ''}
 
-      <div class="card">
-        <p class="section-title">Gastos em ${monthName(mKey).toLowerCase()} <span class="t-foot">${txs.length}</span></p>
+      <section class="card">
+        <div class="card-head"><h2>Gastos em ${monthName(mKey).toLowerCase()} <span class="section-head__n">${txs.length}</span></h2></div>
         <div id="bdTxs"></div>
-      </div>
+      </section>
     </div>`);
+  const viz = qs('[data-viz]', body);
+  if (viz) wireTips(viz);
   const list = qs('#bdTxs', body);
-  if (!txs.length) list.appendChild(el('<p class="t-foot">Nenhum gasto nesta categoria.</p>'));
+  if (!txs.length) list.appendChild(el('<p class="card-note">Nenhum gasto nesta categoria.</p>'));
   txs.forEach((t) => list.appendChild(transactionRow(t)));
 
   const form = qs('#bdLimit', body);

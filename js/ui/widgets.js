@@ -204,3 +204,9 @@ export function autoFormatAmounts() {
   new MutationObserver((muts) => muts.forEach((m) => m.addedNodes.forEach(scan)))
     .observe(document.body, { childList: true, subtree: true });
 }
+
+/* ----------------------- Marca da app ----------------------- */
+/** O "n." do ícone, em lima: boas-vindas (grande) e bloqueio (`brand-mark--sm`). */
+export function brandMarkHtml(extraClass = '') {
+  return `<span class="brand-mark ${extraClass}" aria-hidden="true">n<i></i></span>`;
+}

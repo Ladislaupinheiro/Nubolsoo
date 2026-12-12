@@ -61,17 +61,21 @@ export function monthLineSvg(values, days, forecast, opts = {}) {
 
 /**
  * Colunas acima/abaixo de zero (ex.: "Quanto sobrou por mês?").
- * rows: [{ label, value, tip, current }]. `fmt(v)` formata os rótulos curtos.
+ * rows: [{ label, value, tip, current, bad }]. `fmt(v)` formata os rótulos curtos.
+ * `bad` pinta a coluna como problema (ex.: mês acima do limite).
+ * opts.ref = valor de uma linha de referência tracejada (ex.: o limite) — a legenda fica fora do gráfico.
  */
-export function divergingColumnsHtml(rows, fmt) {
-  const maxPos = Math.max(0, ...rows.map((x) => x.value));
+export function divergingColumnsHtml(rows, fmt, opts = {}) {
+  const ref = opts.ref > 0 ? opts.ref : 0;
+  const maxPos = Math.max(0, ref, ...rows.map((x) => x.value));
   const maxNeg = Math.max(0, ...rows.map((x) => -x.value));
   // Espaço por baixo da linha só quando há meses negativos (para a barra e o rótulo).
-  const W = 318, H = maxNeg ? 150 : 128, top = 22, bottom = maxNeg ? 22 : 2, bar = 22, r = 4;
+  const W = 318, H = maxNeg ? 150 : 128, top = 22, bottom = maxNeg ? 22 : 2, r = 4;
   const span = maxPos + maxNeg || 1;
   const scale = (H - top - bottom) / span;
   const base = top + maxPos * scale;
   const slot = W / rows.length;
+  const bar = Math.min(22, slot * 0.62);
   // Rótulos: o mês atual, o maior e o menor (se for negativo) — nunca todos.
   const iCur = rows.findIndex((x) => x.current);
   const iMax = rows.reduce((b, x, i) => (x.value > rows[b].value ? i : b), 0);
@@ -81,11 +85,11 @@ export function divergingColumnsHtml(rows, fmt) {
     const h = Math.max(row.value ? 2 : 0, Math.abs(row.value) * scale);
     const x0 = slot * i + (slot - bar) / 2, x1 = x0 + bar, cx = x0 + bar / 2;
     const neg = row.value < 0;
-    const rr = Math.min(r, h);
+    const rr = Math.min(r, h, bar / 2);
     const d = !h ? '' : neg
       ? `M${x0} ${base} H${x1} V${base + h - rr} Q${x1} ${base + h} ${x1 - rr} ${base + h} H${x0 + rr} Q${x0} ${base + h} ${x0} ${base + h - rr} Z`
       : `M${x0} ${base} V${base - h + rr} Q${x0} ${base - h} ${x0 + rr} ${base - h} H${x1 - rr} Q${x1} ${base - h} ${x1} ${base - h + rr} V${base} Z`;
-    const cls = neg ? 'viz-col viz-col--neg' : row.current ? 'viz-col viz-col--now' : 'viz-col';
+    const cls = neg || row.bad ? 'viz-col viz-col--neg' : row.current ? 'viz-col viz-col--now' : 'viz-col';
     const label = labelled.has(i) && row.value
       ? `<text x="${cx}" y="${neg ? base + h + 14 : base - h - 6}" text-anchor="middle" class="viz-label${row.current ? ' viz-label--strong' : ''}">${fmt(row.value)}</text>`
       : '';
@@ -97,8 +101,116 @@ export function divergingColumnsHtml(rows, fmt) {
       <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${rows.map((x) => x.tip).join('; ')}" style="overflow:visible">
         <line x1="0" y1="${base}" x2="${W}" y2="${base}" class="viz-axis"/>
         ${cols}
+        ${ref ? `<line x1="0" y1="${base - ref * scale}" x2="${W}" y2="${base - ref * scale}" class="viz-ref"/>` : ''}
       </svg>
-      <div class="viz-x" style="grid-template-columns:repeat(${rows.length},1fr)">${rows.map((x) => `<span${x.current ? ' class="is-now"' : ''}>${x.label}</span>`).join('')}</div>
+      ${xLabelsHtml(rows)}
+    </div>`;
+}
+
+/** Rótulos do eixo x: com muitos meses, só um em cada n (e sempre o atual). */
+function xLabelsHtml(rows) {
+  const step = Math.ceil(rows.length / 8);
+  const last = rows.length - 1;
+  return `<div class="viz-x" style="grid-template-columns:repeat(${rows.length},1fr)">${rows.map((x, i) => `<span${x.current ? ' class="is-now"' : ''}>${x.current || (last - i) % step === 0 ? x.label : ''}</span>`).join('')}</div>`;
+}
+
+/** Caminho de uma coluna com cantos de 4 px só na ponta (base reta). */
+function colPath(x0, w, yTop, yBase) {
+  const h = yBase - yTop;
+  if (h <= 0) return '';
+  const r = Math.min(4, h, w / 2);
+  return `M${x0} ${yBase} V${yTop + r} Q${x0} ${yTop} ${x0 + r} ${yTop} H${x0 + w - r} Q${x0 + w} ${yTop} ${x0 + w} ${yTop + r} V${yBase} Z`;
+}
+
+/**
+ * Duas séries lado a lado por mês (ex.: entrou × saiu). rows: [{ label, a, b, tip, current }].
+ * A legenda (obrigatória com 2 séries) fica por cima, fora do gráfico.
+ */
+export function pairedColumnsHtml(rows, names) {
+  const W = 318, H = 128, top = 8;
+  const max = Math.max(1, ...rows.map((x) => Math.max(x.a, x.b)));
+  const slot = W / rows.length;
+  const bar = Math.min(12, (slot - 6) / 2);
+  const y = (v) => H - (v / max) * (H - top);
+  const cols = rows.map((row, i) => {
+    const cx = slot * i + slot / 2;
+    const a = row.a ? colPath(cx - bar - 1, bar, Math.min(y(row.a), H - 2), H) : '';
+    const b = row.b ? colPath(cx + 1, bar, Math.min(y(row.b), H - 2), H) : '';
+    return `<g data-tip="${row.tip}"><rect x="${slot * i}" y="0" width="${slot}" height="${H}" fill="transparent"/>${a ? `<path class="viz-a${row.current ? ' is-now' : ''}" d="${a}"/>` : ''}${b ? `<path class="viz-b${row.current ? ' is-now' : ''}" d="${b}"/>` : ''}</g>`;
+  }).join('');
+  return `
+    <div class="viz" data-viz>
+      <div class="viz-legend"><span><i class="viz-a"></i>${names[0]}</span><span><i class="viz-b"></i>${names[1]}</span></div>
+      <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${rows.map((x) => x.tip).join('; ')}" style="overflow:visible">
+        <line x1="0" y1="${H}" x2="${W}" y2="${H}" class="viz-axis"/>
+        ${cols}
+      </svg>
+      ${xLabelsHtml(rows)}
+    </div>`;
+}
+
+/**
+ * Linha ao longo dos meses (ex.: património). rows: [{ label, value, tip, current }].
+ * Rótulos só no último ponto, no máximo e no mínimo; o resto aparece ao tocar.
+ */
+export function lineChartHtml(rows, fmt) {
+  const W = 318, H = 132, top = 22, bottom = 8;
+  const vals = rows.map((x) => x.value);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (hi - lo < 1) { hi += 1; lo -= 1; }
+  const slot = W / rows.length;
+  const px = (i) => slot * i + slot / 2;
+  const py = (v) => top + (1 - (v - lo) / (hi - lo)) * (H - top - bottom);
+  const pts = rows.map((x, i) => [px(i), py(x.value)]);
+  const last = rows.length - 1;
+  const iMax = vals.indexOf(Math.max(...vals)), iMin = vals.indexOf(Math.min(...vals));
+  const labelled = new Set([last, iMax, iMin]);
+  const area = `${smoothPath(pts)} L${pts[last][0]} ${H} L${pts[0][0]} ${H} Z`;
+  const labels = [...labelled].map((i) => {
+    const anchor = i === last ? 'end' : i === 0 ? 'start' : 'middle';
+    const below = i === iMin && i !== iMax && i !== last && pts[i][1] + 16 < H - 6;
+    const dy = below ? 16 : -10;
+    return `<text x="${anchor === 'end' ? Math.min(W, pts[i][0] + 6) : pts[i][0]}" y="${pts[i][1] + dy}" text-anchor="${anchor}" class="viz-label${i === last ? ' viz-label--strong' : ''}">${fmt(rows[i].value)}</text>`;
+  }).join('');
+  const hits = rows.map((x, i) => `<g data-tip="${x.tip}"><rect x="${slot * i}" y="0" width="${slot}" height="${H}" fill="transparent"/></g>`).join('');
+  return `
+    <div class="viz" data-viz>
+      <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${rows.map((x) => x.tip).join('; ')}" style="overflow:visible">
+        <path d="${area}" class="viz-area"/>
+        <path d="${smoothPath(pts)}" class="viz-stroke"/>
+        <circle cx="${pts[last][0]}" cy="${pts[last][1]}" r="5" class="viz-dot"/>
+        ${labels}
+        ${hits}
+      </svg>
+      ${xLabelsHtml(rows)}
+    </div>`;
+}
+
+/**
+ * Cascata horizontal: do valor inicial ao final, passo a passo (ex.: "como vais acabar o mês").
+ * steps: [{ label, value, kind }] — kind 'start' e 'end' são totais; os outros somam (+) ou tiram (−).
+ */
+export function waterfallHtml(steps, fmt) {
+  let run = 0;
+  const spans = steps.map((s) => {
+    if (s.kind === 'start' || s.kind === 'end') { run = s.value; return [Math.min(0, s.value), Math.max(0, s.value)]; }
+    const from = run; run += s.value;
+    return [Math.min(from, run), Math.max(from, run)];
+  });
+  const lo = Math.min(0, ...spans.map((x) => x[0])), hi = Math.max(1, ...spans.map((x) => x[1]));
+  const pct = (v) => ((v - lo) / (hi - lo)) * 100;
+  return `
+    <div class="wf">
+      ${steps.map((s, i) => {
+        const [a, b] = spans[i];
+        const cls = s.kind === 'end' ? (s.value < 0 ? 'wf__bar--bad' : 'wf__bar--end') : s.kind === 'start' ? 'wf__bar--start' : s.value >= 0 ? 'wf__bar--up' : 'wf__bar--down';
+        const sign = s.kind === 'start' || s.kind === 'end' ? '' : s.value >= 0 ? '+' : '−';
+        return `
+        <div class="wf__row${s.kind === 'end' ? ' wf__row--end' : ''}">
+          <div class="wf__top"><span>${s.label}</span><b>${sign}${fmt(s.kind === 'start' || s.kind === 'end' ? s.value : Math.abs(s.value))}</b></div>
+          <div class="wf__track"><i class="wf__bar ${cls}" style="left:${pct(a).toFixed(2)}%;width:${Math.max(0.8, pct(b) - pct(a)).toFixed(2)}%"></i></div>
+        </div>`;
+      }).join('')}
     </div>`;
 }
 
@@ -123,4 +235,44 @@ export function wireTips(root) {
   root.addEventListener('pointerdown', (e) => { const t = e.target.closest('[data-tip]'); if (t) show(t); });
   root.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse') { const t = e.target.closest('[data-tip]'); if (t) show(t); } });
   root.addEventListener('pointerleave', hideTip);
+}
+
+/* ----------------------- Partes de um todo (substitui o gráfico de rosca) ----------------------- */
+/**
+ * Junta as partes num máximo de 6: as 5 maiores e "Outros" com o resto (a categoria "Outros",
+ * se existir, entra sempre aí, no fim). parts = [{ key, label, value, color }], já sem zeros.
+ * Devolve [{ key, label, value, color, pct, merged }] — `merged` = nº de categorias juntas em "Outros".
+ */
+export function foldParts(parts, max = 6) {
+  const sorted = parts.filter((p) => p.value > 0).sort((a, b) => b.value - a.value);
+  const total = sorted.reduce((s, p) => s + p.value, 0);
+  if (!total) return [];
+  const named = sorted.filter((p) => p.key !== 'Outros');
+  const keep = named.length + (named.length < sorted.length ? 1 : 0) > max ? named.slice(0, max - 1) : named;
+  const rest = sorted.filter((p) => !keep.includes(p));
+  const out = keep.map((p) => ({ ...p, merged: 0 }));
+  if (rest.length) {
+    out.push({
+      key: rest.length === 1 ? rest[0].key : null,
+      label: rest.length === 1 ? rest[0].label : `Outros (${rest.length})`,
+      value: rest.reduce((s, p) => s + p.value, 0),
+      color: rest.length === 1 ? rest[0].color : 'var(--c0)',
+      merged: rest.length > 1 ? rest.length : 0
+    });
+  }
+  return out.map((p) => ({ ...p, pct: (p.value / total) * 100 }));
+}
+
+/** Percentagem para mostrar: "<1%" em vez de "0%", e sem casas decimais. */
+export const pctLabel = (pct) => (pct > 0 && pct < 1 ? '<1%' : `${Math.round(pct)}%`);
+
+/** Barra fina dividida pelas partes (2 px de intervalo entre elas). Toca numa parte para ver o valor. */
+export function segmentBarHtml(parts, fmt) {
+  const aria = parts.map((p) => `${p.label} ${pctLabel(p.pct)}`).join(', ');
+  return `
+    <div class="viz segbar-wrap" data-viz>
+      <div class="segbar" role="img" aria-label="${aria}">
+        ${parts.map((p) => `<span style="flex:${p.pct.toFixed(2)} 1 0;background:${p.color}" data-tip="${p.label}: ${fmt(p.value)} (${pctLabel(p.pct)})"></span>`).join('')}
+      </div>
+    </div>`;
 }

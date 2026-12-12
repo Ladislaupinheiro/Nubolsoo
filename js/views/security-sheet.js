@@ -4,12 +4,13 @@
    NOTA HONESTA: o PIN impede que outra pessoa abra a app no teu telemóvel, mas NÃO cifra os dados guardados.
    ========================================================= */
 
-import { el, qs, qsa } from '../core/dom.js';
-import { iconLock } from '../core/icons.js';
+import { el, escapeHtml, qs, qsa } from '../core/dom.js';
+import { iconAlert, iconOver } from '../core/icons.js';
 import { hashPin, randomSalt } from '../core/security.js';
 import { STATE } from '../core/state.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
+import { brandMarkHtml } from '../ui/widgets.js';
 
 const LOCK_OPTIONS = [[0, 'Já'], [60000, '1 min'], [300000, '5 min']];
 const MAX_FREE_TRIES = 5;
@@ -138,24 +139,26 @@ async function registerFail() {
 async function clearFails() { await DB.put('settings', { key: 'lockout', fails: 0, until: 0 }); }
 
 /* ----------------------- Ecrã de bloqueio ----------------------- */
+const ICON_BACKSPACE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1Z"/><path d="M17 9.5l-5 5M12 9.5l5 5"/></svg>';
 export function showLockScreen() {
   if (document.getElementById('lockScreen')) return;
   closeSheet();
   document.body.classList.add('locked');
   const len = pinLength();
+  const first = ((STATE.profile && STATE.profile.name) || '').trim().split(/\s+/)[0];
   const overlay = el(`
     <div class="lock-screen" id="lockScreen">
       <div class="lock-screen__inner">
-        <p class="lock-screen__icon">${iconLock}</p>
-        <h1 class="display">Nubolso</h1>
+        ${brandMarkHtml('brand-mark--sm')}
+        <h1 class="display">${first ? `Olá, ${escapeHtml(first)}` : 'Nubolso'}</h1>
         <p class="lock-screen__sub" id="lockSub">Introduz o teu PIN</p>
-        <div class="lock-dots" id="lockDots">${'<span></span>'.repeat(len)}</div>
-        <p class="lock-screen__error" id="lockError">PIN incorreto</p>
+        <div class="lock-dots" id="lockDots" aria-hidden="true">${'<span></span>'.repeat(len)}</div>
+        <p class="lock-screen__error" id="lockError" role="alert">${iconOver}PIN errado. Tenta outra vez.</p>
         <div class="keypad" id="lockKeypad">
           ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" data-key="${n}">${n}</button>`).join('')}
           <span></span>
           <button type="button" data-key="0">0</button>
-          <button type="button" data-key="back" aria-label="Apagar">⌫</button>
+          <button type="button" data-key="back" aria-label="Apagar">${ICON_BACKSPACE}</button>
         </div>
       </div>
     </div>
@@ -180,8 +183,9 @@ export function showLockScreen() {
       keypad.style.opacity = '.35'; keypad.style.pointerEvents = 'none';
       const tick = () => {
         const s = Math.ceil((l.until - Date.now()) / 1000);
-        if (s <= 0) { clearInterval(timer); keypad.style.opacity = ''; keypad.style.pointerEvents = ''; subEl.textContent = 'Introduz o teu PIN'; return; }
-        subEl.textContent = `Demasiadas tentativas. Tenta daqui a ${s >= 60 ? Math.ceil(s / 60) + ' min' : s + ' s'}`;
+        if (s <= 0) { clearInterval(timer); keypad.style.opacity = ''; keypad.style.pointerEvents = ''; subEl.classList.remove('is-wait'); subEl.textContent = 'Introduz o teu PIN'; return; }
+        subEl.classList.add('is-wait');
+        subEl.innerHTML = `${iconAlert}Muitas tentativas. Espera ${s >= 60 ? Math.ceil(s / 60) + ' min' : s + ' s'}.`;
       };
       tick();
       timer = setInterval(tick, 1000);

@@ -5,12 +5,12 @@
 
 import { NAV_ITEMS, THEME_LABELS } from '../core/constants.js';
 import { el, escapeHtml, qs } from '../core/dom.js';
-import { iconChart, iconRepeat, iconWallet, iconChevronRight, iconDownload, iconLock, iconMoon, iconSun, iconTag, iconTrash, iconUpload } from '../core/icons.js';
+import { iconAlert, iconChart, iconRepeat, iconWallet, iconChevronRight, iconDownload, iconLock, iconMoon, iconSun, iconTag, iconTrash, iconUpload } from '../core/icons.js';
 import { STATE, UI } from '../core/state.js';
 import { render } from '../router.js';
 import { openSheet } from '../ui/sheet.js';
 import { avatarHtml } from '../ui/widgets.js';
-import { backupLabel } from '../data-io.js';
+import { backupAgeDays, backupLabel } from '../data-io.js';
 
 export function renderBottomNav() {
   const nav = qs('#bottomnav');
@@ -101,6 +101,9 @@ export function toggleTopMenu(btn) {
 
 export function openSettingsSheet() {
   const profile = STATE.profile || {};
+  // Cópia em falta ou com mais de 30 dias: aviso com ícone e palavra (os dados só existem neste aparelho).
+  const age = backupAgeDays();
+  const backupMeta = age === null || age > 30 ? `<b class="menu-row__warn">${iconAlert}${backupLabel()}</b>` : backupLabel();
   const body = el(`
     <div class="stack">
       <button type="button" class="profile-card" data-action="open-profile-sheet">
@@ -124,11 +127,11 @@ export function openSettingsSheet() {
       <div class="menu-group">
         <p class="menu-group__title">Dados</p>
         <div class="menu-list">
-          ${menuRow(iconDownload, 'Cópia de segurança', { action: 'export-data' }, backupLabel(), 'backup')}
+          ${menuRow(iconDownload, 'Cópia de segurança', { action: 'export-data' }, backupMeta, 'backup')}
           ${menuRow(iconUpload, 'Restaurar cópia', { action: 'trigger-import' }, '', 'restore')}
           <button type="button" class="menu-row hidden" id="installBtn" data-action="install-app">
             <span class="menu-row__icon">${iconDownload}</span>
-            <span class="menu-row__label">Instalar aplicativo</span>
+            <span class="menu-row__label">Instalar a app</span>
             ${iconChevronRight}
           </button>
         </div>

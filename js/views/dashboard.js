@@ -12,7 +12,7 @@ import { el, escapeHtml, qs } from '../core/dom.js';
 import { accountBalance, monthBalanceSeries, monthExpense, monthForecast, monthIncome, netWorth, totalBalance } from '../core/finance-selectors.js';
 import { goalInfo, goalWarnings, maturityDays, potValue, totalSavings } from '../core/savings.js';
 import { amountsHidden, currentMonthKey, daysInMonth, formatKz, formatKzCompact, formatNum, localISO, shiftMonth } from '../core/format.js';
-import { iconAlert, iconCheck, iconChevronRight, iconOver, iconPlus, iconShield } from '../core/icons.js';
+import { iconCheck, iconChevronRight, iconPlus, iconShield } from '../core/icons.js';
 import { monthItems } from '../core/recurring.js';
 import { backupReminderDue } from '../data-io.js';
 import { STATE } from '../core/state.js';
@@ -22,7 +22,7 @@ import { colorVar } from '../core/colors.js';
 import { accountDotHtml } from './accounts.js';
 import { goalsInOrder, ringHtml, tileHtml } from './savings.js';
 import { budgetOverview } from '../core/budget.js';
-import { paceBarHtml } from './budget.js';
+import { meterHtml } from './budget.js';
 
 const monthShort = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1].slice(0, 3).toLowerCase();
 
@@ -166,16 +166,7 @@ function budgetCard(mKey) {
   const rank = { over: 0, ahead: 1, ok: 2, none: 3 };
   const top = rows.sort((a, b) => rank[a.status] - rank[b.status] || (b.pct || 0) - (a.pct || 0)).slice(0, 4);
   const day = Number(localISO().slice(8, 10));
-  const fig = (r) => (r.status === 'over'
-    ? `<span class="meter__fig meter__fig--bad">${iconOver}passou ${formatKz(-r.left)}</span>`
-    : r.status === 'ahead'
-      ? `<span class="meter__fig meter__fig--warn">${iconAlert}acima do ritmo</span>`
-      : `<span class="meter__fig">${formatKz(r.left)} livres</span>`);
-  const row = (name, r) => `
-    <div class="meter">
-      <div class="meter__top"><span class="meter__name">${name}</span>${fig(r)}</div>
-      ${paceBarHtml(r.spent, r.limit, o.progress, r.status)}
-    </div>`;
+  const row = (name, r) => meterHtml(name, r, o.progress);
   const total = o.total > 0 ? { left: o.left, spent: o.spentAll, limit: o.total, status: o.status } : null;
   return el(`
     <section class="card" data-action="nav" data-tab="orcamento" role="button" aria-label="Abrir orçamento">

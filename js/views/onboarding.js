@@ -9,7 +9,7 @@ import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { iconCheck, iconChevronLeft, iconPlus, iconShield, iconTrend } from '../core/icons.js';
 import { STATE, loadState } from '../core/state.js';
 import { render } from '../router.js';
-import { fitAmountInput } from '../ui/widgets.js';
+import { brandMarkHtml, fitAmountInput } from '../ui/widgets.js';
 import { renderTopbar } from './topbar.js';
 
 const KEY = 'onboarding';
@@ -19,25 +19,6 @@ const ACCOUNT_CHOICES = [
   { type: 'bank', label: 'Banco', hint: 'Conta bancária', name: 'Banco', color: 'c1' },
   { type: 'wallet', label: 'Digital', hint: 'Multicaixa Express…', name: 'Carteira digital', color: 'c4' }
 ];
-
-/* Marca: um bolso com uma moeda a cair lá dentro. */
-const MARK = `
-  <svg viewBox="0 0 132 132" fill="none" aria-hidden="true">
-    <defs>
-      <linearGradient id="onbCoin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3d77c"/><stop offset="1" stop-color="#c8952b"/></linearGradient>
-      <linearGradient id="onbPocket" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--surface-3)"/><stop offset="1" stop-color="var(--surface-2)"/></linearGradient>
-      <radialGradient id="onbGlow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#dcb24a" stop-opacity="0.35"/><stop offset="1" stop-color="#dcb24a" stop-opacity="0"/></radialGradient>
-    </defs>
-    <circle cx="66" cy="62" r="60" fill="url(#onbGlow)"/>
-    <g class="onb-coin">
-      <circle cx="66" cy="44" r="21" fill="url(#onbCoin)"/>
-      <circle cx="66" cy="44" r="15.5" stroke="#9a6f16" stroke-opacity="0.45" stroke-width="2"/>
-      <path d="M61 37v14M61 44l7-7M61 44l7 7" stroke="#7a5510" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-    </g>
-    <path d="M26 58h80v18c0 22-17.9 40-40 40S26 98 26 76V58Z" fill="url(#onbPocket)"/>
-    <path d="M26 58h80v18c0 22-17.9 40-40 40S26 98 26 76V58Z" stroke="var(--accent-line)" stroke-width="1.5"/>
-    <path d="M34 66h64" stroke="var(--accent)" stroke-opacity="0.55" stroke-width="1.6" stroke-dasharray="4 5" stroke-linecap="round"/>
-  </svg>`;
 
 /** Deve mostrar-se? Só numa app ainda vazia e nunca concluída. */
 export async function shouldOnboard() {
@@ -60,17 +41,19 @@ export function startOnboarding() {
   document.body.classList.add('onb-open');
 
   const back = (n) => `<button type="button" class="onb__back" data-go="${n}" aria-label="Voltar">${iconChevronLeft}</button>`;
+  // Passo n de 2: o texto e duas barras (a lima marca onde estás).
+  const progress = (n) => `<div class="onb__progress" aria-hidden="true"><i class="on"></i><i class="${n >= 2 ? 'on' : ''}"></i></div><p class="onb__kicker">Passo ${n} de 2</p>`;
 
   const STEPS = [
     // 0 · Boas-vindas
     () => `
       <section class="onb__step onb__step--hero">
-        <div class="onb__art">${MARK}</div>
+        <div class="onb__art">${brandMarkHtml()}</div>
         <h1 class="display onb__title">Nubolso</h1>
         <p class="onb__lead">O teu dinheiro, claro e tranquilo.</p>
         <ul class="onb__feats">
-          <li><span class="onb__feat-ic">${iconPlus}</span><div><b>Regista em segundos</b><span>Um toque no + e está feito.</span></div></li>
-          <li><span class="onb__feat-ic">${iconTrend}</span><div><b>Vê para onde vai</b><span>Orçamento, contas fixas e análises do teu mês.</span></div></li>
+          <li><span class="onb__feat-ic">${iconPlus}</span><div><b>Regista em segundos</b><span>Um toque em + Movimento e está feito.</span></div></li>
+          <li><span class="onb__feat-ic">${iconTrend}</span><div><b>Vê para onde vai</b><span>Gráficos simples que respondem: sobrou dinheiro? Vais a tempo?</span></div></li>
           <li><span class="onb__feat-ic">${iconShield}</span><div><b>Só teu</b><span>Tudo fica guardado neste iPhone. Sem registos, sem servidores.</span></div></li>
         </ul>
         <div class="onb__foot"><button type="button" class="btn btn-accent btn-block" data-go="1">Começar</button></div>
@@ -79,7 +62,7 @@ export function startOnboarding() {
     () => `
       <form class="onb__step" data-step-form="1">
         ${back(0)}
-        <p class="onb__kicker">Passo 1 de 2</p>
+        ${progress(1)}
         <h1 class="display onb__title">Como te chamas?</h1>
         <p class="onb__lead">Para a app te tratar pelo nome.</p>
         <div class="onb__body">
@@ -94,7 +77,7 @@ export function startOnboarding() {
     () => `
       <form class="onb__step" data-step-form="2">
         ${back(1)}
-        <p class="onb__kicker">Passo 2 de 2</p>
+        ${progress(2)}
         <h1 class="display onb__title">Onde está o teu dinheiro?</h1>
         <p class="onb__lead">Começa pela conta que usas mais. Podes juntar outras depois.</p>
         <div class="onb__body">
@@ -121,7 +104,7 @@ export function startOnboarding() {
       <section class="onb__step onb__step--hero">
         <div class="onb__done">${iconCheck}</div>
         <h1 class="display onb__title">Tudo pronto${data.name ? `, ${escapeHtml(data.name.split(/\s+/)[0])}` : ''}!</h1>
-        <p class="onb__lead">Sempre que gastares ou receberes, toca no <b class="t-accent">+</b>. O resto, a app faz por ti.</p>
+        <p class="onb__lead">Sempre que gastares ou receberes, toca em <b>+ Movimento</b>. O resto, a app faz por ti.</p>
         <div class="onb__foot"><button type="button" class="btn btn-accent btn-block" data-finish>Entrar</button></div>
       </section>`
   ];

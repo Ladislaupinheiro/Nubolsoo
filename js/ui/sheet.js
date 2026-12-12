@@ -60,14 +60,18 @@ function enableDragToDismiss(sheet) {
   grab.addEventListener('touchcancel', end);
 }
 
-/** Pede confirmação numa folha; resolve true/false. Uso: if (await askConfirm('Eliminar?', 'Eliminar')) … */
-export function askConfirm(message, confirmLabel = 'Eliminar', danger = true) {
+/**
+ * Pede confirmação numa folha; resolve true/false. `message` é a pergunta (em destaque) e `detail`,
+ * opcional, diz o que acontece. Uso: if (await askConfirm('Eliminar?', 'Eliminar', true, 'Não dá para desfazer.')) …
+ */
+export function askConfirm(message, confirmLabel = 'Eliminar', danger = true, detail = '') {
   return new Promise((resolve) => {
     const overlay = el(`<div class="sheet-overlay" id="confirmOverlay" style="z-index:80"></div>`);
     const box = el(`
       <div class="sheet confirm" role="alertdialog" aria-modal="true">
         <div class="sheet__grab"><div class="sheet__handle"></div></div>
         <p class="confirm__msg">${message}</p>
+        ${detail ? `<p class="confirm__detail">${detail}</p>` : ''}
         <div class="stack-sm">
           <button type="button" class="btn btn-block ${danger ? 'btn-danger' : 'btn-accent'}" data-ok>${confirmLabel}</button>
           <button type="button" class="btn btn-block" data-cancel>Cancelar</button>

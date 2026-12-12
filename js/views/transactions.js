@@ -1,19 +1,29 @@
 /* =========================================================
-   views/transactions.js — Movimentos: lista agrupada por dia, filtros e formulário de lançamento rápido
-   (valor primeiro, grande; categorias e contas em carrossel; "Hoje/Ontem" a um toque).
+   views/transactions.js — Movimentos (identidade "Noite expressiva").
+   Ordem: pesquisa → mês → "entrou mais do que saiu?" (duas barras) → "onde gastaste?" (barra
+   segmentada + lista; toca numa categoria para filtrar) → lista agrupada por dia.
+   Despesas na cor do texto; o vermelho fica só para problemas reais.
+   Formulário de lançamento rápido: valor primeiro, grande; categorias e contas em carrossel.
    ========================================================= */
 
 import { MONTH_NAMES } from '../core/constants.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
-import { accountById, catList, txForMonth } from '../core/finance-selectors.js';
-import { formatKz, localISO, monthLabel, todayISO } from '../core/format.js';
+import { accountById, catColor, catList, txForMonth } from '../core/finance-selectors.js';
+import { currentMonthKey, formatKz, localISO, monthLabel, todayISO } from '../core/format.js';
+import { iconCheck, iconOver } from '../core/icons.js';
+import { colorVar } from '../core/colors.js';
 import { STATE, UI, loadState } from '../core/state.js';
 import { render } from '../router.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { budgetAlert, variableSpend } from '../core/budget.js';
 import { catDotHtml, fitAmountInput, monthNavHtml, emptyArtHtml } from '../ui/widgets.js';
+import { foldParts, pctLabel, segmentBarHtml, wireTips } from '../ui/viz.js';
 import { accountDotHtml } from './accounts.js';
+
+const monthName = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1].toLowerCase();
+/** Valor com sinal: "+Kz 1.000" / "−Kz 1.000" (o sinal de menos tipográfico, mais legível). */
+const signedKz = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${formatKz(Math.abs(v))}`;
 
 function dayLabel(iso) {
   const today = todayISO();
@@ -35,6 +45,55 @@ function matchesQuery(t, words) {
   return words.every((w) => hay.includes(w));
 }
 
+/* ----------------------- Entrou mais do que saiu? (também nas Análises) ----------------------- */
+export function balanceCard(mKey, inc, exp) {
+  const max = Math.max(inc, exp) || 1;
+  const net = inc - exp;
+  const now = mKey === currentMonthKey();
+  const answer = net >= 0
+    ? `<p class="flow__answer">${iconCheck}<span><b>Sim.</b> ${now ? 'Até agora sobram' : 'Sobraram'} <b>${formatKz(net)}</b>${inc > 0 && net > 0 ? `, ${Math.round((net / inc) * 100)}% do que entrou` : ''}.</span></p>`
+    : `<p class="flow__answer flow__answer--bad">${iconOver}<span><b>Não.</b> ${now ? 'Até agora saíram' : 'Saíram'} mais <b>${formatKz(-net)}</b> do que entraram.</span></p>`;
+  const row = (label, v, cls) => `
+    <div class="flow__row">
+      <div class="flow__top"><span>${label}</span><b class="${cls === 'in' ? 'pos' : ''}">${cls === 'in' ? '+' : '−'}${formatKz(v)}</b></div>
+      <div class="flow__bar"><i class="flow__fill ${cls === 'in' ? 'flow__fill--in' : 'flow__fill--out'}" style="width:${v ? Math.max(1.5, (v / max) * 100) : 0}%"></i></div>
+    </div>`;
+  return el(`
+    <section class="card">
+      <div class="card-head"><h2>Entrou mais do que saiu?</h2></div>
+      <div class="flow">${row('Entrou', inc, 'in')}${row('Saiu', exp, 'out')}</div>
+      ${answer}
+    </section>`);
+}
+
+/* ----------------------- Onde gastaste? ----------------------- */
+function spendCard(mKey, monthTx, total) {
+  const byCat = {};
+  monthTx.filter((t) => t.type === 'expense').forEach((t) => { byCat[t.category] = (byCat[t.category] || 0) + t.amount; });
+  const parts = foldParts(Object.keys(byCat).map((c) => ({ key: c, label: escapeHtml(c), value: byCat[c], color: colorVar(catColor(c, 'expense')) })));
+  if (!parts.length) return null;
+  const card = el(`
+    <section class="card">
+      <div class="card-head card-head--stack"><h2>Onde gastaste em ${monthName(mKey)}?</h2><p class="card-head__sub"><b>${formatKz(total)}</b> em despesas</p></div>
+      ${segmentBarHtml(parts, formatKz)}
+      <div class="cat-rows">
+        ${parts.map((p) => {
+          const on = p.key && UI.txCategory === p.key;
+          const attrs = p.key ? ` role="button" tabindex="0" data-action="tx-category" data-value="${on ? 'all' : escapeHtml(p.key)}" aria-pressed="${on}"` : '';
+          return `<div class="cat-row${on ? ' is-on' : ''}"${attrs}>
+            <i class="cat-row__sw" style="background:${p.color}"></i>
+            <span class="cat-row__name">${p.label}</span>
+            <span class="cat-row__val">${formatKz(p.value)}</span>
+            <span class="cat-row__pct">${pctLabel(p.pct)}</span>
+          </div>`;
+        }).join('')}
+      </div>
+      <p class="card-note">Toca numa categoria para ver só os movimentos dela.</p>
+    </section>`);
+  wireTips(qs('[data-viz]', card));
+  return card;
+}
+
 export function renderTransactions(main) {
   const wrap = el(`<div class="stack"></div>`);
 
@@ -49,39 +108,48 @@ export function renderTransactions(main) {
   const monthTx = txForMonth(UI.txMonth);
   const incTotal = monthTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
   const expTotal = monthTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
-  monthBlock.appendChild(el(`
-    <div class="grid-2">
-      <div class="stat"><div class="label">Receitas</div><div class="value pos">+${formatKz(incTotal)}</div></div>
-      <div class="stat"><div class="label">Despesas</div><div class="value">${formatKz(expTotal)}</div></div>
-    </div>
-  `));
+  if (monthTx.length) {
+    monthBlock.appendChild(balanceCard(UI.txMonth, incTotal, expTotal));
+    const spend = spendCard(UI.txMonth, monthTx, expTotal);
+    if (spend) monthBlock.appendChild(spend);
+  }
   wrap.appendChild(monthBlock);
 
-  wrap.appendChild(el(`
-    <div class="segmented" id="txTypeFilter">
-      <button class="${UI.txType === 'all' ? 'active neutral' : ''}" data-action="tx-filter-type" data-value="all">Tudo</button>
-      <button class="${UI.txType === 'income' ? 'active income' : ''}" data-action="tx-filter-type" data-value="income">Receitas</button>
-      <button class="${UI.txType === 'expense' ? 'active expense' : ''}" data-action="tx-filter-type" data-value="expense">Despesas</button>
+  const listHead = el(`
+    <div class="stack-sm">
+      <div class="section-head"><h2>Movimentos</h2></div>
+      <div class="segmented" id="txTypeFilter">
+        <button class="${UI.txType === 'all' ? 'active neutral' : ''}" data-action="tx-filter-type" data-value="all">Tudo</button>
+        <button class="${UI.txType === 'income' ? 'active income' : ''}" data-action="tx-filter-type" data-value="income">Receitas</button>
+        <button class="${UI.txType === 'expense' ? 'active expense' : ''}" data-action="tx-filter-type" data-value="expense">Despesas</button>
+      </div>
+      ${UI.txCategory !== 'all' ? `<div class="chip-group"><button class="chip active" data-action="tx-category" data-value="all" aria-label="Tirar o filtro ${escapeHtml(UI.txCategory)}">${catDotHtml(UI.txCategory, 'expense')}Só ${escapeHtml(UI.txCategory)} <span aria-hidden="true">✕</span></button></div>` : ''}
     </div>
-  `));
+  `);
+  wrap.appendChild(listHead);
 
   const results = el(`<div class="stack" id="txResults"></div>`);
   wrap.appendChild(results);
 
   // Só a lista é refeita ao escrever — o campo de pesquisa mantém o foco e o teclado aberto.
   const fillResults = () => {
-    const words = norm(UI.txQuery).split(/s+/).filter(Boolean);
+    const words = norm(UI.txQuery).split(/\s+/).filter(Boolean);
     const searching = words.length > 0;
     monthBlock.style.display = searching ? 'none' : '';
+    listHead.style.display = !searching && !monthTx.length ? 'none' : '';
+    qs('.section-head h2', listHead).textContent = searching ? 'Resultados' : 'Movimentos';
     results.innerHTML = '';
     let list = searching ? STATE.transactions.filter((t) => matchesQuery(t, words)) : monthTx;
-    list = list.filter((t) => UI.txType === 'all' || t.type === UI.txType);
+    list = list.filter((t) => (UI.txType === 'all' || t.type === UI.txType) && (UI.txCategory === 'all' || t.category === UI.txCategory));
     if (searching && list.length) {
       const total = list.reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0);
-      results.appendChild(el(`<div class="day-head"><span>${list.length} resultado${list.length === 1 ? '' : 's'}</span><span>${total >= 0 ? '+' : ''}${formatKz(total)}</span></div>`));
+      results.appendChild(el(`<div class="day-head"><span>${list.length} resultado${list.length === 1 ? '' : 's'}</span><span>${signedKz(total)}</span></div>`));
     }
     if (!list.length) {
-      results.appendChild(el(`<div class="empty card">${emptyArtHtml(searching ? 'search' : 'receipt')}<p class="display">Nada por aqui</p><p>${searching ? 'Nenhum movimento corresponde à pesquisa.' : monthTx.length ? 'Nenhum movimento com este filtro.' : 'Ainda não há movimentos neste mês.'}</p></div>`));
+      const msg = searching ? 'Nenhum movimento corresponde à pesquisa.'
+        : monthTx.length ? 'Nenhum movimento com este filtro.'
+        : `Ainda não há movimentos em ${monthName(UI.txMonth)}. Toca em + para registar o primeiro.`;
+      results.appendChild(el(`<div class="empty card">${emptyArtHtml(searching ? 'search' : 'receipt')}<p class="display">Nada por aqui</p><p>${msg}</p></div>`));
       return;
     }
     const days = {};
@@ -90,7 +158,7 @@ export function renderTransactions(main) {
       const items = days[date];
       const net = items.reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0);
       const year = date.slice(0, 4) !== todayISO().slice(0, 4) ? ` ${date.slice(0, 4)}` : '';
-      results.appendChild(el(`<div class="day-head"><span>${dayLabel(date)}${year}</span><span>${net >= 0 ? '+' : ''}${formatKz(net)}</span></div>`));
+      results.appendChild(el(`<div class="day-head"><span>${dayLabel(date)}${year}</span>${items.length > 1 ? `<span>${signedKz(net)}</span>` : ''}</div>`));
       const card = el(`<div class="card day-group"></div>`);
       items.forEach((t) => card.appendChild(transactionRow(t)));
       results.appendChild(card);
@@ -104,7 +172,7 @@ export function renderTransactions(main) {
 
 export function transactionRow(t) {
   const acc = STATE.accounts.length > 1 ? accountById(t.accountId) : null;
-  const sub = [t.description ? t.category : '', acc ? escapeHtml(acc.name) : '', t.recurringId ? '↻ recorrente' : ''].filter(Boolean).join(' · ');
+  const sub = [t.description ? escapeHtml(t.category) : '', acc ? escapeHtml(acc.name) : '', t.recurringId ? '↻ recorrente' : ''].filter(Boolean).join(' · ');
   return el(`
     <div class="list-item" data-action="open-tx-sheet" data-id="${t.id}">
       ${catDotHtml(t.category, t.type)}
@@ -112,7 +180,7 @@ export function transactionRow(t) {
         <div class="list-item__title">${escapeHtml(t.description || t.category)}</div>
         ${sub ? `<div class="list-item__sub">${sub}</div>` : ''}
       </div>
-      <div class="list-item__amount ${t.type === 'income' ? 'pos' : 'neg'}">${t.type === 'income' ? '+' : '-'}${formatKz(t.amount)}</div>
+      <div class="list-item__amount ${t.type === 'income' ? 'pos' : 'neg'}">${t.type === 'income' ? '+' : '−'}${formatKz(t.amount)}</div>
     </div>
   `);
 }

@@ -17,7 +17,7 @@ export function setAmountsHidden(v) {
 export function formatKz(v, full) {
   if (hidden) return 'Kz •••••';
   const n = Number.isFinite(v) ? v : 0;
-  const sign = n < 0 ? '-' : '';
+  const sign = n < 0 ? '−' : ''; // sinal de menos tipográfico (não o hífen)
   const abs = Math.abs(n);
   const hasCents = full || Math.round(abs * 100) % 100 !== 0;
   const parts = abs.toFixed(hasCents ? 2 : 0).split('.');

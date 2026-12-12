@@ -14,7 +14,7 @@ const DAY = 864e5;
 const BACKUP_STORES = ['transactions', 'budgetPlans', 'goals', 'savings', 'savingMoves', 'categories', 'people', 'kilapes', 'accounts', 'transfers', 'recurring'];
 
 /* ----------------------- Estado da cópia ----------------------- */
-function backupAgeDays() {
+export function backupAgeDays() {
   const last = STATE.backup && STATE.backup.lastAt;
   return last ? Math.floor((Date.now() - last) / DAY) : null;
 }
@@ -93,7 +93,7 @@ export async function importDataFromFile(file) {
   const present = BACKUP_STORES.filter((s) => Array.isArray(data && data[s]));
   if (!data || typeof data !== 'object' || !present.length) { showToast('Este ficheiro não é uma cópia do Nubolso', 'warn'); return; }
   const when = data._meta && data._meta.exportedAt ? ` de ${data._meta.exportedAt.slice(0, 10).split('-').reverse().join('/')}` : '';
-  const ok = await askConfirm(`Restaurar a cópia${when}? Isto <b>substitui</b> os dados que tens agora (${data.transactions ? data.transactions.length : 0} movimentos na cópia).`, 'Restaurar');
+  const ok = await askConfirm(`Restaurar a cópia${when}?`, 'Restaurar', true, `<b>Substitui</b> tudo o que tens agora pelo que está na cópia (${data.transactions ? data.transactions.length : 0} movimentos).`);
   if (!ok) return;
   try {
     await DB.importAll(data);
@@ -108,7 +108,7 @@ export async function importDataFromFile(file) {
 
 /* ----------------------- Apagar tudo ----------------------- */
 export async function wipeAllData() {
-  if (!(await askConfirm('Isto apagará <b>todos</b> os dados da app, para sempre. Continuar?', 'Apagar tudo'))) return;
+  if (!(await askConfirm('Apagar todos os dados?', 'Apagar tudo', true, 'Movimentos, contas, metas, kilapes… tudo sai desta app, para sempre. Se tiveres dúvidas, faz antes uma cópia de segurança.'))) return;
   await Promise.all(['transactions', 'budgetPlans', 'goals', 'savings', 'savingMoves', 'categories', 'people', 'kilapes', 'accounts', 'transfers', 'recurring', 'settings'].map((s) => DB.clear(s)));
   await loadState();
   closeSheet();

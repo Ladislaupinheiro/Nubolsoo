@@ -1,5 +1,7 @@
 /* =========================================================
-   views/savings.js — Futuro: metas (o destino) e aplicações (o veículo).
+   views/savings.js — Futuro (identidade "Noite expressiva"): metas (o destino) e aplicações (o veículo).
+   Topo: "Quanto já guardaste?" com o total no fim de cada mês. Cada meta tem uma barra com o traço de
+   "hoje" (onde devias estar para chegar a tempo) e o estado em ícone + palavra.
    Lista (#/futuro) com Metas | Aplicações → página da meta (#/futuro/meta/<id>) ou da aplicação (#/futuro/<id>).
    A meta mostra o progresso, onde está o dinheiro e avisos (prazo, risco, acesso); a aplicação mostra
    valor, rendimento e vencimento. Guardar numa meta escolhe a aplicação (ou cria "Dinheiro guardado").
@@ -9,12 +11,15 @@ import { CAT_ICON_ORDER, catIconSvg, guessCatIcon } from '../core/cat-icons.js';
 import { CATEGORY_PALETTE } from '../core/constants.js';
 import { colorVar, nextColor, tintStyle } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
-import { formatKz, shortDate, todayISO } from '../core/format.js';
-import { iconAlert, iconArrowIn, iconArrowOut, iconCalendar, iconCheck, iconChevronRight, iconPlus, iconTrend } from '../core/icons.js';
+import { MONTH_NAMES } from '../core/constants.js';
+import { currentMonthKey, formatKz, formatKzCompact, monthShortLabel, monthsBack, shortDate, todayISO } from '../core/format.js';
+import { iconAlert, iconArrowIn, iconArrowOut, iconCalendar, iconCheck, iconChevronRight, iconOver, iconPlus, iconTrend } from '../core/icons.js';
 import {
   INVEST_TYPES, avgMonthlyExpense, goalById, goalInfo, goalMoves, goalOfPot, goalReachedMoveId, goalWarnings, inDaysText,
-  investType, isoInMonths, maturityDays, monthlyYield, movesFor, potById, potStats, potWarnings, potYields, potsOfGoal, savingsSummary
+  investType, isoInMonths, maturityDays, monthlyYield, movesFor, potById, potStats, potWarnings, potYields, potsOfGoal, savingsSummary, totalSavings
 } from '../core/savings.js';
+import { divergingColumnsHtml, wireTips } from '../ui/viz.js';
+import { paceBarHtml } from './budget.js';
 import { STATE, UI, loadState } from '../core/state.js';
 import { render } from '../router.js';
 import { askConfirm, closeSheet, openSheet } from '../ui/sheet.js';
@@ -73,17 +78,6 @@ export function ringHtml(pct, color, inner, big) {
     </div>`;
 }
 
-/** Frase de estado de uma meta (lista e Início). */
-function goalStatusHtml(g, goal) {
-  switch (g.status) {
-    case 'done': return goal && goal.emergency ? '<span class="t-pos">Fundo completo</span>' : '<span class="t-pos">Meta atingida 🎉</span>';
-    case 'late': return `<span class="t-neg">O prazo passou · faltam ${formatKz(g.remaining)}</span>`;
-    case 'behind': return `<span class="t-warn">Atrasada · guarda ${formatKz(g.monthly)}/mês</span>`;
-    case 'ontrack': return `Vais a tempo · ${formatKz(g.monthly)}/mês`;
-    default: return `Faltam ${formatKz(g.remaining)}`;
-  }
-}
-
 function investSubHtml(p) {
   const t = investType(p.invest);
   const days = maturityDays(p);
@@ -93,20 +87,43 @@ function investSubHtml(p) {
   return bits.join(' · ');
 }
 
-/** Linha de uma meta (lista do Futuro e cartão de metas do Início). */
+/** Estado de uma meta em ícone + palavra. */
+function goalBadge(g, goal) {
+  switch (g.status) {
+    case 'done': return `<b class="badge badge--good">${iconCheck}${goal.emergency ? 'Completo' : 'Conseguiste'}</b>`;
+    case 'late': return `<b class="badge badge--bad">${iconOver}Prazo passou</b>`;
+    case 'behind': return `<b class="badge badge--warn">${iconAlert}Atrasada</b>`;
+    case 'ontrack': return `<b class="badge badge--good">${iconCheck}Vais a tempo</b>`;
+    default: return '';
+  }
+}
+
+/** O que fazer a seguir, numa frase curta (vazia quando já está feita). */
+function goalNextText(g, goal) {
+  const dl = goal.deadline ? `${MONTH_NAMES[Number(goal.deadline.slice(5, 7)) - 1].toLowerCase()} de ${goal.deadline.slice(0, 4)}` : '';
+  switch (g.status) {
+    case 'done': return '';
+    case 'late': return `Faltam ${formatKz(g.remaining)}. O prazo era ${dl}.`;
+    case 'behind': case 'ontrack': return `Guarda <b>${formatKz(g.monthly)}</b> por mês até ${dl}.`;
+    default: return `Faltam ${formatKz(g.remaining)}. Sem prazo.`;
+  }
+}
+
+/** Linha de uma meta: barra com o traço de "hoje" (onde devias estar), cor pelo estado. */
 function goalRowHtml(goal) {
   const g = goalInfo(goal);
-  const color = g.status === 'done' ? 'var(--pos)' : itemColor(goal);
   const warn = goalWarnings(goal).length ? `<span class="sv-flag" aria-label="Tem avisos">${iconAlert}</span>` : '';
+  const status = g.status === 'late' ? 'over' : g.status === 'behind' ? 'ahead' : 'ok';
   return `
-    <button type="button" class="kp-row sv-row" data-action="open-goal" data-id="${goal.id}">
-      ${ringHtml(g.pct, color, catIconSvg(itemIcon(goal)))}
-      <span class="kp-row__body">
-        <span class="kp-row__name">${escapeHtml(goal.name)}${warn}</span>
-        <span class="kp-row__sub">${goalStatusHtml(g, goal)}</span>
+    <button type="button" class="sv-goal" data-action="open-goal" data-id="${goal.id}">
+      <span class="sv-goal__top">
+        ${tileHtml(goal, 'sm')}
+        <span class="sv-goal__name">${escapeHtml(goal.name)}${warn}</span>
+        ${goalBadge(g, goal)}
       </span>
-      <span class="sv-row__end"><span class="kp-row__amount">${formatKz(g.value)}</span><span class="t-foot">de ${formatKz(g.target)}</span></span>
-      ${iconChevronRight}
+      ${paceBarHtml(g.value, g.target, g.status === 'late' || g.status === 'done' ? 0 : g.expected || 0, status)}
+      <span class="sv-goal__foot"><span><b>${formatKz(g.value)}</b> de ${formatKz(g.target)}</span><span>${Math.floor((g.value / (g.target || 1)) * 100)}%</span></span>
+      ${goalNextText(g, goal) ? `<span class="sv-goal__next">${goalNextText(g, goal)}</span>` : ''}
     </button>`;
 }
 
@@ -209,16 +226,7 @@ export function renderFuture(main) {
     return;
   }
 
-  const { total, yearGain, monthSaved } = savingsSummary();
-  wrap.appendChild(el(`
-    <section class="hero" aria-label="Resumo do futuro">
-      <div class="hero__label">Guardado e investido</div>
-      <div class="hero__value"><span class="cur">Kz</span>${formatKz(total).replace('Kz ', '')}</div>
-      <div class="hero__split">
-        <div class="hero__pill"><div class="l"><i class="bg-pos"></i>Guardado este mês</div><div class="v${monthSaved > 0 ? ' pos' : monthSaved < 0 ? ' neg' : ''}">${monthSaved ? signed(monthSaved) : formatKz(0)}</div></div>
-        <div class="hero__pill"><div class="l"><i style="background:var(--accent)"></i>Rendeu em ${todayISO().slice(0, 4)}</div><div class="v${yearGain > 0 ? ' pos' : yearGain < 0 ? ' neg' : ''}">${yearGain ? signed(yearGain) : formatKz(0)}</div></div>
-      </div>
-    </section>`));
+  wrap.appendChild(summaryHero());
 
   const view = UI.futureView;
   wrap.appendChild(el(`
@@ -230,6 +238,31 @@ export function renderFuture(main) {
   if (view === 'aplicacoes') renderPotList(wrap); else renderGoalList(wrap);
 }
 
+/* Quanto já guardaste? — o total e, por baixo, o total no fim de cada um dos últimos 6 meses. */
+function summaryHero() {
+  const { total, yearGain, monthSaved } = savingsSummary();
+  const cur = currentMonthKey();
+  const rows = monthsBack(6, cur).map((k) => {
+    const v = k === cur ? total : totalSavings(`${k}-31`);
+    return { label: monthShortLabel(k).toLowerCase(), value: v, current: k === cur, tip: `${MONTH_NAMES[Number(k.slice(5, 7)) - 1]}${k === cur ? ' (hoje)' : ''}: ${formatKz(v)}` };
+  });
+  const showChart = rows.filter((x) => x.value > 0).length > 1;
+  const bits = [
+    monthSaved ? `<span><b class="${monthSaved > 0 ? 't-pos' : ''}">${signed(monthSaved)}</b> este mês</span>` : '<span>Nada guardado este mês</span>',
+    yearGain ? `<span>rendeu <b class="${yearGain > 0 ? 't-pos' : 't-neg'}">${signed(yearGain)}</b> em ${todayISO().slice(0, 4)}</span>` : ''
+  ].filter(Boolean).join('');
+  const hero = el(`
+    <section class="hero" aria-label="Resumo do futuro">
+      <div class="hero__label">Quanto já guardaste?</div>
+      <div class="hero__value"><span class="cur">Kz</span>${formatKz(total).replace('Kz ', '')}</div>
+      <div class="sv-hero__bits">${bits}</div>
+      ${showChart ? `<div class="sv-hero__chart">${divergingColumnsHtml(rows, (v) => formatKzCompact(v).replace('Kz ', ''))}</div>` : ''}
+    </section>`);
+  const viz = qs('[data-viz]', hero);
+  if (viz) wireTips(viz);
+  return hero;
+}
+
 function renderGoalList(wrap) {
   if (!STATE.goals.length) {
     wrap.appendChild(el(`
@@ -238,8 +271,10 @@ function renderGoalList(wrap) {
         <p>Para quê, quanto e até quando. As aplicações são o caminho: a meta soma o dinheiro de todas as que lhe ligares.</p>
       </div>`));
   } else {
-    const card = el('<div class="card"></div>');
-    goalsInOrder().forEach((goal) => card.appendChild(el(goalRowHtml(goal))));
+    const goals = goalsInOrder();
+    const withDeadline = goals.some((goal) => { const s = goalInfo(goal).status; return s === 'ontrack' || s === 'behind'; });
+    const card = el(`<section class="card"><div class="card-head"><h2>Vais chegar lá a tempo?</h2>${withDeadline ? '<span class="legend-today"><i></i>hoje</span>' : ''}</div><div class="sv-goals"></div>${withDeadline ? '<p class="card-note">O traço é onde devias estar hoje para chegar ao prazo.</p>' : ''}</section>`);
+    goals.forEach((goal) => qs('.sv-goals', card).appendChild(el(goalRowHtml(goal))));
     wrap.appendChild(card);
   }
   // Dinheiro sem propósito: o "erro comum" — investir sem saber para quê.
@@ -282,9 +317,9 @@ function renderGoal(main, goal) {
   const edit = `data-action="edit-goal" data-id="${goal.id}"`;
   const chip = {
     done: `<span class="due-chip ok">${iconCheck}${goal.emergency ? 'Fundo completo' : 'Meta atingida'}</span>`,
-    late: `<button type="button" class="due-chip late" ${edit}>${iconCalendar}O prazo passou a ${dl}</button>`,
-    behind: `<button type="button" class="due-chip soon" ${edit}>${iconCalendar}Atrasada · ${formatKz(g.monthly)}/mês até ${dl}</button>`,
-    ontrack: `<button type="button" class="due-chip" ${edit}>${iconCalendar}Vais a tempo · até ${dl}</button>`,
+    late: `<button type="button" class="due-chip late" ${edit}>${iconOver}O prazo passou a ${dl}</button>`,
+    behind: `<button type="button" class="due-chip soon" ${edit}>${iconAlert}Atrasada · ${formatKz(g.monthly)}/mês até ${dl}</button>`,
+    ontrack: `<button type="button" class="due-chip ok" ${edit}>${iconCheck}Vais a tempo · até ${dl}</button>`,
     open: `<button type="button" class="due-chip" ${edit}>${iconCalendar}Sem prazo · faltam ${formatKz(g.remaining)}</button>`
   }[g.status];
   const ringColor = g.status === 'done' ? 'var(--pos)' : itemColor(goal);
@@ -301,7 +336,7 @@ function renderGoal(main, goal) {
   if (warns) wrap.appendChild(el(warns));
 
   // Onde está o dinheiro: as aplicações ligadas.
-  const where = el(`<div class="card"><p class="section-title">Onde está o dinheiro</p></div>`);
+  const where = el(`<section class="card"><div class="card-head"><h2>Onde está o dinheiro?</h2></div></section>`);
   if (!pots.length) where.appendChild(el('<p class="t-foot sv-where-empty">Ainda não escolheste onde guardar. Toca em <b>Guardar</b> e a app cria um “Dinheiro guardado” para esta meta, ou liga uma aplicação que já tens.</p>'));
   pots.forEach((p) => where.appendChild(el(potRowHtml(p))));
   where.appendChild(el(`
@@ -314,7 +349,7 @@ function renderGoal(main, goal) {
   const moves = goalMoves(goal);
   if (moves.length) {
     const reached = goalReachedMoveId(goal);
-    const card = el(`<div class="card"><p class="section-title">Histórico</p><div class="kp-timeline"></div></div>`);
+    const card = el(`<section class="card"><div class="card-head"><h2>Como foste guardando?</h2></div><div class="kp-timeline"></div></section>`);
     const list = qs('.kp-timeline', card);
     moves.forEach((m) => {
       if (m.id === reached) list.appendChild(el(`<div class="kp-mark">🎉 Meta atingida · ${shortDate(m.date)}</div>`));
@@ -393,7 +428,7 @@ function renderPot(main, p) {
   if (secondary) wrap.appendChild(el(`<div class="kp-actions">${secondary}</div>`));
 
   const moves = movesFor(p.id);
-  const card = el(`<div class="card"><p class="section-title">Histórico</p><div class="kp-timeline"></div></div>`);
+  const card = el(`<section class="card"><div class="card-head"><h2>O que aconteceu?</h2></div><div class="kp-timeline"></div></section>`);
   const list = qs('.kp-timeline', card);
   if (!moves.length) list.appendChild(el('<p class="t-foot">Ainda sem movimentos. Toca em Guardar para começar.</p>'));
   moves.forEach((m) => list.appendChild(el(moveRowHtml(m))));

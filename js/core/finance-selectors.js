@@ -8,7 +8,7 @@ import { kilapeCash } from './kilapes.js';
 import { savingsCash, totalSavings } from './savings.js';
 import { STATE } from './state.js';
 
-function catColor(name, type) {
+export function catColor(name, type) {
   const found = STATE.categories.find((c) => c.type === type && c.name === name);
   return found ? found.color : 'c0';
 }

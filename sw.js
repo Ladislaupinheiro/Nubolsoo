@@ -1,7 +1,7 @@
 /* =========================================================
    sw.js — Service Worker (cache-first, app shell offline)
    ========================================================= */
-const CACHE_NAME = 'nubolso-v40';
+const CACHE_NAME = 'nubolso-v49';
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,7 +10,6 @@ const APP_SHELL = [
   './css/app.css',
   './fonts/manrope.woff2',
   './js/db.js',
-  './js/charts.js',
   './js/main.js',
   './js/router.js',
   './js/actions.js',
@@ -55,7 +54,6 @@ const APP_SHELL = [
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png',
-  'https://cdn.jsdelivr.net/npm/apexcharts@3.49.0/dist/apexcharts.min.js'
 ];
 
 self.addEventListener('install', (event) => {

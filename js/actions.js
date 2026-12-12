@@ -5,14 +5,14 @@
    sua responsabilidade (SRP): interpretar a ação, não executá-la.
    ========================================================= */
 
-import { amountsHidden, setAmountsHidden, shiftMonth } from './core/format.js';
+import { amountsHidden, formatKz, setAmountsHidden, shiftMonth } from './core/format.js';
 import { STATE, UI } from './core/state.js';
 import { applyPendingUpdate, hideUpdateBanner } from './app-update.js';
 import { exportData, importDataFromFile, snoozeBackupReminder, wipeAllData } from './data-io.js';
 import { render } from './router.js';
 import { askConfirm, closeSheet } from './ui/sheet.js';
 import { showToast } from './ui/toast.js';
-import { qs } from './core/dom.js';
+import { escapeHtml, qs } from './core/dom.js';
 import { setThemePref } from './core/theme.js';
 import { openThemeSheet } from './views/theme-sheet.js';
 import { openProfileSheet } from './views/profile.js';
@@ -46,7 +46,9 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (action === 'delete-tx') {
-    if (await askConfirm('Eliminar este lançamento?')) {
+    const tx = STATE.transactions.find((x) => x.id === t.dataset.id);
+    const what = tx ? `${tx.type === 'income' ? '+' : '−'}${formatKz(tx.amount)}${tx.description ? ` · ${escapeHtml(tx.description)}` : ''}. ` : '';
+    if (await askConfirm('Eliminar este movimento?', 'Eliminar', true, `${what}Não dá para desfazer.`)) {
       await DB.delete('transactions', t.dataset.id);
       await loadState();
       closeSheet();
@@ -58,6 +60,7 @@ document.addEventListener('click', async (e) => {
   if (action === 'tx-month-prev') { UI.txMonth = shiftMonth(UI.txMonth, -1); render(); return; }
   if (action === 'tx-month-next') { UI.txMonth = shiftMonth(UI.txMonth, 1); render(); return; }
   if (action === 'tx-filter-type') { UI.txType = t.dataset.value; render(); return; }
+  if (action === 'tx-category') { UI.txCategory = t.dataset.value; if (UI.txCategory !== 'all') UI.txType = 'all'; render(); return; }
 
   if (action === 'budget-month-prev') { UI.budgetMonth = shiftMonth(UI.budgetMonth, -1); render(); return; }
   if (action === 'budget-month-next') { UI.budgetMonth = shiftMonth(UI.budgetMonth, 1); render(); return; }
@@ -122,7 +125,7 @@ document.addEventListener('click', async (e) => {
     if (STATE.transactions.some((x) => x.accountId === id) || STATE.transfers.some((x) => x.fromId === id || x.toId === id) || STATE.recurring.some((x) => x.accountId === id)) {
       showToast('Esta conta tem movimentos — não pode ser eliminada', 'warn'); return;
     }
-    if (await askConfirm('Eliminar esta conta?')) {
+    if (await askConfirm('Eliminar esta conta?', 'Eliminar', true, `${escapeHtml(STATE.accounts.find((a) => a.id === id)?.name || '')} sai da lista. Não dá para desfazer.`)) {
       await DB.delete('accounts', id);
       await loadState();
       closeSheet();
@@ -134,7 +137,7 @@ document.addEventListener('click', async (e) => {
   }
   if (action === 'open-transfer-sheet') { openTransferSheet(); return; }
   if (action === 'delete-transfer') {
-    if (await askConfirm('Eliminar esta transferência?')) {
+    if (await askConfirm('Eliminar esta transferência?', 'Eliminar', true, 'Os saldos das duas contas voltam ao que eram.')) {
       await DB.delete('transfers', t.dataset.id);
       await loadState();
       closeSheet();
@@ -150,7 +153,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (action === 'delete-recurring') {
-    if (await askConfirm('Eliminar esta recorrente? Os movimentos já criados são mantidos.')) {
+    if (await askConfirm('Eliminar esta recorrente?', 'Eliminar', true, 'Os movimentos que já criou ficam. Só deixa de aparecer nos próximos meses.')) {
       await DB.delete('recurring', t.dataset.id);
       await loadState();
       closeSheet();
@@ -173,10 +176,10 @@ document.addEventListener('click', async (e) => {
   }
   if (action === 'delete-category') {
     const inUse = STATE.transactions.some((tx) => tx.category === STATE.categories.find((c) => c.id === t.dataset.id)?.name);
-    const msg = inUse
-      ? 'Esta categoria já tem lançamentos associados. Eles manterão o nome da categoria, mas ela deixará de aparecer nas listas. Eliminar mesmo assim?'
-      : 'Eliminar esta categoria?';
-    if (await askConfirm(msg)) {
+    const detail = inUse
+      ? 'Os movimentos que já tem ficam com este nome, mas a categoria deixa de aparecer para escolher.'
+      : 'Não dá para desfazer.';
+    if (await askConfirm('Eliminar esta categoria?', 'Eliminar', true, detail)) {
       await DB.delete('categories', t.dataset.id);
       await loadState();
       closeSheet();

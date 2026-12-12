@@ -123,6 +123,7 @@ function monthsUntil(iso) {
  *   behind  — com prazo, mas abaixo do ritmo necessário (linha reta entre a criação e o prazo)
  *   ontrack — com prazo e ao ritmo certo
  *   open    — sem prazo
+ * `expected` (0–1): onde devia estar hoje para chegar ao prazo a tempo (null sem prazo) — o traço de "hoje".
  */
 export function goalInfo(goal) {
   const value = goalValue(goal);
@@ -130,22 +131,21 @@ export function goalInfo(goal) {
   const pct = target > 0 ? Math.max(0, Math.min(100, (value / target) * 100)) : 0;
   const remaining = round2(Math.max(0, target - value));
   const today = todayISO();
-  let status = 'open', monthly = null, daysLeft = null;
+  let status = 'open', monthly = null, daysLeft = null, expected = null;
   // Atingida uma vez, fica cumprida: gastar o dinheiro naquilo para que se juntou não a torna "atrasada".
   // O fundo de emergência é a exceção: se baixar do alvo, volta a precisar de ser reposto.
-  if (value >= target || (!goal.emergency && goalReachedMoveId(goal))) return { value, target, pct: 100, remaining: 0, status: 'done', monthly, daysLeft };
+  if (value >= target || (!goal.emergency && goalReachedMoveId(goal))) return { value, target, pct: 100, remaining: 0, status: 'done', monthly, daysLeft, expected };
   if (goal.deadline) {
     daysLeft = daysBetween(today, goal.deadline);
-    if (daysLeft < 0) status = 'late';
-    else {
+    if (daysLeft < 0) { status = 'late'; expected = 1; } else {
       monthly = Math.ceil(remaining / monthsUntil(goal.deadline));
       const start = (goal.createdAt || today).slice(0, 10);
       const span = Math.max(1, daysBetween(start, goal.deadline));
-      const expected = target * Math.min(1, Math.max(0, daysBetween(start, today) / span));
-      status = value + 0.5 >= expected * 0.9 ? 'ontrack' : 'behind';
+      expected = Math.min(1, Math.max(0, daysBetween(start, today) / span));
+      status = value + 0.5 >= target * expected * 0.9 ? 'ontrack' : 'behind';
     }
   }
-  return { value, target, pct, remaining, status, monthly, daysLeft };
+  return { value, target, pct, remaining, status, monthly, daysLeft, expected };
 }
 
 /** Movimento com que a meta foi atingida pela primeira vez (para a marca no histórico), ou null. */
