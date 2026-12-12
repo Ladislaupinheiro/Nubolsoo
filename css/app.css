@@ -1541,8 +1541,20 @@ path.viz-b.is-now, .viz-legend i.viz-b { fill: var(--text-3); background: var(--
 .acc-today b.is-bad { color: var(--neg); }
 .adj-now { font-size: var(--fs-sub); font-weight: 600; color: var(--text-2); }
 .adj-now b { font-weight: 800; color: var(--text); }
+.adj-info__amount { font-size: 40px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .amount-field--left { justify-content: flex-start; padding-left: 4px; }
 
 /* Categoria: porque foi escolhida */
 .cat-why { font-weight: 600; color: var(--accent-text); }
 .acc-today .btn { background: var(--accent-soft); color: var(--accent-text); font-weight: 800; }
+
+/* Recorrente — o essencial à vista, o resto resumido em "Mais opções" */
+.rec-when { display: block; margin-top: 6px; font-size: var(--fs-foot); color: var(--text-2); }
+.rec-when:empty { display: none; }
+.kp-more > summary:has(.rec-sum) { display: flex; flex-wrap: wrap; column-gap: 6px; row-gap: 2px; width: 100%; }
+.kp-more > summary:has(.rec-sum)::after { order: 1; }
+.rec-sum { order: 2; flex-basis: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--text-2); }
+.rec-sum:empty { display: none; }
+.kp-more[open] .rec-sum { display: none; }
+.sv-add-row__body { display: flex; flex-direction: column; align-items: flex-start; text-align: left; line-height: 1.25; }
+.sv-add-row__body small { font-size: var(--fs-foot); font-weight: 500; color: var(--text-2); }

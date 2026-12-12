@@ -46,6 +46,7 @@ export const CAT_ICONS = {
   wallet: '<path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2z"/><circle cx="16.5" cy="14.5" r="1"/>',
   card: '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6 15h4"/>',
   cash: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v.01M18 14.5v.01"/>',
+  adjust: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
   tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8" r="1.3"/>',
   dots: '<circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/>'
 };
@@ -54,6 +55,7 @@ export const CAT_ICONS = {
 export const CAT_ICON_ORDER = ['cart', 'utensils', 'coffee', 'car', 'bus', 'fuel', 'home', 'bolt', 'droplet', 'wifi', 'phone', 'heart', 'pill', 'cap', 'book', 'ticket', 'music', 'game', 'shirt', 'users', 'baby', 'paw', 'dumbbell', 'sparkle', 'gift', 'plane', 'tools', 'receipt', 'bank', 'briefcase', 'laptop', 'trend', 'coins', 'piggy', 'sprout', 'church', 'wallet', 'card', 'cash', 'tag', 'dots'];
 
 const RULES = [
+  [/acerto/, 'adjust'],
   [/aliment|comida|supermerc|mercado|mercearia|cantina/, 'cart'],
   [/restaur|almoco|jantar|refeic|take.?away|fast/, 'utensils'],
   [/cafe|pastelaria|padaria|lanche/, 'coffee'],

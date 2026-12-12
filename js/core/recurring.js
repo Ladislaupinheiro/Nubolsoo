@@ -1,19 +1,20 @@
 /* =========================================================
    core/recurring.js — Contas fixas e recorrentes (um só conceito).
    Uma regra tem frequência (mensal/semanal/anual) e um modo:
-     • automático (autoPost ≠ false): o movimento é criado sozinho quando a data chega (salário, assinaturas);
-     • eu confirmo (autoPost = false): aparece em "Contas" como Por pagar/receber e só vira movimento num toque.
+     • eu confirmo (por omissão): aparece em Recorrentes como Por pagar/receber e só vira movimento num toque;
+     • automático (autoPost = true, só se o utilizador o escolher): o movimento é criado sozinho quando a data chega.
+   Nada é automático sem ser escolhido: uma regra sem autoPost pede confirmação.
    O estado "pago" deriva do movimento (recurringId + recurringDate);
    ========================================================= */
 
-import { daysInMonth, localISO, todayISO } from './format.js';
+import { daysInMonth, formatKz, localISO, todayISO } from './format.js';
 import { STATE, loadState } from './state.js';
 
 export const FREQUENCY_LABELS = { monthly: 'Mensal', weekly: 'Semanal', yearly: 'Anual' };
 
 const pad = (n) => String(n).padStart(2, '0');
 
-export const isAuto = (rule) => rule.autoPost !== false;
+export const isAuto = (rule) => rule.autoPost === true;
 
 /** Data (YYYY-MM-DD) da ocorrência nº i (0 = a data de início). Calculada a partir do início, para não acumular desvios (ex.: dia 31). */
 function occurrenceDate(rule, i) {
@@ -82,10 +83,11 @@ export async function unsettleOccurrence(ruleId, date) {
   await loadState();
 }
 
-/** Gera os movimentos das regras automáticas cujas datas já chegaram. Devolve quantos criou. */
+/** Gera os movimentos das regras automáticas cujas datas já chegaram. Devolve os movimentos criados. */
 export async function processRecurring() {
   const today = todayISO();
-  let created = 0, changed = false;
+  const created = [];
+  let changed = false;
   for (const rule of STATE.recurring) {
     if (rule.active === false || !isAuto(rule)) continue;
     let i = rule.nextIndex || 0;
@@ -94,12 +96,13 @@ export async function processRecurring() {
       const date = occurrenceDate(rule, i);
       if (date > today || (rule.endDate && date > rule.endDate)) break;
       if (!occurrenceTx(rule, date)) {
-        await DB.put('transactions', {
+        const tx = {
           id: DB.uid(), type: rule.type, category: rule.category, amount: rule.amount,
           description: rule.description || '', date, accountId: rule.accountId,
           recurringId: rule.id, recurringDate: date
-        });
-        created++;
+        };
+        await DB.put('transactions', tx);
+        created.push(tx);
       }
       i++;
     }
@@ -107,6 +110,15 @@ export async function processRecurring() {
   }
   if (changed) await loadState();
   return created;
+}
+
+/** Frase para avisar o que foi registado sozinho: "Registei Netflix (Kz 7.500)." / "Registei 3 recorrentes automáticas: …". */
+export function autoPostedText(created) {
+  if (!created.length) return '';
+  const name = (t) => t.description || t.category;
+  if (created.length === 1) return `Registei ${name(created[0])} (${formatKz(created[0].amount)}), automática.`;
+  const names = [...new Set(created.map(name))];
+  return `Registei ${created.length} recorrentes automáticas: ${names.slice(0, 3).join(', ')}${names.length > 3 ? '…' : ''}.`;
 }
 
 /** Primeiro índice de ocorrência cuja data é posterior a `date` (para não duplicar lançamentos já gerados ao mudar a regra). */

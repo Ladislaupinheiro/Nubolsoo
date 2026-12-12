@@ -4,63 +4,91 @@
    ========================================================= */
 
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
-import { catList } from '../core/finance-selectors.js';
+import { MONTH_NAMES } from '../core/constants.js';
+import { catList, suggestCategory } from '../core/finance-selectors.js';
 import { todayISO } from '../core/format.js';
-import { FREQUENCY_LABELS, firstIndexAfter, isAuto, processRecurring, settleOccurrence } from '../core/recurring.js';
+import { FREQUENCY_LABELS, autoPostedText, firstIndexAfter, isAuto, processRecurring, settleOccurrence } from '../core/recurring.js';
 import { STATE, loadState } from '../core/state.js';
 import { render } from '../router.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
-import { fitAmountInput } from '../ui/widgets.js';
+import { catDotHtml, fitAmountInput } from '../ui/widgets.js';
 import { accountDotHtml } from './accounts.js';
+import { moreFieldsHtml } from './form-parts.js';
+
+const WEEKDAY = ['ao domingo', 'à segunda', 'à terça', 'à quarta', 'à quinta', 'à sexta', 'ao sábado'];
+
+/** "Depois, todos os meses no dia 12." — o que a primeira data e a frequência querem dizer, em palavras. */
+function whenText(startISO, freq) {
+  if (!startISO) return '';
+  const [y, m, day] = startISO.split('-').map(Number);
+  if (freq === 'weekly') return `Depois, todas as semanas ${WEEKDAY[new Date(y, m - 1, day).getDay()]}.`;
+  if (freq === 'yearly') return `Depois, todos os anos a ${day} de ${MONTH_NAMES[m - 1].toLowerCase()}.`;
+  return `Depois, todos os meses no dia ${day}${day > 28 ? ' (ou no último dia, nos meses mais curtos)' : ''}.`;
+}
 
 export function openRecurringFormSheet(existing, forcedType, draft) {
   const type = forcedType || (existing ? existing.type : 'expense');
+  const income = type === 'income';
   const cats = catList(type);
   const d = draft || {};
   const freq = d.frequency || (existing ? existing.frequency : 'monthly');
   const accId = d.accountId || (existing ? existing.accountId : STATE.accounts[0].id);
-  // Por omissão pede-se confirmação nos dois tipos: marcas "Paguei" / "Entrou" quando acontece (o valor real pode variar).
+  // Por omissão nada é automático: marcas "Paguei" / "Recebi" quando acontece. Automático só se o escolheres.
   const auto = d.auto !== undefined ? d.auto : (existing ? isAuto(existing) : false);
+  const variable = d.variable !== undefined ? d.variable : !!(existing && existing.variable);
+  const nameVal = d.description !== undefined ? d.description : (existing ? existing.description || '' : '');
+  // Categoria: a da regra (ao editar) → a sugerida pelo nome → a primeira.
+  const suggested = !existing && nameVal.trim() ? suggestCategory(nameVal, type) : null;
   const activeCat = d.category && cats.some((c) => c.name === d.category) ? d.category
-    : (existing && existing.type === type ? existing.category : cats[0] && cats[0].name);
+    : existing && existing.type === type ? existing.category
+      : suggested || (cats[0] && cats[0].name);
+  const startVal = d.start || (existing ? existing.startDate : todayISO());
+  const endVal = d.end !== undefined ? d.end : (existing && existing.endDate ? existing.endDate : '');
 
-  const body = el(`
-    <form class="stack" id="recForm">
-      <div class="segmented" id="recTypeSeg">
-        <button type="button" class="${type === 'income' ? 'active income' : ''}" data-type="income">Receita</button>
-        <button type="button" class="${type === 'expense' ? 'active expense' : ''}" data-type="expense">Despesa</button>
-      </div>
-      <div class="amount-field ${type}">
-        <span class="cur">Kz</span>
-        <input type="number" inputmode="decimal" step="0.01" min="0" name="amount" placeholder="0" value="${d.amount !== undefined ? d.amount : (existing ? existing.amount : '')}" required aria-label="Valor em kwanzas">
-      </div>
-      <div class="field"><label>Nome</label><input class="input" type="text" name="description" placeholder="Ex: Renda, Internet, Salário, Netflix" value="${escapeHtml(d.description !== undefined ? d.description : (existing ? existing.description || '' : ''))}" required></div>
-      <div class="field">
-        <label>Categoria</label>
-        <div class="cat-scroll" id="recCatChips">
-          ${cats.map((c) => `<button type="button" class="chip ${c.name === activeCat ? 'active' : ''}" data-cat="${escapeHtml(c.name)}">${escapeHtml(c.name)}</button>`).join('')}
-        </div>
-      </div>
-      <div class="field">
-        <label>Como registar</label>
-        <div class="segmented" id="recModeSeg">
-          <button type="button" class="${!auto ? 'active neutral' : ''}" data-auto="0">${type === 'income' ? 'Marco quando entrar' : 'Marco quando pagar'}</button>
-          <button type="button" class="${auto ? 'active neutral' : ''}" data-auto="1">Automático</button>
-        </div>
-        <p class="t-foot" id="recModeHint"></p>
-        <label class="check-row"><input type="checkbox" name="variable" ${(d.variable !== undefined ? d.variable : existing && existing.variable) ? 'checked' : ''}> O valor varia <span class="opt">(confirmo o valor ao marcar)</span></label>
-      </div>
+  const more = `
       <div class="field">
         <label>Repete</label>
         <div class="chip-group" id="recFreqChips">
           ${Object.entries(FREQUENCY_LABELS).map(([k, v]) => `<button type="button" class="chip ${k === freq ? 'active' : ''}" data-freq="${k}">${v}</button>`).join('')}
         </div>
       </div>
+      <div class="field">
+        <label>Como registar</label>
+        <div class="segmented" id="recModeSeg">
+          <button type="button" class="${!auto ? 'active neutral' : ''}" data-auto="0">${income ? 'Marco quando entrar' : 'Marco quando pagar'}</button>
+          <button type="button" class="${auto ? 'active neutral' : ''}" data-auto="1">Automático</button>
+        </div>
+        <p class="t-foot" id="recModeHint"></p>
+        <label class="check-row"><input type="checkbox" name="variable" ${variable ? 'checked' : ''}> O valor varia <span class="opt">(confirmo o valor ao marcar)</span></label>
+      </div>
       ${STATE.accounts.length > 1 ? `<div class="field"><label>Conta</label><div class="hscroll" id="recAccChips">${STATE.accounts.map((a) => `<button type="button" class="chip${a.id === accId ? ' active' : ''}" data-acc="${a.id}">${accountDotHtml(a)}${escapeHtml(a.name)}</button>`).join('')}</div></div>` : ''}
-      <div class="field"><label>Primeira data <span class="opt">(define o dia)</span></label><input class="input" type="date" name="start" value="${d.start || (existing ? existing.startDate : todayISO())}" required></div>
-      <div class="field"><label>Termina em <span class="opt">(opcional)</span></label><input class="input" type="date" name="end" value="${d.end !== undefined ? d.end : (existing && existing.endDate ? existing.endDate : '')}"></div>
-      ${existing ? `<label class="check-row"><input type="checkbox" name="active" ${existing.active !== false ? 'checked' : ''}> Ativa</label>` : ''}
+      <div class="field"><label>Termina em <span class="opt">(opcional)</span></label><input class="input" type="date" name="end" value="${endVal}"></div>
+      ${existing ? `<label class="check-row"><input type="checkbox" name="active" ${existing.active !== false ? 'checked' : ''}> Ativa</label>` : ''}`;
+
+  const body = el(`
+    <form class="stack" id="recForm">
+      <div class="segmented" id="recTypeSeg">
+        <button type="button" class="${income ? 'active income' : ''}" data-type="income">Receita</button>
+        <button type="button" class="${!income ? 'active expense' : ''}" data-type="expense">Despesa</button>
+      </div>
+      <div class="amount-field ${type}">
+        <span class="cur">Kz</span>
+        <input type="number" inputmode="decimal" step="0.01" min="0" name="amount" placeholder="0" value="${d.amount !== undefined ? d.amount : (existing ? existing.amount : '')}" required aria-label="Valor em kwanzas">
+      </div>
+      <div class="field"><label>Nome</label><input class="input" type="text" name="description" placeholder="Ex: Renda, Internet, Salário, Netflix" value="${escapeHtml(nameVal)}" required autocomplete="off"></div>
+      <div class="field">
+        <label>Categoria <span class="cat-why" id="recCatWhy">${suggested ? '· pelo nome' : ''}</span></label>
+        <div class="cat-scroll" id="recCatChips">
+          ${cats.map((c) => `<button type="button" class="chip ${c.name === activeCat ? 'active' : ''}" data-cat="${escapeHtml(c.name)}">${catDotHtml(c.name, type)}${escapeHtml(c.name)}</button>`).join('')}
+        </div>
+      </div>
+      <div class="field">
+        <label>Primeira vez</label>
+        <input class="input" type="date" name="start" value="${startVal}" required>
+        <span class="rec-when" id="recWhen"></span>
+      </div>
+      ${moreFieldsHtml('Mais opções<span class="rec-sum" id="recSum"></span>', more)}
       <div class="sheet-actions">
         <button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : 'Adicionar'}</button>
         ${existing ? `<button type="button" class="btn btn-block btn-danger" data-action="delete-recurring" data-id="${existing.id}">Eliminar</button>` : ''}
@@ -71,10 +99,25 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
   const form = body;
   const hint = () => {
     const isAutoNow = qs('#recModeSeg button.active', body).dataset.auto === '1';
-    const income = type === 'income';
     qs('#recModeHint', body).textContent = isAutoNow
-      ? `O movimento é criado sozinho na data${income ? ' (ideal para o salário)' : ' (ideal para assinaturas e débitos diretos)'}.`
+      ? 'O movimento é criado sozinho na data, e a app avisa-te quando o fizer.'
       : `Aparece em Recorrentes como “por ${income ? 'receber' : 'pagar'}” e só vira movimento quando tocares em ${income ? 'Recebi' : 'Paguei'}. Sem digitar nada.`;
+  };
+  // Resumo das opções escondidas, sempre à vista: nada fica decidido sem se ver.
+  const summary = () => {
+    const f = qs('#recFreqChips .chip.active', body).dataset.freq;
+    const isAutoNow = qs('#recModeSeg button.active', body).dataset.auto === '1';
+    const accChip = qs('#recAccChips .chip.active', body);
+    const bits = [
+      FREQUENCY_LABELS[f],
+      isAutoNow ? 'automática' : (income ? 'marcas quando entrar' : 'marcas quando pagar'),
+      form.variable.checked ? 'valor varia' : '',
+      accChip ? accChip.textContent.trim() : '',
+      form.end.value ? `até ${form.end.value.split('-').reverse().join('/')}` : '',
+      form.active && !form.active.checked ? 'pausada' : ''
+    ].filter(Boolean);
+    qs('#recSum', body).textContent = bits.join(' · ');
+    qs('#recWhen', body).textContent = whenText(form.start.value, f);
   };
   hint();
 
@@ -88,6 +131,23 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
     }));
   });
 
+  // Escrever o nome escolhe a categoria, até tocares numa.
+  const why = qs('#recCatWhy', body);
+  let picked = !!existing;
+  qsa('#recCatChips .chip', body).forEach((chip) => chip.addEventListener('click', () => { picked = true; why.textContent = ''; }));
+  form.description.addEventListener('input', () => {
+    if (picked) return;
+    const s = suggestCategory(form.description.value, type);
+    const chip = s && qsa('#recCatChips .chip', body).find((c) => c.dataset.cat === s);
+    if (!chip) return;
+    qsa('#recCatChips .chip', body).forEach((c) => c.classList.toggle('active', c === chip));
+    why.textContent = '· pelo nome';
+    chip.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+  body.addEventListener('click', (e) => { if (e.target.closest('#recFreqChips, #recModeSeg, #recAccChips')) summary(); });
+  body.addEventListener('change', summary);
+  summary();
+
   const collect = () => ({
     amount: form.amount.value, description: form.description.value, start: form.start.value, end: form.end.value,
     auto: qs('#recModeSeg button.active', body).dataset.auto === '1',
@@ -98,7 +158,6 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
   qsa('#recTypeSeg button', body).forEach((btn) => btn.addEventListener('click', () => {
     if (btn.dataset.type === type) return;
     const draftNow = collect();
-    delete draftNow.auto; // o modo recomendado muda com o tipo
     closeSheet();
     openRecurringFormSheet(existing, btn.dataset.type, draftNow);
   }));
@@ -137,7 +196,7 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
     const created = await processRecurring();
     closeSheet();
     render();
-    showToast(created ? `${created} movimento(s) criado(s)` : (existing ? 'Atualizado' : 'Adicionado'));
+    showToast(created.length ? autoPostedText(created) : (existing ? 'Atualizado' : 'Adicionado'));
   });
 
   openSheet(existing ? 'Editar recorrente' : 'Nova recorrente', body);

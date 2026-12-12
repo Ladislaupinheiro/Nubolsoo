@@ -33,9 +33,6 @@ function openDB() {
           db.createObjectStore(name, { keyPath });
         }
       });
-      // Stores antigas substituídas: 'bills' → 'recurring'; 'debts' + 'debtPayments' → 'kilapes' (conta corrente por pessoa);
-      // 'investments' → 'savings' + 'savingMoves' (aplicações); 'budgets' → 'budgetPlans' (plano por mês).
-      ['bills', 'debts', 'debtPayments', 'investments', 'budgets'].forEach((old) => { if (db.objectStoreNames.contains(old)) db.deleteObjectStore(old); });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);

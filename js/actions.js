@@ -27,7 +27,7 @@ import {
   openPotMoveEditSheet, openPotMoveSheet, openPotSheet, setFutureView
 } from './views/savings.js';
 import { loadState } from './core/state.js';
-import { openAccountsSheet, openAccountSheet, openAdjustSheet, openTransferSheet } from './views/accounts.js';
+import { openAccountsSheet, openAccountSheet, openAdjustInfoSheet, openAdjustSheet, openTransferSheet } from './views/accounts.js';
 import { openRecurringFormSheet, openSettleOccurrenceSheet } from './views/recurring.js';
 import { isOccurrencePaid, settleOccurrence, unsettleOccurrence } from './core/recurring.js';
 
@@ -42,18 +42,21 @@ document.addEventListener('click', async (e) => {
 
   if (action === 'open-tx-sheet') {
     const tx = t.dataset.id ? STATE.transactions.find((x) => x.id === t.dataset.id) : null;
-    openTransactionSheet(tx);
+    if (tx && tx.kind === 'adjust') openAdjustInfoSheet(tx); else openTransactionSheet(tx);
     return;
   }
   if (action === 'delete-tx') {
     const tx = STATE.transactions.find((x) => x.id === t.dataset.id);
+    const adj = tx && tx.kind === 'adjust';
     const what = tx ? `${tx.type === 'income' ? '+' : '−'}${formatKz(tx.amount)}${tx.description ? ` · ${escapeHtml(tx.description)}` : ''}. ` : '';
-    if (await askConfirm('Eliminar este movimento?', 'Eliminar', true, `${what}Não dá para desfazer.`)) {
+    if (await askConfirm(adj ? 'Eliminar este acerto?' : 'Eliminar este movimento?', 'Eliminar', true,
+      adj ? `${what}O saldo da conta volta ao que a app calculava antes do acerto.` : `${what}Não dá para desfazer.`)) {
       await DB.delete('transactions', t.dataset.id);
       await loadState();
       closeSheet();
+      if (t.dataset.from === 'accounts') openAccountsSheet();
       render();
-      showToast('Movimento eliminado');
+      showToast(adj ? 'Acerto eliminado' : 'Movimento eliminado');
     }
     return;
   }
@@ -122,7 +125,7 @@ document.addEventListener('click', async (e) => {
   if (action === 'delete-account') {
     const id = t.dataset.id;
     if (STATE.accounts.length <= 1) { showToast('Tem de existir pelo menos uma conta', 'warn'); return; }
-    if (STATE.transactions.some((x) => x.accountId === id) || STATE.transfers.some((x) => x.fromId === id || x.toId === id || x.accountId === id) || STATE.recurring.some((x) => x.accountId === id)) {
+    if (STATE.transactions.some((x) => x.accountId === id) || STATE.transfers.some((x) => x.fromId === id || x.toId === id) || STATE.recurring.some((x) => x.accountId === id)) {
       showToast('Esta conta tem movimentos — não pode ser eliminada', 'warn'); return;
     }
     if (await askConfirm('Eliminar esta conta?', 'Eliminar', true, `${escapeHtml(STATE.accounts.find((a) => a.id === id)?.name || '')} sai da lista. Não dá para desfazer.`)) {
@@ -138,15 +141,13 @@ document.addEventListener('click', async (e) => {
   if (action === 'open-transfer-sheet') { openTransferSheet(); return; }
   if (action === 'adjust-balance') { openAdjustSheet(t.dataset.id); return; }
   if (action === 'delete-transfer') {
-    const isAdj = STATE.transfers.some((x) => x.id === t.dataset.id && x.kind === 'adjust');
-    if (await askConfirm(isAdj ? 'Eliminar este acerto?' : 'Eliminar esta transferência?', 'Eliminar', true,
-      isAdj ? 'O saldo da conta volta ao que a app calculava antes do acerto.' : 'Os saldos das duas contas voltam ao que eram.')) {
+    if (await askConfirm('Eliminar esta transferência?', 'Eliminar', true, 'Os saldos das duas contas voltam ao que eram.')) {
       await DB.delete('transfers', t.dataset.id);
       await loadState();
       closeSheet();
       openAccountsSheet();
       render();
-      showToast(isAdj ? 'Acerto eliminado' : 'Transferência eliminada');
+      showToast('Transferência eliminada');
     }
     return;
   }

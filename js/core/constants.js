@@ -7,8 +7,7 @@ import { COLOR_KEYS } from './colors.js';
 import { iconHandshake, iconHome, iconPie, iconSwap } from './icons.js';
 
 /* ----------------------- Constantes ----------------------- */
-/* Poucas categorias, com significado claro: menos escolhas ao lançar e orçamentos que dá para manter.
-   (Quem já tem categorias antigas pode fundi-las em Perfil → Categorias → editar → "Fundir com…".) */
+/* Poucas categorias, com significado claro: menos escolhas ao lançar e orçamentos que dá para manter. */
 export const DEFAULT_EXPENSE_CATS = [
   { name: 'Alimentação', color: 'c4' },
   { name: 'Transporte', color: 'c3' },
@@ -29,6 +28,11 @@ export const DEFAULT_INCOME_CATS = [
 ];
 
 export const CATEGORY_PALETTE = COLOR_KEYS;
+
+/** Categoria dos acertos de saldo: não aparece nos seletores, mas conta como qualquer outra (análises, orçamento, saldos). */
+export const ADJUST_CAT = 'Acerto de saldo';
+/** Um acerto é um movimento normal: sobe o saldo → receita; desce → despesa. */
+export const adjustTx = (id, accountId, diff, date) => ({ id, type: diff > 0 ? 'income' : 'expense', amount: Math.abs(diff), category: ADJUST_CAT, description: '', date, accountId, kind: 'adjust' });
 
 export const MONTH_NAMES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 

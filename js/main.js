@@ -13,7 +13,8 @@ import { openTransactionSheet } from './views/transactions.js';
 import { openGoalSheet } from './views/savings.js';
 import { setupAutoLock, showLockScreen } from './views/security-sheet.js';
 import { showUpdateBanner } from './app-update.js';
-import { processRecurring } from './core/recurring.js';
+import { autoPostedText, processRecurring } from './core/recurring.js';
+import { showToast } from './ui/toast.js';
 import { autoFormatAmounts } from './ui/widgets.js';
 import { requestPersistentStorage } from './data-io.js';
 import { shouldOnboard, startOnboarding } from './views/onboarding.js';
@@ -47,9 +48,11 @@ window.addEventListener('scroll', () => {
   setupAutoLock();
   routeFromHash();
   await loadState();
-  await processRecurring();
+  const posted = await processRecurring();
   requestPersistentStorage();
   render();
+  // O que foi registado sozinho nunca passa em silêncio.
+  if (posted.length) showToast(autoPostedText(posted), 'info');
 
   // App Shortcuts (long-press no ícone) chegam com ?action=... na URL
   const shortcutAction = new URLSearchParams(location.search).get('action');
@@ -106,5 +109,8 @@ window.addEventListener('scroll', () => {
 // Ao voltar à app (ex.: aberta há dias em segundo plano), gera os recorrentes entretanto vencidos.
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible') return;
-  if (await processRecurring()) render();
+  const posted = await processRecurring();
+  if (!posted.length) return;
+  render();
+  showToast(autoPostedText(posted), 'info');
 });

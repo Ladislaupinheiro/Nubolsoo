@@ -3,7 +3,7 @@
    ========================================================= */
 
 import { accountIconKey, catIconSvg } from '../core/cat-icons.js';
-import { CATEGORY_PALETTE, MONTH_NAMES } from '../core/constants.js';
+import { ADJUST_CAT, CATEGORY_PALETTE, MONTH_NAMES, adjustTx } from '../core/constants.js';
 import { colorVar, tintStyle } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { accountBalance, accountById, isAdjust, totalBalance } from '../core/finance-selectors.js';
@@ -76,12 +76,14 @@ export function openAccountsSheet() {
   const viz = qs('[data-viz]', body);
   if (viz) wireTips(viz);
 
-  if (STATE.transfers.length) {
+  const adjusts = STATE.transactions.filter(isAdjust);
+  if (STATE.transfers.length || adjusts.length) {
     const block = qs('#trfBlock', body);
-    block.appendChild(el(`<p class="acc-sec">${STATE.transfers.some(isAdjust) ? 'Transferências e acertos' : 'Últimas transferências'}</p>`));
+    const recent = [...STATE.transfers, ...adjusts].sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id)).slice(0, 6);
+    block.appendChild(el(`<p class="acc-sec">${adjusts.length ? (STATE.transfers.length ? 'Transferências e acertos' : 'Acertos') : 'Últimas transferências'}</p>`));
     block.appendChild(el(`
       <div class="acc-list">
-        ${STATE.transfers.slice(0, 6).map((tr) => {
+        ${recent.map((tr) => {
           if (isAdjust(tr)) {
             const acc = accountById(tr.accountId);
             return `
@@ -91,8 +93,8 @@ export function openAccountsSheet() {
               <div class="list-item__title">Acerto · ${escapeHtml(acc ? acc.name : '?')}</div>
               <div class="list-item__sub">${shortDate(tr.date)}</div>
             </div>
-            <div class="list-item__amount">${tr.amount > 0 ? '+' : ''}${formatKz(tr.amount)}</div>
-            <button type="button" class="icon-btn" data-action="delete-transfer" data-id="${tr.id}" aria-label="Eliminar acerto">×</button>
+            <div class="list-item__amount">${tr.type === 'income' ? '+' : '−'}${formatKz(tr.amount)}</div>
+            <button type="button" class="icon-btn" data-action="delete-tx" data-from="accounts" data-id="${tr.id}" aria-label="Eliminar acerto">×</button>
           </div>`;
           }
           const from = accountById(tr.fromId), to = accountById(tr.toId);
@@ -248,8 +250,8 @@ export function openTransferSheet() {
 }
 
 /* ----------------------- Acertar saldo ----------------------- */
-/** Dizes quanto tens de facto; a diferença fica registada como acerto (hoje), sem mexer no passado
- *  e sem contar como receita nem despesa. */
+/** Dizes quanto tens de facto; a diferença fica registada hoje como movimento "Acerto de saldo"
+ *  (receita se sobe, despesa se desce), sem mexer no passado. Conta em tudo, como qualquer movimento. */
 export function openAdjustSheet(accountId) {
   const acc = accountById(accountId);
   if (!acc) return;
@@ -276,7 +278,7 @@ export function openAdjustSheet(accountId) {
     const diff = diffOf();
     hint.innerHTML = diff === null || diff === 0
       ? '<span>Escreve o valor que tens agora. Se for igual, não há nada a acertar.</span>'
-      : `<span>Diferença de <b>${diff > 0 ? '+' : ''}${formatKz(diff)}</b>. Fica registada como acerto de hoje: não conta como receita nem despesa, e o passado não muda.</span>`;
+      : `<span>Diferença de <b>${diff > 0 ? '+' : ''}${formatKz(diff)}</b>. Fica registada hoje como ${diff > 0 ? 'receita' : 'despesa'} “${ADJUST_CAT}”: conta nas análises e no orçamento, e o passado não muda.</span>`;
   };
   form.real.addEventListener('input', update);
   update();
@@ -285,7 +287,7 @@ export function openAdjustSheet(accountId) {
     const diff = diffOf();
     if (diff === null) { showToast('Indica o valor', 'warn'); return; }
     if (diff === 0) { showToast('O saldo já bate certo'); closeSheet(); return; }
-    await DB.put('transfers', { id: DB.uid(), kind: 'adjust', accountId: acc.id, amount: diff, date: todayISO(), note: '' });
+    await DB.put('transactions', adjustTx(DB.uid(), acc.id, diff, todayISO()));
     await loadState();
     closeSheet();
     openAccountsSheet();
@@ -294,4 +296,21 @@ export function openAdjustSheet(accountId) {
   });
   openSheet(`Acertar ${escapeHtml(acc.name)}`, body);
   setTimeout(() => { form.real.focus(); form.real.select(); }, 120);
+}
+
+/** Um acerto aberto a partir de Movimentos: mostra o que foi e deixa eliminar (não se edita como um movimento). */
+export function openAdjustInfoSheet(tx) {
+  const acc = accountById(tx.accountId);
+  const up = tx.type === 'income';
+  const body = el(`
+    <div class="stack">
+      <p class="adj-info__amount">${up ? '+' : '−'}${formatKz(tx.amount)}</p>
+      <p class="adj-now">${escapeHtml(acc ? acc.name : 'Conta')} · ${shortDate(tx.date)}</p>
+      <p class="t-foot">Corrigiu o saldo para o valor que tinhas de facto. Conta como ${up ? 'receita' : 'despesa'} “${ADJUST_CAT}” nas análises e no orçamento.</p>
+      <div class="sheet-actions">
+        <button type="button" class="btn btn-block btn-danger" data-action="delete-tx" data-id="${tx.id}">Eliminar acerto</button>
+      </div>
+    </div>
+  `);
+  openSheet('Acerto de saldo', body);
 }

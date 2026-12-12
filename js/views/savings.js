@@ -2,7 +2,8 @@
    views/savings.js — Futuro (identidade "Noite expressiva"): metas (o destino) e aplicações (o veículo).
    Topo: "Quanto já guardaste?" com o total no fim de cada mês. Cada meta tem uma barra com o traço de
    "hoje" (onde devias estar para chegar a tempo) e o estado em ícone + palavra.
-   Lista (#/futuro) com Metas | Aplicações → página da meta (#/futuro/meta/<id>) ou da aplicação (#/futuro/<id>).
+   Lista (#/futuro): só metas; o separador Metas | Aplicações aparece quando há investimentos ou dinheiro sem meta.
+   Página da meta (#/futuro/meta/<id>) ou da aplicação (#/futuro/<id>).
    A meta mostra o progresso, onde está o dinheiro e avisos (prazo, risco, acesso); a aplicação mostra
    valor, rendimento e vencimento. Guardar numa meta escolhe a aplicação (ou cria "Dinheiro guardado").
    ========================================================= */
@@ -228,8 +229,12 @@ export function renderFuture(main) {
 
   wrap.appendChild(summaryHero());
 
+  // Começa-se só com metas. O separador "Aplicações" só aparece quando há onde o dinheiro está de facto
+  // (conta poupança, depósito, OT…) ou dinheiro sem meta; o "Dinheiro guardado" de cada meta vive dentro dela.
+  const showPots = STATE.savings.some((p) => (p.invest || 'cash') !== 'cash' || !goalOfPot(p));
+  if (!showPots) UI.futureView = 'metas';
   const view = UI.futureView;
-  wrap.appendChild(el(`
+  if (showPots) wrap.appendChild(el(`
     <div class="segmented" role="tablist">
       <button type="button" class="${view === 'metas' ? 'active' : ''}" data-action="future-view" data-view="metas" role="tab">Metas <span class="opt">${STATE.goals.length}</span></button>
       <button type="button" class="${view === 'aplicacoes' ? 'active' : ''}" data-action="future-view" data-view="aplicacoes" role="tab">Aplicações <span class="opt">${STATE.savings.length}</span></button>
@@ -337,11 +342,12 @@ function renderGoal(main, goal) {
 
   // Onde está o dinheiro: as aplicações ligadas.
   const where = el(`<section class="card"><div class="card-head"><h2>Onde está o dinheiro?</h2></div></section>`);
-  if (!pots.length) where.appendChild(el('<p class="t-foot sv-where-empty">Ainda não escolheste onde guardar. Toca em <b>Guardar</b> e a app cria um “Dinheiro guardado” para esta meta, ou liga uma aplicação que já tens.</p>'));
+  if (!pots.length) where.appendChild(el('<p class="t-foot sv-where-empty">Ao tocares em <b>Guardar</b>, o valor fica como dinheiro guardado desta meta. Não precisas de mais nada.</p>'));
   pots.forEach((p) => where.appendChild(el(potRowHtml(p))));
   where.appendChild(el(`
     <button type="button" class="sv-add-row" data-action="goal-link-pot" data-id="${goal.id}">
-      <span class="sv-add-row__ic">${iconPlus}</span>Ligar aplicação
+      <span class="sv-add-row__ic">${iconPlus}</span>
+      <span class="sv-add-row__body">Está noutro sítio?<small>Conta poupança, depósito a prazo, OT…</small></span>
     </button>`));
   wrap.appendChild(where);
 
@@ -603,12 +609,13 @@ export function openPotSheet(potId, presetGoal) {
   let icon = existing && existing.icon ? existing.icon : null;
   let type = existing ? existing.invest || 'cash' : 'cash';
   const goalId0 = existing ? existing.goalId || '' : presetGoal || '';
+  const fromGoal = !existing && !!presetGoal; // vindo da meta: a meta já está escolhida, só falta dizer onde
 
   const body = el(`
     <form class="stack" id="svForm">
       <div class="cat-preview"><div class="cat-dot cat-dot--lg" id="svPreview"></div></div>
       <div class="field">
-        <label>Onde está o dinheiro?</label>
+        <label>${fromGoal ? 'Tipo' : 'Onde está o dinheiro?'}</label>
         <div class="hscroll" id="svType">${INVEST_TYPES.map((t) => `<button type="button" class="chip${t.key === type ? ' active' : ''}" data-type="${t.key}">${catIconSvg(t.icon)}${t.label}</button>`).join('')}</div>
         <span id="svTypeHint"></span>
       </div>
@@ -617,7 +624,7 @@ export function openPotSheet(potId, presetGoal) {
         <div class="field"><label>Taxa anual <span class="opt">(%)</span></label><input class="input" type="number" inputmode="decimal" step="0.01" min="0" name="rate" placeholder="Ex: 12" value="${existing && existing.rate ? existing.rate : ''}"></div>
         <div class="field"><label>Vencimento <span class="opt">(opc.)</span></label><input class="input" type="date" name="maturity" value="${existing && existing.maturity ? existing.maturity : ''}"></div>
       </div>
-      ${STATE.goals.length ? `
+      ${STATE.goals.length && !fromGoal ? `
       <div class="field">
         <label>Para que meta?</label>
         <div class="hscroll" id="svGoal">${goalChipsHtml(goalId0)}</div>
@@ -634,7 +641,7 @@ export function openPotSheet(potId, presetGoal) {
       ${moreFieldsHtml('Ícone e cor', `
         <div class="chip-group" id="svColors">${CATEGORY_PALETTE.map((c) => `<button type="button" class="color-swatch${c === color ? ' active' : ''}" data-color="${c}" style="background:${colorVar(c)}" aria-label="Cor ${c.slice(1)}"></button>`).join('')}</div>
         <div class="icon-grid" id="svIcons">${CAT_ICON_ORDER.map((k) => `<button type="button" class="icon-grid__btn" data-icon="${k}" aria-label="${k}">${catIconSvg(k)}</button>`).join('')}</div>`)}
-      <div class="sheet-actions"><button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : 'Criar aplicação'}</button></div>
+      <div class="sheet-actions"><button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : fromGoal ? 'Guardar' : 'Criar aplicação'}</button></div>
     </form>`);
   const form = body;
   const preview = qs('#svPreview', form);
@@ -668,7 +675,7 @@ export function openPotSheet(potId, presetGoal) {
   }));
   qsa('.icon-grid__btn', grid).forEach((b) => b.addEventListener('click', () => { icon = b.dataset.icon; sync(); }));
   singleChoice(form, '#svType .chip', 'type', (v) => { type = v; sync(); });
-  const getGoal = STATE.goals.length ? singleChoice(form, '#svGoal .chip', 'goal') : () => '';
+  const getGoal = fromGoal ? () => presetGoal : STATE.goals.length ? singleChoice(form, '#svGoal .chip', 'goal') : () => '';
   let getAcc = () => '';
   if (!existing) {
     getAcc = singleChoice(form, '#svAcc .chip', 'acc');
@@ -697,12 +704,12 @@ export function openPotSheet(potId, presetGoal) {
     }
     await loadState();
     if (existing) { closeSheet(); render(); showToast('Aplicação atualizada'); }
-    else if (presetGoal && record.goalId === presetGoal) { openGoal(presetGoal); showToast('Aplicação ligada à meta'); }
+    else if (presetGoal && record.goalId === presetGoal) { openGoal(presetGoal); showToast(`${record.name} ligada à meta`); }
     else { openPot(record.id); showToast('Aplicação criada'); }
     toastIfWarned(record);
   });
 
-  openSheet(existing ? 'Editar aplicação' : 'Nova aplicação', body);
+  openSheet(existing ? 'Editar aplicação' : presetGoal ? 'Onde está o dinheiro?' : 'Nova aplicação', body);
 }
 
 /* ======================= Ligar meta ↔ aplicação ======================= */
@@ -713,6 +720,7 @@ export function openLinkPotSheet(goalId) {
   if (!goal) return;
   const others = STATE.savings.filter((p) => p.goalId !== goal.id)
     .sort((a, b) => Number(!!goalOfPot(a)) - Number(!!goalOfPot(b)) || potStats(b.id).value - potStats(a.id).value);
+  if (!others.length) { openPotSheet(null, goal.id); return; }
   const body = el(`
     <div class="stack">
       ${others.length ? `<div class="card sv-pick">${others.map((p) => {
@@ -725,8 +733,8 @@ export function openLinkPotSheet(goalId) {
           <span class="kp-row__amount">${formatKz(potStats(p.id).value)}</span>
         </button>`;
       }).join('')}</div>
-      <p class="t-foot">Cada aplicação serve uma meta. Se precisares de dividir, cria duas aplicações.</p>` : '<p class="t-sub">Ainda não tens outras aplicações.</p>'}
-      <button type="button" class="btn btn-block" id="svNewLinked">${iconPlus} Nova aplicação para esta meta</button>
+      <p class="t-foot">Cada aplicação serve uma meta. Se precisares de dividir, cria duas aplicações.</p>` : ''}
+      <button type="button" class="btn btn-block" id="svNewLinked">${iconPlus} Noutro sítio</button>
     </div>`);
   qsa('[data-pick]', body).forEach((b) => b.addEventListener('click', async () => {
     const p = potById(b.dataset.pick);
@@ -738,7 +746,7 @@ export function openLinkPotSheet(goalId) {
     toastIfWarned(p);
   }));
   qs('#svNewLinked', body).addEventListener('click', () => { closeSheet(); setTimeout(() => openPotSheet(null, goal.id), 280); });
-  openSheet(`Ligar a ${escapeHtml(goal.name)}`, body);
+  openSheet(`Onde está o dinheiro de ${escapeHtml(goal.name)}?`, body);
 }
 
 /** Na aplicação: escolher a meta que ela serve. */

@@ -79,17 +79,11 @@ export function totalBalance() {
 /** Dinheiro que entrou/saiu das contas sem ser receita nem despesa: guardar/retirar das aplicações (Futuro) e kilapes
  *  (emprestar ou pedir emprestado, e os acertos). Opcionalmente só de uma conta e/ou até uma data. */
 function movedCash(accountId, untilISO) {
-  return savingsCash(accountId, untilISO) + kilapeCash(accountId, untilISO) + adjustCash(accountId, untilISO);
+  return savingsCash(accountId, untilISO) + kilapeCash(accountId, untilISO);
 }
 
-/** Acertos de saldo (store 'transfers', kind 'adjust'): a diferença entre o que a app calculava e o que tinhas
- *  de facto. Mexem no saldo, mas não são receita nem despesa. */
-export const isAdjust = (tr) => tr.kind === 'adjust';
-function adjustCash(accountId, untilISO) {
-  return STATE.transfers
-    .filter((tr) => isAdjust(tr) && (!accountId || tr.accountId === accountId) && (!untilISO || tr.date <= untilISO))
-    .reduce((s, tr) => s + tr.amount, 0);
-}
+/** Acertos de saldo: movimentos (receita ou despesa "Acerto de saldo") com kind 'adjust'. Contam em tudo. */
+export const isAdjust = (t) => t.kind === 'adjust';
 
 /** Saldo de uma conta: saldo inicial + lançamentos + transferências recebidas − enviadas. */
 export function accountBalance(id) {

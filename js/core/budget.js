@@ -7,6 +7,7 @@
    • O ritmo compara o gasto com a fração do mês já passada.
    ========================================================= */
 
+import { ADJUST_CAT } from './constants.js';
 import { catList, txForMonth } from './finance-selectors.js';
 import { currentMonthKey, daysInMonth, formatKz, shiftMonth, todayISO } from './format.js';
 import { monthItems } from './recurring.js';
@@ -55,7 +56,8 @@ export function daysLeft(mKey) {
 export function paceStatus(spent, limit, progress) {
   if (limit <= 0) return 'none';
   if (spent > limit) return 'over';
-  if (progress < 1 && spent > limit * 0.25 && spent > limit * progress * 1.15) return 'ahead';
+  // Margem de 5 %: com a barra visivelmente à frente do traço de "hoje", a etiqueta já não diz "Vais a tempo".
+  if (progress < 1 && spent > limit * 0.25 && spent > limit * progress * 1.05) return 'ahead';
   return 'ok';
 }
 
@@ -96,6 +98,7 @@ export function suggestedLimits(mKey) {
   const sums = {};
   months.forEach((k) => Object.entries(variableSpend(k)).forEach(([c, v]) => { sums[c] = (sums[c] || 0) + v; }));
   const out = {};
+  delete sums[ADJUST_CAT]; // não se planeia um limite para correções
   Object.entries(sums).forEach(([c, v]) => { const avg = v / months.length; if (avg > 0) out[c] = Math.ceil(avg / 1000) * 1000; });
   return out;
 }
