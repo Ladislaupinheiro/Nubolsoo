@@ -309,8 +309,8 @@ export function openTransferSheet(existing = null, opts = {}) {
   const d = opts.draft || {};
   // Por omissão: da conta escolhida em Movimentos (ou da que tem mais dinheiro) para a seguinte.
   const sorted = [...STATE.accounts].sort((a, b) => accountBalance(b.id) - accountBalance(a.id));
-  const fromId = existing ? existing.fromId : (UI.tab === 'transacoes' && UI.txAccount) || sorted[0].id;
-  const toId = existing ? existing.toId : (sorted.find((a) => a.id !== fromId) || sorted[1]).id;
+  const fromId = existing ? existing.fromId : d.fromId || (UI.tab === 'transacoes' && UI.txAccount) || sorted[0].id;
+  const toId = existing ? existing.toId : d.toId || (sorted.find((a) => a.id !== fromId) || sorted[1]).id;
   const chips = (sel) => STATE.accounts.map((a) => accountChip(a, a.id === sel)).join('');
   const body = el(`
     <form class="stack" id="transferForm">

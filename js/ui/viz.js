@@ -223,6 +223,92 @@ export function waterfallHtml(steps, fmt) {
     </div>`;
 }
 
+/**
+ * Saldo em degraus ao longo do mês (ex.: "Chega até o salário entrar?"): o real até hoje (cheio) e o previsto
+ * a tracejado; pontos nos dias com recorrentes (lima = entra mais do que sai, cinzento = sai). Rótulos só no ponto
+ * mais baixo daqui para a frente e no fim do mês; por baixo: 1, hoje, a entrada principal e o último dia.
+ * days: [{ day, value }]; marks: [{ day, value, kind: 'in'|'out', tip }]; opts: { today, low: { day, value }, anchor: { day, label } }.
+ */
+export function stepLineHtml(days, marks, fmt, opts = {}) {
+  const W = 318, H = 132, top = 22, bottom = 18;
+  const vals = days.map((d) => d.value);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (hi - lo < 1) { hi += 1; lo -= 1; }
+  const n = days.length;
+  const t = Math.min(n, opts.today || n);
+  const x = (d) => Math.round(((d - 1) / (n - 1)) * W * 10) / 10;
+  const y = (v) => Math.round((top + (1 - (v - lo) / (hi - lo)) * (H - top - bottom)) * 10) / 10;
+  const seg = (from, to) => {
+    let p = `M${x(from)} ${y(days[from - 1].value)}`;
+    for (let d = from + 1; d <= to; d++) p += ` H${x(d)} V${y(days[d - 1].value)}`;
+    return p;
+  };
+  const end = days[n - 1];
+  const low = opts.low && opts.low.day < n && opts.low.value < end.value ? opts.low : null;
+  const lowLabel = low ? (() => {
+    const below = y(low.value) + 15 <= H;
+    const lx = Math.min(W - 40, Math.max(40, x(low.day)));
+    return `<text x="${lx}" y="${y(low.value) + (below ? 15 : -8)}" text-anchor="middle" class="viz-label viz-label--strong viz-halo">${fmt(low.value)} · dia ${low.day}</text>`;
+  })() : '';
+  const dots = marks.map((m) => `<g data-tip="${m.tip}"><circle cx="${x(m.day)}" cy="${y(m.value)}" r="12" fill="transparent"/><circle cx="${x(m.day)}" cy="${y(m.value)}" r="4.5" class="${m.kind === 'in' ? 'viz-mk viz-mk--in' : 'viz-mk'}"/></g>`).join('');
+  // Rótulos do eixo x, sem se sobreporem (fica o mais importante: hoje, depois a entrada principal).
+  const ticks = [{ d: t, label: 'hoje', cls: 'is-now' }];
+  if (opts.anchor && opts.anchor.day <= n) ticks.push({ d: opts.anchor.day, label: opts.anchor.label, cls: 'is-in' });
+  ticks.push({ d: 1, label: '1' }, { d: n, label: String(n) });
+  const kept = [];
+  ticks.forEach((k) => { if (kept.every((o) => Math.abs(o.d - k.d) / n > 0.16)) kept.push(k); });
+  const xl = kept.map((k) => {
+    const pct = ((k.d - 1) / (n - 1)) * 100;
+    const pos = pct < 4 ? 'left:0' : pct > 96 ? 'right:0' : `left:${pct.toFixed(1)}%;transform:translateX(-50%)`;
+    return `<span class="${k.cls || ''}" style="${pos}">${k.label}</span>`;
+  }).join('');
+  return `
+    <div class="viz" data-viz>
+      <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${opts.aria || ''}" style="overflow:visible">
+        <line x1="0" y1="${H}" x2="${W}" y2="${H}" class="viz-axis"/>
+        <line x1="${x(t)}" y1="0" x2="${x(t)}" y2="${H}" class="viz-today"/>
+        <path d="${seg(1, t)}" class="viz-step"/>
+        ${t < n ? `<path d="${seg(t, n)}" class="viz-step viz-step--next"/>` : ''}
+        ${dots}
+        ${lowLabel}
+        <text x="${W}" y="${y(end.value) - 9}" text-anchor="end" class="viz-label viz-label--strong">${fmt(end.value)}</text>
+      </svg>
+      <div class="viz-xpos">${xl}</div>
+    </div>`;
+}
+
+/**
+ * Meses com o que entra (por cima da linha, em lima) e o que sai (por baixo), na mesma escala; o número por cima
+ * é o que sobra. As anuais ficam na ponta de baixo, mais claras. rows: [{ label, in, out, yearly, net, tip, current }].
+ */
+export function inOutColumnsHtml(rows, fmt) {
+  const W = 318, top = 20, gap = 3;
+  const max = Math.max(1, ...rows.map((r) => Math.max(r.in, r.out)));
+  const s = 88 / max;
+  const mid = top + Math.max(...rows.map((r) => r.in)) * s;
+  const H = Math.ceil(mid + gap + Math.max(...rows.map((r) => r.out)) * s + 2);
+  const slot = W / rows.length;
+  const bar = Math.min(24, slot * 0.55);
+  const cols = rows.map((r, i) => {
+    const x0 = slot * i + (slot - bar) / 2, cx = x0 + bar / 2;
+    const hIn = r.in * s, hOut = r.out * s, hYr = Math.min(hOut, (r.yearly || 0) * s);
+    const y0 = mid + gap, yEnd = y0 + hOut, rr = Math.min(4, hOut / 2, bar / 2);
+    const bottomRound = (ya, yb) => `M${x0} ${ya} H${x0 + bar} V${yb - rr} Q${x0 + bar} ${yb} ${x0 + bar - rr} ${yb} H${x0 + rr} Q${x0} ${yb} ${x0} ${yb - rr} Z`;
+    const outPaths = !hOut ? '' : hYr > 0
+      ? `${hOut - hYr > 2 ? `<path class="viz-out" d="M${x0} ${y0} H${x0 + bar} V${yEnd - hYr - 2} H${x0} Z"/>` : ''}<path class="viz-out viz-out--yr" d="${bottomRound(yEnd - hYr, yEnd)}"/>`
+      : `<path class="viz-out" d="${bottomRound(y0, yEnd)}"/>`;
+    return `<g data-tip="${r.tip}"><rect x="${slot * i}" y="0" width="${slot}" height="${H}" fill="transparent"/>${hIn ? `<path class="viz-in" d="${colPath(x0, bar, mid - hIn, mid)}"/>` : ''}${outPaths}<text x="${cx}" y="${mid - hIn - 6}" text-anchor="middle" class="viz-label${r.current ? ' viz-label--strong' : ''}">${fmt(r.net)}</text></g>`;
+  }).join('');
+  return `
+    <div class="viz" data-viz>
+      <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${rows.map((r) => r.tip).join('; ')}" style="overflow:visible">
+        <line x1="0" y1="${mid + gap / 2}" x2="${W}" y2="${mid + gap / 2}" class="viz-axis"/>
+        ${cols}
+      </svg>
+      ${xLabelsHtml(rows)}
+    </div>`;
+}
+
 /* ----------------------- Toque / passagem do rato: mostra o valor ----------------------- */
 let tipEl = null;
 function hideTip() { if (tipEl) { tipEl.remove(); tipEl = null; } }

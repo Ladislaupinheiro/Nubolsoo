@@ -34,6 +34,7 @@ import { loadState } from './core/state.js';
 import { openAccountsSheet, openAccountSheet, openAdjustInfoSheet } from './views/accounts.js';
 import { openRecurringFormSheet, openSettleOccurrenceSheet } from './views/recurring.js';
 import { isOccurrencePaid, settleOccurrence, unsettleOccurrence } from './core/recurring.js';
+import { suggestionStart, suggestions } from './core/rec-insights.js';
 
 document.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-action]');
@@ -124,6 +125,35 @@ document.addEventListener('click', async (e) => {
   }
   if (action === 'bills-month-prev') { UI.billsMonth = shiftMonth(UI.billsMonth, -1); render(); return; }
   if (action === 'bills-month-next') { UI.billsMonth = shiftMonth(UI.billsMonth, 1); render(); return; }
+  // Recorrentes: uma regra abre por cima da lista (voltar = ‹ no topo).
+  if (action === 'rec-open') { UI.recRule = t.dataset.id; render(); window.scrollTo(0, 0); return; }
+  if (action === 'rec-close') { UI.recRule = null; render(); window.scrollTo(0, 0); return; }
+  if (action === 'rec-done-toggle') { UI.recDoneOpen = !UI.recDoneOpen; render(); return; }
+  if (action === 'rec-idea') { openRecurringFormSheet(null, t.dataset.type, { description: t.dataset.name || '', ...(t.dataset.cat ? { category: t.dataset.cat } : {}) }); return; }
+  if (action === 'rec-transfer') { openTransferSheet(null, { draft: { amount: Number(t.dataset.amount), fromId: t.dataset.from, toId: t.dataset.to } }); return; }
+  if (action === 'rec-goal') { openGoalSheet(null, { name: t.dataset.name, target: Number(t.dataset.amount), deadline: t.dataset.date }); return; }
+  if (action === 'rec-suggest-add') {
+    const s = suggestions(undefined, 99).find((x) => x.key === t.dataset.key);
+    if (s) openRecurringFormSheet(null, s.type, { description: s.name, amount: s.amount, category: s.category, start: suggestionStart(s), accountId: s.accountId });
+    return;
+  }
+  if (action === 'rec-suggest-no') {
+    STATE.recDismissed = [...new Set([...(STATE.recDismissed || []), t.dataset.key])];
+    await DB.put('settings', { key: 'recDismissed', keys: STATE.recDismissed });
+    render();
+    showToast('Não volta a aparecer');
+    return;
+  }
+  if (action === 'rec-use-amount' || action === 'rec-toggle') {
+    const rule = STATE.recurring.find((r) => r.id === t.dataset.id);
+    if (!rule) return;
+    const next = action === 'rec-toggle' ? { ...rule, active: rule.active === false } : { ...rule, amount: Number(t.dataset.amount) };
+    await DB.put('recurring', next);
+    await loadState();
+    render();
+    showToast(action === 'rec-toggle' ? (next.active ? 'Retomada' : 'Pausada: deixa de aparecer nos meses') : `Daqui para a frente: ${formatKz(next.amount)}`);
+    return;
+  }
 
   // Pessoas: kilapes e apoio
   if (action === 'pp-register') { openRegisterSheet({ kind: t.dataset.kind, personId: t.dataset.personId }); return; }
@@ -197,6 +227,7 @@ document.addEventListener('click', async (e) => {
   if (action === 'delete-recurring') {
     if (await askConfirm('Eliminar esta recorrente?', 'Eliminar', true, 'Os movimentos que já criou ficam. Só deixa de aparecer nos próximos meses.')) {
       await DB.delete('recurring', t.dataset.id);
+      if (UI.recRule === t.dataset.id) UI.recRule = null;
       await loadState();
       closeSheet();
       render();

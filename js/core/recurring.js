@@ -18,7 +18,7 @@ const pad = (n) => String(n).padStart(2, '0');
 export const isAuto = (rule) => rule.autoPost === true;
 
 /** Data (YYYY-MM-DD) da ocorrência nº i (0 = a data de início). Calculada a partir do início, para não acumular desvios (ex.: dia 31). */
-function occurrenceDate(rule, i) {
+export function occurrenceDate(rule, i) {
   const [y, m, d] = rule.startDate.split('-').map(Number);
   if (rule.frequency === 'weekly') return localISO(new Date(y, m - 1, d + 7 * i));
   const total = (m - 1) + (rule.frequency === 'yearly' ? 12 * i : i);

@@ -494,12 +494,15 @@ function toastIfWarned(p) {
 
 const DEADLINE_OPTS = [['', 'Sem prazo'], ['6', '6 meses'], ['12', '1 ano'], ['24', '2 anos'], ['pick', 'Escolher…']];
 
-/** Folha de meta. Enquanto não houver fundo de emergência, a opção aparece recomendada. */
-export function openGoalSheet(goalId) {
+/**
+ * Folha de meta. Enquanto não houver fundo de emergência, a opção aparece recomendada.
+ * `draft` (nova meta): { name, target, deadline } já preenchidos (ex.: guardar para uma anual das Recorrentes).
+ */
+export function openGoalSheet(goalId, draft = {}) {
   const existing = goalId ? goalById(goalId) : null;
   let color = existing ? itemColor(existing) : nextColor(STATE.goals.length);
   let icon = existing && existing.icon ? existing.icon : null; // null = segue o nome
-  const curDeadline = existing && existing.deadline ? existing.deadline : null;
+  const curDeadline = existing ? existing.deadline || null : draft.deadline || null;
   const emergency = !!(existing && existing.emergency);
   // Só há um fundo de emergência: a opção aparece se ainda não existir (ou se é esta a meta).
   const otherEmergency = STATE.goals.some((g) => g.emergency && (!existing || g.id !== existing.id));
@@ -509,11 +512,11 @@ export function openGoalSheet(goalId) {
   const body = el(`
     <form class="stack" id="goalForm">
       <div class="cat-preview"><div class="cat-dot cat-dot--lg" id="goalPreview"></div></div>
-      <div class="field"><label>Para quê?</label><input class="input" type="text" name="name" maxlength="30" placeholder="Ex: Viagem, Carro, Propinas" value="${existing ? escapeHtml(existing.name) : ''}" required></div>
+      <div class="field"><label>Para quê?</label><input class="input" type="text" name="name" maxlength="30" placeholder="Ex: Viagem, Carro, Propinas" value="${existing ? escapeHtml(existing.name) : escapeHtml(draft.name || '')}" required></div>
       ${otherEmergency ? '' : `<label class="check-row"><input type="checkbox" name="emergency" ${emergency ? 'checked' : ''}> <span>É o fundo de emergência${existing ? '' : ' <span class="opt">· recomendado para começar</span>'}</span></label>`}
       <div class="field">
         <label>Quanto queres juntar?</label>
-        <input class="input" type="number" inputmode="decimal" step="0.01" min="0" name="target" placeholder="Kz" value="${existing && existing.target ? existing.target : ''}">
+        <input class="input" type="number" inputmode="decimal" step="0.01" min="0" name="target" placeholder="Kz" value="${existing && existing.target ? existing.target : !existing && draft.target ? draft.target : ''}">
         ${suggest.length ? `<div class="chip-group hidden" id="goalSuggest">${suggest.map(([v, l]) => `<button type="button" class="chip" data-v="${v}">${l}</button>`).join('')}</div>` : ''}
         <span id="goalHint"></span>
       </div>

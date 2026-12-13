@@ -27,7 +27,9 @@ export function renderTopbar() {
       : UI.tab === 'futuro' && UI.potId ? potById(UI.potId) : null;
   const searching = UI.tab === 'transacoes' && UI.txSearch;
   const biCat = UI.tab === 'bi' && UI.biCat;
-  const meta = detail ? { title: escapeHtml(detail.name) } : searching ? { title: 'Pesquisa' } : biCat ? { title: escapeHtml(UI.biCat) } : PAGE_META[UI.tab] || PAGE_META.dashboard;
+  const recRule = UI.tab === 'contas' && UI.recRule ? STATE.recurring.find((r) => r.id === UI.recRule) : null;
+  const recName = recRule ? recRule.description || recRule.category : '';
+  const meta = detail ? { title: escapeHtml(detail.name) } : searching ? { title: 'Pesquisa' } : biCat ? { title: escapeHtml(UI.biCat) } : recRule ? { title: escapeHtml(recName) } : PAGE_META[UI.tab] || PAGE_META.dashboard;
   const isHome = UI.tab === 'dashboard';
   const firstName = (profile.name || '').trim().split(/\s+/)[0];
   const title = isHome && firstName ? `Olá, ${firstName}` : meta.title;
@@ -41,6 +43,8 @@ export function renderTopbar() {
       ? `<button type="button" class="topbar__back" data-action="tx-search-close" aria-label="Voltar a Movimentos">${iconChevronLeft}</button>`
     : biCat
       ? `<button type="button" class="topbar__back" data-action="bi-cat-close" aria-label="Voltar às Análises">${iconChevronLeft}</button>`
+    : recRule
+      ? `<button type="button" class="topbar__back" data-action="rec-close" aria-label="Voltar às Recorrentes">${iconChevronLeft}</button>`
     : detail
       ? `<button type="button" class="topbar__back" data-action="nav-more" data-tab="${UI.tab}" aria-label="Voltar a ${PAGE_META[UI.tab].title}">${iconChevronLeft}</button>`
       : MENU_TABS.includes(UI.tab)
@@ -48,7 +52,7 @@ export function renderTopbar() {
         : '';
   // Título pequeno da barra compacta (aparece ao fazer scroll — ver main.js).
   const compact = document.getElementById('navcompact');
-  if (compact) compact.textContent = isHome ? 'Início' : detail ? detail.name : biCat ? UI.biCat : meta.title;
+  if (compact) compact.textContent = isHome ? 'Início' : detail ? detail.name : biCat ? UI.biCat : recRule ? recName : meta.title;
   topbar.classList.toggle('topbar--home', isHome);
   topbar.innerHTML = `
     <div class="topbar__row">

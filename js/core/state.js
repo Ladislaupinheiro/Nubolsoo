@@ -9,7 +9,7 @@ import { currentMonthKey } from './format.js';
 /** Filtros de Movimentos sem nada escolhido (período = o mês do ecrã). */
 export const emptyFilter = () => ({ period: 'month', from: '', to: '', types: [], cats: [], min: 0, max: 0 });
 
-export let STATE = { transactions: [], budgetPlans: [], goals: [], savings: [], savingMoves: [], categories: [], security: null, kilapes: [], people: [], accounts: [], transfers: [], recurring: [], backup: null, profile: { name: '', photo: null } };
+export let STATE = { transactions: [], budgetPlans: [], goals: [], savings: [], savingMoves: [], categories: [], security: null, kilapes: [], people: [], accounts: [], transfers: [], recurring: [], recDismissed: [], backup: null, profile: { name: '', photo: null } };
 
 export let UI = {
   tab: 'dashboard',
@@ -22,6 +22,8 @@ export let UI = {
   txSearchFrom: 'all',    // pesquisa: 'all' (sempre), 'year' ou 'month'
   budgetMonth: currentMonthKey(),
   billsMonth: currentMonthKey(),
+  recRule: null,          // Recorrentes: a página de uma regra (id)
+  recDoneOpen: false,     // Recorrentes: a lista das feitas aberta
   biSection: 'mes',
   biMonth: currentMonthKey(),
   biYear: Number(currentMonthKey().slice(0, 4)),
@@ -57,6 +59,8 @@ export async function loadState() {
   STATE.transfers = transfers.sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
   STATE.recurring = recurring;
   STATE.backup = (await DB.get('settings', 'backup')) || null;
+  // Sugestões de recorrentes dispensadas ("Não é").
+  STATE.recDismissed = ((await DB.get('settings', 'recDismissed')) || {}).keys || [];
 
   if (STATE.categories.length === 0) {
     const seeds = [
