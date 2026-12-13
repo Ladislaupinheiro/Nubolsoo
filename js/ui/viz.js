@@ -64,6 +64,7 @@ export function monthLineSvg(values, days, forecast, opts = {}) {
  * rows: [{ label, value, tip, current, bad }]. `fmt(v)` formata os rótulos curtos.
  * `bad` pinta a coluna como problema (ex.: mês acima do limite).
  * opts.ref = valor de uma linha de referência tracejada (ex.: o limite) — a legenda fica fora do gráfico.
+ * opts.spend = são gastos: colunas na cor do texto (o verde fica para o que é bom).
  */
 export function divergingColumnsHtml(rows, fmt, opts = {}) {
   const ref = opts.ref > 0 ? opts.ref : 0;
@@ -97,7 +98,7 @@ export function divergingColumnsHtml(rows, fmt, opts = {}) {
     return `<g data-tip="${row.tip}"><rect x="${slot * i}" y="0" width="${slot}" height="${H}" fill="transparent"/>${d ? `<path class="${cls}" d="${d}"/>` : ''}${label}</g>`;
   }).join('');
   return `
-    <div class="viz" data-viz>
+    <div class="${opts.spend ? 'viz viz--spend' : 'viz'}" data-viz>
       <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${rows.map((x) => x.tip).join('; ')}" style="overflow:visible">
         <line x1="0" y1="${base}" x2="${W}" y2="${base}" class="viz-axis"/>
         ${cols}
@@ -123,24 +124,32 @@ function colPath(x0, w, yTop, yBase) {
 }
 
 /**
- * Duas séries lado a lado por mês (ex.: entrou × saiu). rows: [{ label, a, b, tip, current }].
- * A legenda (obrigatória com 2 séries) fica por cima, fora do gráfico.
+ * Colunas empilhadas por mês (ex.: o custo de vida por tipo de gasto). rows: [{ label, parts: [v, …], tip, current }];
+ * names = o nome de cada série, de baixo para cima (cores viz-s1, viz-s2, …). A legenda fica por cima, fora do gráfico;
+ * 2 px de intervalo entre as partes; o mês atual (ainda a meio) fica mais claro.
  */
-export function pairedColumnsHtml(rows, names) {
-  const W = 318, H = 128, top = 8;
-  const max = Math.max(1, ...rows.map((x) => Math.max(x.a, x.b)));
+const SERIES = ['viz-s1', 'viz-s2', 'viz-s3'];
+export function stackedColumnsHtml(rows, names) {
+  const W = 318, H = 132, top = 6, gap = 2;
+  const max = Math.max(1, ...rows.map((x) => x.parts.reduce((s, v) => s + v, 0)));
+  const usable = H - top - gap * (names.length - 1);
   const slot = W / rows.length;
-  const bar = Math.min(12, (slot - 6) / 2);
-  const y = (v) => H - (v / max) * (H - top);
+  const bar = Math.min(22, slot * 0.62);
   const cols = rows.map((row, i) => {
-    const cx = slot * i + slot / 2;
-    const a = row.a ? colPath(cx - bar - 1, bar, Math.min(y(row.a), H - 2), H) : '';
-    const b = row.b ? colPath(cx + 1, bar, Math.min(y(row.b), H - 2), H) : '';
-    return `<g data-tip="${row.tip}"><rect x="${slot * i}" y="0" width="${slot}" height="${H}" fill="transparent"/>${a ? `<path class="viz-a${row.current ? ' is-now' : ''}" d="${a}"/>` : ''}${b ? `<path class="viz-b${row.current ? ' is-now' : ''}" d="${b}"/>` : ''}</g>`;
+    const x0 = slot * i + (slot - bar) / 2;
+    const shown = row.parts.map((v, j) => ({ v, j })).filter((p) => p.v > 0);
+    let y = H;
+    const segs = shown.map((p, n) => {
+      const h = Math.max(1.5, (p.v / max) * usable);
+      const d = n === shown.length - 1 ? colPath(x0, bar, y - h, y) : `M${x0} ${y} V${y - h} H${x0 + bar} V${y} Z`;
+      y -= h + gap;
+      return `<path class="${SERIES[p.j]}${row.current ? ' is-now' : ''}" d="${d}"/>`;
+    }).join('');
+    return `<g data-tip="${row.tip}"><rect x="${slot * i}" y="0" width="${slot}" height="${H}" fill="transparent"/>${segs}</g>`;
   }).join('');
   return `
     <div class="viz" data-viz>
-      <div class="viz-legend"><span><i class="viz-a"></i>${names[0]}</span><span><i class="viz-b"></i>${names[1]}</span></div>
+      <div class="viz-legend">${names.map((n, j) => `<span><i class="${SERIES[j]}"></i>${n}</span>`).join('')}</div>
       <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${rows.map((x) => x.tip).join('; ')}" style="overflow:visible">
         <line x1="0" y1="${H}" x2="${W}" y2="${H}" class="viz-axis"/>
         ${cols}
@@ -154,7 +163,7 @@ export function pairedColumnsHtml(rows, names) {
  * Rótulos só no último ponto, no máximo e no mínimo; o resto aparece ao tocar.
  */
 export function lineChartHtml(rows, fmt) {
-  const W = 318, H = 132, top = 22, bottom = 8;
+  const W = 318, H = 132, top = 22, bottom = 18;
   const vals = rows.map((x) => x.value);
   let lo = Math.min(...vals), hi = Math.max(...vals);
   if (hi - lo < 1) { hi += 1; lo -= 1; }
@@ -168,8 +177,8 @@ export function lineChartHtml(rows, fmt) {
   const area = `${smoothPath(pts)} L${pts[last][0]} ${H} L${pts[0][0]} ${H} Z`;
   const labels = [...labelled].map((i) => {
     const anchor = i === last ? 'end' : i === 0 ? 'start' : 'middle';
-    const below = i === iMin && i !== iMax && i !== last && pts[i][1] + 16 < H - 6;
-    const dy = below ? 16 : -10;
+    const below = i === iMin && i !== iMax && i !== last && pts[i][1] + 14 <= H;
+    const dy = below ? 14 : -10;
     return `<text x="${anchor === 'end' ? Math.min(W, pts[i][0] + 6) : pts[i][0]}" y="${pts[i][1] + dy}" text-anchor="${anchor}" class="viz-label${i === last ? ' viz-label--strong' : ''}">${fmt(rows[i].value)}</text>`;
   }).join('');
   const hits = rows.map((x, i) => `<g data-tip="${x.tip}"><rect x="${slot * i}" y="0" width="${slot}" height="${H}" fill="transparent"/></g>`).join('');

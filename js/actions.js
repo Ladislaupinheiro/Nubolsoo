@@ -5,7 +5,7 @@
    sua responsabilidade (SRP): interpretar a ação, não executá-la.
    ========================================================= */
 
-import { amountsHidden, formatKz, setAmountsHidden, shiftMonth } from './core/format.js';
+import { amountsHidden, currentMonthKey, formatKz, setAmountsHidden, shiftMonth } from './core/format.js';
 import { STATE, UI, emptyFilter } from './core/state.js';
 import { applyPendingUpdate, hideUpdateBanner } from './app-update.js';
 import { exportData, importDataFromFile, snoozeBackupReminder, wipeAllData } from './data-io.js';
@@ -206,9 +206,23 @@ document.addEventListener('click', async (e) => {
   }
 
   if (action === 'bi-section') { UI.biSection = t.dataset.value; render(); return; }
-  if (action === 'bi-range') { UI.biRangeMonths = parseInt(t.dataset.value, 10); render(); return; }
-  if (action === 'bi-cat-month-prev') { UI.biCatMonth = shiftMonth(UI.biCatMonth, -1); render(); return; }
-  if (action === 'bi-cat-month-next') { UI.biCatMonth = shiftMonth(UI.biCatMonth, 1); render(); return; }
+  if (action === 'bi-month-prev') { UI.biMonth = shiftMonth(UI.biMonth, -1); render(); return; }
+  if (action === 'bi-month-next') { UI.biMonth = shiftMonth(UI.biMonth, 1); render(); return; }
+  if (action === 'bi-year-prev') { UI.biYear -= 1; render(); return; }
+  if (action === 'bi-year-next') { UI.biYear += 1; render(); return; }
+  // Uma categoria: abre por cima das Análises (voltar = ‹ no topo); o mês é o de onde se tocou.
+  if (action === 'bi-cat') { UI.biCat = t.dataset.cat; if (t.dataset.month) UI.biMonth = t.dataset.month; render(); window.scrollTo(0, 0); return; }
+  if (action === 'bi-cat-close') { UI.biCat = null; render(); window.scrollTo(0, 0); return; }
+  if (action === 'bi-cat-tx') {
+    const cat = t.dataset.cat, month = t.dataset.month;
+    setTab('transacoes');
+    UI.txAccount = null;
+    UI.txMonth = month;
+    UI.txFilter = { ...emptyFilter(), cats: [cat] };
+    render();
+    return;
+  }
+  if (action === 'bi-cat-plan') { UI.budgetMonth = currentMonthKey(); openBudgetCategorySheet(t.dataset.cat); return; }
 
   if (action === 'open-categories-sheet') { openCategoriesSheet(); return; }
   if (action === 'open-category-sheet') {

@@ -11,7 +11,8 @@
 
 import { SUPPORT_CAT } from '../core/constants.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
-import { netWorth, suggestCategory, catList } from '../core/finance-selectors.js';
+import { suggestCategory, catList } from '../core/finance-selectors.js';
+import { netWorthToday } from '../core/analysis.js';
 import { formatKz, formatKzCompact, localISO, monthShortLabel, shortDate, todayISO } from '../core/format.js';
 import {
   iconAlert, iconArrowOut, iconCheck, iconChevronRight, iconDoc, iconHeart, iconMessage, iconOver, iconPhone, iconPlus
@@ -104,7 +105,7 @@ function summaryHtml() {
       <div class="flow__top"><span>${label}${n ? ` <small>· ${plural(n, 'pessoa', 'pessoas')}</small>` : ''}</span><b class="${mine && v ? 'pos' : ''}">${formatKz(v)}</b></div>
       <div class="flow__bar"><i class="flow__fill ${mine ? 'flow__fill--in' : 'flow__fill--out'}" style="width:${v ? Math.max(1.5, (v / max) * 100) : 0}%"></i></div>
     </div>`;
-  const have = netWorth() + s.toMe;
+  const have = netWorthToday() + s.toMe;
   const share = s.toMe > 0 && have > 0 ? (s.toMe / have) * 100 : 0;
   const shareTxt = share < 1 ? 'menos de 1%' : `${Math.round(share)}%`;
   const answer = s.toMe > 0

@@ -31,6 +31,7 @@ export function setTab(tab) {
   UI.potId = null;
   UI.goalId = null;
   UI.txSearch = false;
+  UI.biCat = null;
   location.hash = '#/' + tab;
   render();
   window.scrollTo(0, 0);

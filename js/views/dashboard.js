@@ -10,7 +10,9 @@ import { MONTH_NAMES } from '../core/constants.js';
 import { kilapeTotals } from '../core/kilapes.js';
 import { currentYear, duePeople, supportYear } from '../core/people.js';
 import { el, escapeHtml, qs } from '../core/dom.js';
-import { accountBalance, monthBalanceSeries, monthExpense, monthForecast, monthIncome, netWorth, totalBalance } from '../core/finance-selectors.js';
+import { monthBalanceSeries } from '../core/finance-selectors.js';
+import { monthForecast, monthTotals, netWorthToday, totalBalanceOn } from '../core/analysis.js';
+import { balanceOn } from '../core/ledger.js';
 import { goalInfo, goalWarnings, maturityDays, potValue, totalSavings } from '../core/savings.js';
 import { amountsHidden, currentMonthKey, daysInMonth, formatKz, formatKzCompact, formatNum, localISO, shiftMonth } from '../core/format.js';
 import { iconCheck, iconChevronRight, iconPlus, iconShield } from '../core/icons.js';
@@ -33,9 +35,8 @@ let lastHeroBalance = null;
 
 /* ----------------------- Herói: quanto tens + o mês em linha ----------------------- */
 function heroEl(mKey) {
-  const bal = totalBalance();
-  const inc = monthIncome(mKey);
-  const exp = monthExpense(mKey);
+  const bal = totalBalanceOn();
+  const { income: inc, spend: exp } = monthTotals(mKey);
   const monthName = MONTH_NAMES[Number(mKey.slice(5, 7)) - 1].toLowerCase();
   const saved = totalSavings();
   const days = daysInMonth(mKey);
@@ -47,7 +48,7 @@ function heroEl(mKey) {
 
   const hero = el(`
     <section class="hero hero--accent" aria-label="Resumo">
-      <div class="hero__top"><span>Quanto tens</span>${saved > 0 ? `<span>Com o guardado ${formatKzCompact(netWorth())}</span>` : ''}</div>
+      <div class="hero__top"><span>Quanto tens</span>${saved > 0 ? `<span>Com o guardado ${formatKzCompact(netWorthToday())}</span>` : ''}</div>
       <div class="hero__value"><span class="cur">Kz</span><span data-hero-value>${bal < 0 ? '−' : ''}${formatNum(Math.abs(bal))}</span></div>
       ${quiet ? `<div class="hero__sub">Ainda sem movimentos em ${monthName}.</div>` : `
       <div class="hero__split">
@@ -213,7 +214,8 @@ function goalsSection() {
 function leftoverCard(mKey) {
   const months = [5, 4, 3, 2, 1, 0].map((i) => shiftMonth(mKey, -i));
   const rows = months.map((k) => {
-    const inc = monthIncome(k), exp = monthExpense(k), v = inc - exp;
+    const { income: inc, spend: exp } = monthTotals(k);
+    const v = inc - exp;
     const name = MONTH_NAMES[Number(k.slice(5, 7)) - 1];
     return {
       label: monthShort(k), value: v, current: k === mKey,
@@ -238,7 +240,7 @@ function accountsSection() {
   frag.appendChild(el(`<div class="section-head"><h2>Contas</h2><a href="#" data-action="open-accounts-sheet">Gerir</a></div>`));
   const strip = el(`<div class="acc-strip"></div>`);
   STATE.accounts.forEach((a) => {
-    const bal = accountBalance(a.id);
+    const bal = balanceOn(a.id);
     strip.appendChild(el(`
       <button type="button" class="acc-card" data-action="open-accounts-sheet">
         <div class="acc-card__top">${accountDotHtml(a, 'sm')}<span>${escapeHtml(a.name)}</span></div>

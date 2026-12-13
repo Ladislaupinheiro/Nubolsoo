@@ -6,7 +6,9 @@ import { accountIconKey, catIconSvg } from '../core/cat-icons.js';
 import { ADJUST_CAT, CATEGORY_PALETTE, MONTH_NAMES } from '../core/constants.js';
 import { colorVar, tintStyle } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
-import { accountBalance, accountById, isAdjust, totalBalance } from '../core/finance-selectors.js';
+import { accountById, isAdjust } from '../core/finance-selectors.js';
+import { totalBalanceOn } from '../core/analysis.js';
+import { balanceOn } from '../core/ledger.js';
 import { formatKz } from '../core/format.js';
 import { iconCheck, iconOver, iconPlus, iconSwap } from '../core/icons.js';
 import { STATE, loadState } from '../core/state.js';
@@ -25,7 +27,7 @@ export function accountDotHtml(acc, size) {
 const shortDate = (iso) => `${Number(iso.slice(8, 10))} ${MONTH_NAMES[Number(iso.slice(5, 7)) - 1].slice(0, 3).toLowerCase()}`;
 
 function accountRow(acc, share) {
-  const bal = accountBalance(acc.id);
+  const bal = balanceOn(acc.id);
   const sub = [ACCOUNT_TYPES[acc.type] || 'Conta', share !== null ? pctLabel(share) : ''].filter(Boolean).join(' · ');
   return `
     <div class="list-item" data-action="open-account-sheet" data-id="${acc.id}" role="button" tabindex="0">
@@ -39,8 +41,8 @@ function accountRow(acc, share) {
 }
 
 export function openAccountsSheet() {
-  const total = totalBalance();
-  const bals = STATE.accounts.map((a) => ({ a, bal: accountBalance(a.id) }));
+  const total = totalBalanceOn();
+  const bals = STATE.accounts.map((a) => ({ a, bal: balanceOn(a.id) }));
   const positive = bals.filter((x) => x.bal > 0);
   const sumPos = positive.reduce((s, x) => s + x.bal, 0);
   const parts = foldParts(positive.map((x) => ({ key: x.a.id, label: escapeHtml(x.a.name), value: x.bal, color: colorVar(x.a.color || CATEGORY_PALETTE[0]) })));
@@ -118,7 +120,7 @@ export function openAccountSheet(existing) {
     <form class="stack" id="accountForm">
       ${existing ? `
       <div class="acc-today">
-        <div><span>Saldo hoje</span><b class="${accountBalance(existing.id) < 0 ? 'is-bad' : ''}">${formatKz(accountBalance(existing.id))}</b></div>
+        <div><span>Saldo hoje</span><b class="${balanceOn(existing.id) < 0 ? 'is-bad' : ''}">${formatKz(balanceOn(existing.id))}</b></div>
         <button type="button" class="btn btn-sm" data-action="tx-check" data-from="accounts" data-id="${existing.id}">Conferir saldo</button>
       </div>` : ''}
       <div class="field">
