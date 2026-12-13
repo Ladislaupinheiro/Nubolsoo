@@ -22,6 +22,7 @@ import { openSettingsSheet, setTab, toggleTopMenu } from './views/nav.js';
 import { openFilterSheet } from './views/transactions.js';
 import { openCheckSheet, openTransactionSheet, openTransferSheet, repeatTransaction } from './views/tx-form.js';
 import { openBudgetPlanSheet } from './views/budget.js';
+import { openTodoSheet } from './views/dashboard.js';
 import {
   deletePerson, openEntrySheet, openForgiveSheet, openLoanTermsSheet, openPerson, openPersonEditSheet, openRegisterSheet,
   openRemindSheet, openSettleSheet, openSplitSheet
@@ -44,6 +45,8 @@ document.addEventListener('click', async (e) => {
   if (action === 'nav') { e.preventDefault(); setTab(t.dataset.tab); return; }
   if (action === 'nav-more') { e.preventDefault(); closeSheet(); UI.tab = t.dataset.tab; UI.personId = null; UI.potId = null; UI.goalId = null; location.hash = '#/' + UI.tab; render(); window.scrollTo(0, 0); return; }
   if (action === 'close-sheet') { closeSheet(); return; }
+  // Botões dentro de uma folha que levam a outro sítio (ex.: "O que tens de tratar"): fecham-na primeiro.
+  if (t.hasAttribute('data-close-sheet') && qs('#sheetOverlay')) closeSheet();
 
   if (action === 'open-tx-sheet') {
     const tx = t.dataset.id ? STATE.transactions.find((x) => x.id === t.dataset.id) : null;
@@ -107,6 +110,11 @@ document.addEventListener('click', async (e) => {
   if (action === 'budget-cat') { UI.budgetCat = t.dataset.cat; render(); window.scrollTo(0, 0); return; }
   if (action === 'budget-cat-close') { UI.budgetCat = null; render(); window.scrollTo(0, 0); return; }
 
+
+  // Início
+  if (action === 'todo-all') { openTodoSheet(); return; }
+  if (action === 'in-account') { UI.txAccount = t.dataset.id; UI.txLimit = 80; setTab('transacoes'); return; }
+  if (action === 'in-budget-cat') { setTab('orcamento'); UI.budgetCat = t.dataset.cat; render(); return; }
 
   if (action === 'pay-occurrence') {
     const { id, date } = t.dataset;

@@ -82,19 +82,6 @@ export function tileHtml(x, size = '') {
   return `<div class="cat-dot${size ? ' cat-dot--' + size : ''}" style="${tintStyle(c)}">${catIconSvg(itemIcon(x))}</div>`;
 }
 
-/** Anel de progresso (0–100). `inner`: HTML no centro (ícone ou %). */
-export function ringHtml(pct, color, inner, big) {
-  const p = Math.max(0, Math.min(100, pct));
-  return `
-    <div class="ring${big ? ' ring--lg' : ''}" style="--c:${colorVar(color)}">
-      <svg class="ring__svg" viewBox="0 0 44 44" aria-hidden="true">
-        <circle class="ring__track" cx="22" cy="22" r="19"/>
-        <circle class="ring__bar" cx="22" cy="22" r="19" pathLength="100" style="--off:${100 - p}"/>
-      </svg>
-      <div class="ring__in">${inner}</div>
-    </div>`;
-}
-
 const AVAIL_WORD = { hand: 'à mão', locked: 'preso', swing: 'pode oscilar' };
 
 function investSubHtml(p) {
@@ -131,8 +118,8 @@ function goalNote(goal, g) {
   return `${of} · sem prazo`;
 }
 
-/** Linha de uma meta: barra com o traço de "hoje" (onde devias estar), cor pelo estado. */
-function goalRowHtml(goal) {
+/** Linha de uma meta: barra com o traço de "hoje" (onde devias estar), cor pelo estado. Também no Início. */
+export function goalRowHtml(goal) {
   const g = goalInfo(goal);
   const warn = goalWarnings(goal).length ? `<span class="sv-flag" aria-label="Tem avisos">${iconAlert}</span>` : '';
   const status = g.status === 'late' ? 'over' : g.status === 'behind' ? 'ahead' : 'ok';

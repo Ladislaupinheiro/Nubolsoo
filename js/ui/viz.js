@@ -60,12 +60,47 @@ export function monthLineSvg(values, days, forecast, opts = {}) {
 }
 
 /**
+ * O mês no herói do Início: o saldo de cada dia até hoje (cheio) e o previsto até ao fim (tracejado), com um
+ * ponto em cada conta fixa por marcar. Desenhado na cor de tinta do herói (lima), por isso as cores vêm em opts.
+ * real: [saldo no início do mês, fim do dia 1, …, fim de hoje]; future: [{ day, value }] de amanhã até ao último dia;
+ * marks: [{ day, value }]; opts: { days, ink, fill, aria, endLabel, lowLabel }.
+ */
+export function heroMonthHtml(real, future, marks, opts = {}) {
+  const W = 318, H = 92, top = 18, bottom = 8;
+  const days = opts.days;
+  const all = real.concat(future.map((f) => f.value));
+  let lo = Math.min(...all), hi = Math.max(...all);
+  if (lo > 0 && hi > 0) lo = Math.min(lo, hi - (hi - lo) * 1.25); // um pouco de ar por baixo
+  if (hi - lo < 1) { hi += 1; lo -= 1; }
+  const x = (d) => Math.round((d / days) * W * 10) / 10;
+  const y = (v) => Math.round((top + (1 - (v - lo) / (hi - lo)) * (H - top - bottom)) * 10) / 10;
+  const t = real.length - 1;
+  const pts = real.map((v, d) => [x(d), y(v)]);
+  const fut = future.length ? `M${x(t)} ${y(real[t])} ${future.map((f) => `L${x(f.day)} ${y(f.value)}`).join(' ')}` : '';
+  const ink = opts.ink, fill = opts.fill;
+  const zero = lo < 0 && hi > 0 ? `<line x1="0" y1="${y(0)}" x2="${W}" y2="${y(0)}" stroke="${ink}" stroke-opacity=".35" stroke-width="1" stroke-dasharray="2 3"/>` : '';
+  const end = future.length ? future[future.length - 1] : null;
+  const endLabel = end && opts.endLabel ? `<text x="${W}" y="${Math.max(11, y(end.value) - 9)}" text-anchor="end" fill="${ink}" font-size="11" font-weight="800">${opts.endLabel}</text>` : '';
+  return `
+    <svg class="viz-hero" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${opts.aria || ''}" style="overflow:visible">
+      ${zero}
+      ${t < days ? `<line x1="${x(t)}" y1="0" x2="${x(t)}" y2="${H}" stroke="${ink}" stroke-opacity=".22" stroke-width="1"/>` : ''}
+      <path d="${smoothPath(pts)}" fill="none" stroke="${ink}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      ${fut ? `<path d="${fut}" fill="none" stroke="${ink}" stroke-opacity=".6" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round"/>` : ''}
+      ${marks.map((m) => `<circle cx="${x(m.day)}" cy="${y(m.value)}" r="3.5" fill="${fill}" stroke="${ink}" stroke-width="2"/>`).join('')}
+      <circle cx="${x(t)}" cy="${y(real[t])}" r="5" fill="${ink}" stroke="${fill}" stroke-width="2"/>
+      ${endLabel}
+    </svg>`;
+}
+
+/**
  * Colunas acima/abaixo de zero (ex.: "Quanto sobrou por mês?").
  * rows: [{ label, value, tip, current, bad }]. `fmt(v)` formata os rótulos curtos.
  * `bad` pinta a coluna como problema (ex.: mês acima do limite).
  * opts.ref = valor de uma linha de referência tracejada (ex.: o limite) — a legenda fica fora do gráfico.
  * opts.spend = são gastos: colunas na cor do texto (o verde fica para o que é bom).
  * opts.lines = outras linhas de referência [{ value, cls }] (ex.: o que as metas pedem) — legenda fora do gráfico.
+ * row.proj = a coluna é uma previsão (ex.: como deve acabar o mês): contorno tracejado e rótulo com ≈.
  */
 export function divergingColumnsHtml(rows, fmt, opts = {}) {
   const ref = opts.ref > 0 ? opts.ref : 0;
@@ -92,9 +127,9 @@ export function divergingColumnsHtml(rows, fmt, opts = {}) {
     const d = !h ? '' : neg
       ? `M${x0} ${base} H${x1} V${base + h - rr} Q${x1} ${base + h} ${x1 - rr} ${base + h} H${x0 + rr} Q${x0} ${base + h} ${x0} ${base + h - rr} Z`
       : `M${x0} ${base} V${base - h + rr} Q${x0} ${base - h} ${x0 + rr} ${base - h} H${x1 - rr} Q${x1} ${base - h} ${x1} ${base - h + rr} V${base} Z`;
-    const cls = neg || row.bad ? 'viz-col viz-col--neg' : row.current ? 'viz-col viz-col--now' : 'viz-col';
+    const cls = row.proj ? (neg ? 'viz-col viz-col--proj viz-col--proj-neg' : 'viz-col viz-col--proj') : neg || row.bad ? 'viz-col viz-col--neg' : row.current ? 'viz-col viz-col--now' : 'viz-col';
     const label = labelled.has(i) && row.value
-      ? `<text x="${cx}" y="${neg ? base + h + 14 : base - h - 6}" text-anchor="middle" class="viz-label${row.current ? ' viz-label--strong' : ''}${ref || lines.length ? ' viz-halo' : ''}">${fmt(row.value)}</text>`
+      ? `<text x="${cx}" y="${neg ? base + h + 14 : base - h - 6}" text-anchor="middle" class="viz-label${row.current ? ' viz-label--strong' : ''}${ref || lines.length ? ' viz-halo' : ''}">${row.proj ? '≈ ' : ''}${fmt(row.value)}</text>`
       : '';
     // Alvo de toque: a faixa inteira do mês (maior que a barra).
     return `<g data-tip="${row.tip}"><rect x="${slot * i}" y="0" width="${slot}" height="${H}" fill="transparent"/>${d ? `<path class="${cls}" d="${d}"/>` : ''}${label}</g>`;
