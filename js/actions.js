@@ -6,7 +6,7 @@
    ========================================================= */
 
 import { amountsHidden, formatKz, setAmountsHidden, shiftMonth } from './core/format.js';
-import { STATE, UI } from './core/state.js';
+import { STATE, UI, emptyFilter } from './core/state.js';
 import { applyPendingUpdate, hideUpdateBanner } from './app-update.js';
 import { exportData, importDataFromFile, snoozeBackupReminder, wipeAllData } from './data-io.js';
 import { render } from './router.js';
@@ -19,15 +19,19 @@ import { openProfileSheet } from './views/profile.js';
 import { openCategoriesSheet, openCategorySheet } from './views/categories.js';
 import { openSecuritySheet, openPinFormSheet, showLockScreen } from './views/security-sheet.js';
 import { openSettingsSheet, setTab, toggleTopMenu } from './views/nav.js';
-import { openTransactionSheet } from './views/transactions.js';
+import { openFilterSheet } from './views/transactions.js';
+import { openCheckSheet, openTransactionSheet, openTransferSheet, repeatTransaction } from './views/tx-form.js';
 import { openBudgetCategorySheet, openBudgetPlanSheet } from './views/budget.js';
-import { deletePerson, openDueSheet, openEntrySheet, openKilapePerson, openNewKilapeSheet, openPersonEditSheet, openSettleSheet } from './views/kilapes.js';
+import {
+  deletePerson, openEntrySheet, openForgiveSheet, openLoanTermsSheet, openPerson, openPersonEditSheet, openRegisterSheet,
+  openRemindSheet, openSettleSheet, openSplitSheet
+} from './views/people.js';
 import {
   deleteGoal, deletePot, openGoal, openGoalSaveSheet, openGoalSheet, openLinkPotSheet, openPot, openPotGoalSheet,
   openPotMoveEditSheet, openPotMoveSheet, openPotSheet, setFutureView
 } from './views/savings.js';
 import { loadState } from './core/state.js';
-import { openAccountsSheet, openAccountSheet, openAdjustInfoSheet, openAdjustSheet, openTransferSheet } from './views/accounts.js';
+import { openAccountsSheet, openAccountSheet, openAdjustInfoSheet } from './views/accounts.js';
 import { openRecurringFormSheet, openSettleOccurrenceSheet } from './views/recurring.js';
 import { isOccurrencePaid, settleOccurrence, unsettleOccurrence } from './core/recurring.js';
 
@@ -37,12 +41,14 @@ document.addEventListener('click', async (e) => {
   const action = t.dataset.action;
 
   if (action === 'nav') { e.preventDefault(); setTab(t.dataset.tab); return; }
-  if (action === 'nav-more') { e.preventDefault(); closeSheet(); UI.tab = t.dataset.tab; UI.kilapePerson = null; UI.potId = null; UI.goalId = null; location.hash = '#/' + UI.tab; render(); window.scrollTo(0, 0); return; }
+  if (action === 'nav-more') { e.preventDefault(); closeSheet(); UI.tab = t.dataset.tab; UI.personId = null; UI.potId = null; UI.goalId = null; location.hash = '#/' + UI.tab; render(); window.scrollTo(0, 0); return; }
   if (action === 'close-sheet') { closeSheet(); return; }
 
   if (action === 'open-tx-sheet') {
     const tx = t.dataset.id ? STATE.transactions.find((x) => x.id === t.dataset.id) : null;
-    if (tx && tx.kind === 'adjust') openAdjustInfoSheet(tx); else openTransactionSheet(tx);
+    if (tx && tx.kind === 'adjust') openAdjustInfoSheet(tx);
+    else if (tx && tx.forgiveId) openEntrySheet(tx.forgiveId); // apoio de um kilape perdoado: edita-se pelo perdão
+    else openTransactionSheet(tx, null, t.dataset.account ? { accountId: t.dataset.account } : null);
     return;
   }
   if (action === 'delete-tx') {
@@ -62,8 +68,36 @@ document.addEventListener('click', async (e) => {
   }
   if (action === 'tx-month-prev') { UI.txMonth = shiftMonth(UI.txMonth, -1); render(); return; }
   if (action === 'tx-month-next') { UI.txMonth = shiftMonth(UI.txMonth, 1); render(); return; }
-  if (action === 'tx-filter-type') { UI.txType = t.dataset.value; render(); return; }
-  if (action === 'tx-category') { UI.txCategory = t.dataset.value; if (UI.txCategory !== 'all') UI.txType = 'all'; render(); return; }
+  // Movimentos: conta, filtros, pesquisa e as ações de um movimento
+  if (action === 'tx-account') { UI.txAccount = t.dataset.id || null; UI.txLimit = 80; render(); return; }
+  if (action === 'tx-filters') { openFilterSheet(); return; }
+  if (action === 'tx-quick') {
+    const types = UI.txFilter.types;
+    UI.txFilter = { ...UI.txFilter, types: types.includes(t.dataset.type) ? types.filter((k) => k !== t.dataset.type) : [...types, t.dataset.type] };
+    UI.txLimit = 80;
+    render();
+    return;
+  }
+  if (action === 'tx-clear-filters') { UI.txFilter = emptyFilter(); UI.txLimit = 80; render(); return; }
+  if (action === 'tx-more') { UI.txLimit += 80; render(); return; }
+  if (action === 'tx-search') { UI.txSearch = true; UI.txLimit = 80; render(); window.scrollTo(0, 0); return; }
+  if (action === 'tx-search-close') { UI.txSearch = false; UI.txLimit = 80; render(); window.scrollTo(0, 0); return; }
+  if (action === 'tx-find') {
+    closeSheet();
+    UI.tab = 'transacoes'; UI.txSearch = true; UI.txQuery = t.dataset.q || ''; UI.txLimit = 80;
+    location.hash = '#/transacoes';
+    render();
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (action === 'tx-repeat') { const tx = STATE.transactions.find((x) => x.id === t.dataset.id); if (tx) repeatTransaction(tx); return; }
+  if (action === 'tx-split') { const tx = STATE.transactions.find((x) => x.id === t.dataset.id); if (tx) openSplitSheet(tx); return; }
+  if (action === 'tx-check') { openCheckSheet(t.dataset.id, { from: t.dataset.from }); return; }
+  if (action === 'open-transfer') {
+    const tr = t.dataset.id ? STATE.transfers.find((x) => x.id === t.dataset.id) : null;
+    openTransferSheet(tr, { from: t.dataset.from });
+    return;
+  }
 
   if (action === 'budget-month-prev') { UI.budgetMonth = shiftMonth(UI.budgetMonth, -1); render(); return; }
   if (action === 'budget-month-next') { UI.budgetMonth = shiftMonth(UI.budgetMonth, 1); render(); return; }
@@ -91,15 +125,21 @@ document.addEventListener('click', async (e) => {
   if (action === 'bills-month-prev') { UI.billsMonth = shiftMonth(UI.billsMonth, -1); render(); return; }
   if (action === 'bills-month-next') { UI.billsMonth = shiftMonth(UI.billsMonth, 1); render(); return; }
 
-  // Kilapes
-  if (action === 'new-kilape') { openNewKilapeSheet({ personId: t.dataset.personId }); return; }
-  if (action === 'open-kilape-person') { openKilapePerson(t.dataset.id); return; }
-  if (action === 'kilape-settle') { openSettleSheet(t.dataset.id); return; }
-  if (action === 'kilape-due') { openDueSheet(t.dataset.id); return; }
+  // Pessoas: kilapes e apoio
+  if (action === 'pp-register') { openRegisterSheet({ kind: t.dataset.kind, personId: t.dataset.personId }); return; }
+  if (action === 'open-person') { openPerson(t.dataset.id); return; }
+  if (action === 'pp-settle') { openSettleSheet(t.dataset.id); return; }
+  if (action === 'pp-forgive') { openForgiveSheet(t.dataset.id); return; }
+  if (action === 'pp-split') { openSplitSheet(); return; }
+  if (action === 'pp-remind') { openRemindSheet(t.dataset.id, 'remind'); return; }
+  if (action === 'pp-statement') { openRemindSheet(t.dataset.id, 'statement'); return; }
+  if (action === 'loan-terms') { openLoanTermsSheet(t.dataset.id); return; }
   if (action === 'edit-kilape-entry') { openEntrySheet(t.dataset.id); return; }
   if (action === 'edit-person') { openPersonEditSheet(t.dataset.id); return; }
   if (action === 'delete-person') { await deletePerson(t.dataset.id); return; }
-  if (action === 'kilapes-toggle-settled') { UI.kilapesShowSettled = !UI.kilapesShowSettled; render(); return; }
+  if (action === 'people-filter') { UI.peopleFilter = t.dataset.f; render(); return; }
+  if (action === 'person-show-all') { UI.personShowAll = true; render(); return; }
+  if (action === 'pp-scroll-support') { const s = document.getElementById('ppApoio'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
 
   // Futuro: metas (destino) e aplicações (veículo)
   if (action === 'future-view') { setFutureView(t.dataset.view); return; }
@@ -138,14 +178,12 @@ document.addEventListener('click', async (e) => {
     }
     return;
   }
-  if (action === 'open-transfer-sheet') { openTransferSheet(); return; }
-  if (action === 'adjust-balance') { openAdjustSheet(t.dataset.id); return; }
   if (action === 'delete-transfer') {
     if (await askConfirm('Eliminar esta transferência?', 'Eliminar', true, 'Os saldos das duas contas voltam ao que eram.')) {
       await DB.delete('transfers', t.dataset.id);
       await loadState();
       closeSheet();
-      openAccountsSheet();
+      if (t.dataset.from === 'accounts') openAccountsSheet();
       render();
       showToast('Transferência eliminada');
     }

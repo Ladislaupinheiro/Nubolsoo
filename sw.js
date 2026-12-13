@@ -1,7 +1,7 @@
 /* =========================================================
    sw.js — Service Worker (cache-first, app shell offline)
    ========================================================= */
-const CACHE_NAME = 'nubolso-v52';
+const CACHE_NAME = 'nubolso-v55';
 const APP_SHELL = [
   './',
   './index.html',
@@ -24,6 +24,8 @@ const APP_SHELL = [
   './js/core/finance-selectors.js',
   './js/core/budget.js',
   './js/core/kilapes.js',
+  './js/core/people.js',
+  './js/core/ledger.js',
   './js/core/savings.js',
   './js/core/recurring.js',
   './js/core/icons.js',
@@ -41,10 +43,11 @@ const APP_SHELL = [
   './js/views/security-sheet.js',
   './js/views/dashboard.js',
   './js/views/transactions.js',
+  './js/views/tx-form.js',
   './js/views/budget.js',
   './js/views/fab.js',
   './js/views/bills.js',
-  './js/views/kilapes.js',
+  './js/views/people.js',
   './js/views/savings.js',
   './js/views/form-parts.js',
   './js/views/bi.js',

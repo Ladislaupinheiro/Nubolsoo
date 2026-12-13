@@ -15,11 +15,31 @@ import { iconCheck, iconOver } from '../core/icons.js';
 import { UI } from '../core/state.js';
 import { monthNavHtml } from '../ui/widgets.js';
 import { divergingColumnsHtml, foldParts, lineChartHtml, pairedColumnsHtml, pctLabel, segmentBarHtml, waterfallHtml, wireTips } from '../ui/viz.js';
-import { balanceCard } from './transactions.js';
 
 const SECTIONS = [['mes', 'Este mês'], ['evolucao', 'Evolução']];
 const monthName = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1];
 const short = (v) => formatKzCompact(v).replace('Kz ', '');
+
+/* ----------------------- Entrou mais do que saiu? ----------------------- */
+function balanceCard(mKey, inc, exp) {
+  const max = Math.max(inc, exp) || 1;
+  const net = inc - exp;
+  const now = mKey === currentMonthKey();
+  const answer = net >= 0
+    ? `<p class="flow__answer">${iconCheck}<span><b>Sim.</b> ${now ? 'Até agora sobram' : 'Sobraram'} <b>${formatKz(net)}</b>${inc > 0 && net > 0 ? `, ${Math.round((net / inc) * 100)}% do que entrou` : ''}.</span></p>`
+    : `<p class="flow__answer flow__answer--bad">${iconOver}<span><b>Não.</b> ${now ? 'Até agora saíram' : 'Saíram'} mais <b>${formatKz(-net)}</b> do que entraram.</span></p>`;
+  const row = (label, v, cls) => `
+    <div class="flow__row">
+      <div class="flow__top"><span>${label}</span><b class="${cls === 'in' ? 'pos' : ''}">${cls === 'in' ? '+' : '−'}${formatKz(v)}</b></div>
+      <div class="flow__bar"><i class="flow__fill ${cls === 'in' ? 'flow__fill--in' : 'flow__fill--out'}" style="width:${v ? Math.max(1.5, (v / max) * 100) : 0}%"></i></div>
+    </div>`;
+  return el(`
+    <section class="card">
+      <div class="card-head"><h2>Entrou mais do que saiu?</h2></div>
+      <div class="flow">${row('Entrou', inc, 'in')}${row('Saiu', exp, 'out')}</div>
+      ${answer}
+    </section>`);
+}
 
 export function renderBI(main) {
   const wrap = el(`<div class="stack"></div>`);

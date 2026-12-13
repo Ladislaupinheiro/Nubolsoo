@@ -6,21 +6,28 @@ import { DEFAULT_EXPENSE_CATS, DEFAULT_INCOME_CATS } from './constants.js';
 import { currentMonthKey } from './format.js';
 
 /* ----------------------- Estado global ----------------------- */
+/** Filtros de Movimentos sem nada escolhido (período = o mês do ecrã). */
+export const emptyFilter = () => ({ period: 'month', from: '', to: '', types: [], cats: [], min: 0, max: 0 });
+
 export let STATE = { transactions: [], budgetPlans: [], goals: [], savings: [], savingMoves: [], categories: [], security: null, kilapes: [], people: [], accounts: [], transfers: [], recurring: [], backup: null, profile: { name: '', photo: null } };
 
 export let UI = {
   tab: 'dashboard',
   txMonth: currentMonthKey(),
-  txType: 'all',
+  txAccount: null,        // Movimentos de uma só conta (null = todas)
+  txFilter: emptyFilter(),
+  txLimit: 80,            // quantos movimentos mostrar antes de "Ver mais"
+  txSearch: false,
   txQuery: '',
-  txCategory: 'all',
+  txSearchFrom: 'all',    // pesquisa: 'all' (sempre), 'year' ou 'month'
   budgetMonth: currentMonthKey(),
   billsMonth: currentMonthKey(),
   biSection: 'mes',
   biCatMonth: currentMonthKey(),
   biRangeMonths: 6,
-  kilapePerson: null,
-  kilapesShowSettled: false,
+  personId: null,
+  peopleFilter: 'todos',
+  personShowAll: false,
   potId: null,
   goalId: null,
   futureView: 'metas',

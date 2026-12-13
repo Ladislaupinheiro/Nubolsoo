@@ -2,12 +2,13 @@
    views/dashboard.js — Início (identidade "Noite expressiva").
    Ordem: "quanto tenho?" (herói em lima, com o mês em linha e a previsão) → "o que tenho de fazer?"
    (cartões Para tratar) → "estou dentro do plano?" (barras com o traço de hoje) → metas →
-   "quanto sobrou por mês?" → contas e kilapes.
+   "quanto sobrou por mês?" → contas e pessoas.
    Cada cartão com gráfico tem como título a pergunta a que responde.
    ========================================================= */
 
 import { MONTH_NAMES } from '../core/constants.js';
-import { kilapeTotals, openPeople } from '../core/kilapes.js';
+import { kilapeTotals } from '../core/kilapes.js';
+import { currentYear, duePeople, supportYear } from '../core/people.js';
 import { el, escapeHtml, qs } from '../core/dom.js';
 import { accountBalance, monthBalanceSeries, monthExpense, monthForecast, monthIncome, netWorth, totalBalance } from '../core/finance-selectors.js';
 import { goalInfo, goalWarnings, maturityDays, potValue, totalSavings } from '../core/savings.js';
@@ -16,10 +17,11 @@ import { iconCheck, iconChevronRight, iconPlus, iconShield } from '../core/icons
 import { monthItems } from '../core/recurring.js';
 import { backupReminderDue } from '../data-io.js';
 import { STATE } from '../core/state.js';
-import { avatarHtml, catDotHtml, countUp } from '../ui/widgets.js';
+import { catDotHtml, countUp } from '../ui/widgets.js';
 import { divergingColumnsHtml, monthLineSvg, wireTips } from '../ui/viz.js';
 import { colorVar } from '../core/colors.js';
 import { accountDotHtml } from './accounts.js';
+import { personAvatarHtml } from './people.js';
 import { goalsInOrder, ringHtml, tileHtml } from './savings.js';
 import { budgetOverview } from '../core/budget.js';
 import { meterHtml } from './budget.js';
@@ -106,16 +108,17 @@ function todoItems(mKey) {
       button: `<button type="button" class="btn btn-accent btn-sm btn-block" data-action="pay-occurrence" data-id="${rule.id}" data-date="${date}">${income ? 'Recebi' : 'Paguei'}</button>`
     });
   });
-  // Kilapes com prazo nos próximos 7 dias (ou já atrasados)
-  openPeople().filter((x) => x.days !== null && x.days <= 7).forEach(({ person: p, balance, days }) => {
+  // Kilapes com prazo (ou prestação) nos próximos 7 dias, ou já atrasados
+  duePeople(7).forEach(({ person: p, balance, due }) => {
     const owesMe = balance > 0;
+    const days = due.days;
     items.push({
       rank: days < 0 ? 1 : 4,
-      tile: avatarHtml(p.photo, p.name),
-      badge: days < 0 ? badge('ATRASADO', 'bad') : days === 0 ? badge('HOJE', 'warn') : badge(inDays(days)),
-      title: owesMe ? `${escapeHtml(p.name)} deve-te` : `Deves a ${escapeHtml(p.name)}`,
-      value: formatKz(Math.abs(balance)),
-      button: `<button type="button" class="btn btn-sm btn-block" data-action="open-kilape-person" data-id="${p.id}">Ver kilape</button>`
+      tile: personAvatarHtml(p),
+      badge: days < 0 ? badge(due.plan ? 'PRESTAÇÃO ATRASADA' : 'ATRASADO', 'bad') : days === 0 ? badge('HOJE', 'warn') : badge(inDays(days)),
+      title: due.plan ? (owesMe ? `Prestação de ${escapeHtml(p.name)}` : `Tua prestação a ${escapeHtml(p.name)}`) : owesMe ? `${escapeHtml(p.name)} deve-te` : `Deves a ${escapeHtml(p.name)}`,
+      value: formatKz(due.plan ? due.plan.nextAmount : Math.abs(balance)),
+      button: `<button type="button" class="btn btn-sm btn-block" data-action="open-person" data-id="${p.id}">Ver</button>`
     });
   });
   // Aplicações a vencer (7 dias) ou vencidas há pouco
@@ -229,7 +232,7 @@ function leftoverCard(mKey) {
   return card;
 }
 
-/* ----------------------- Contas e kilapes ----------------------- */
+/* ----------------------- Contas e pessoas ----------------------- */
 function accountsSection() {
   const frag = document.createDocumentFragment();
   frag.appendChild(el(`<div class="section-head"><h2>Contas</h2><a href="#" data-action="open-accounts-sheet">Gerir</a></div>`));
@@ -247,16 +250,15 @@ function accountsSection() {
   return frag;
 }
 
-function kilapesCard() {
-  if (!openPeople().length) return null;
+function peopleCard() {
   const { toMe, byMe } = kilapeTotals();
+  const sup = supportYear().total;
+  if (!toMe && !byMe && !sup) return null;
+  const cell = (l, v) => `<div><div class="t-foot">${l}</div><div class="kv-num">${formatKz(v)}</div></div>`;
   return el(`
-    <section class="card" data-action="nav" data-tab="kilapes" role="button" aria-label="Abrir kilapes">
-      <div class="card-head"><h2>Kilapes</h2><span class="card-head__link">Ver</span></div>
-      <div class="grid-2">
-        <div><div class="t-foot">Devem-te</div><div class="kv-num">${formatKz(toMe)}</div></div>
-        <div><div class="t-foot">Deves</div><div class="kv-num">${formatKz(byMe)}</div></div>
-      </div>
+    <section class="card" data-action="nav" data-tab="pessoas" role="button" aria-label="Abrir Pessoas">
+      <div class="card-head"><h2>Pessoas</h2><span class="card-head__link">Ver</span></div>
+      <div class="grid-2">${toMe || byMe ? cell('Devem-te', toMe) + cell('Deves', byMe) : ''}${sup ? cell(`Apoiaste em ${currentYear()}`, sup) : ''}</div>
     </section>`);
 }
 
@@ -315,6 +317,6 @@ export function renderDashboard(main) {
   if (left) wrap.appendChild(left);
 
   wrap.appendChild(accountsSection());
-  const kp = kilapesCard();
-  if (kp) wrap.appendChild(kp);
+  const pp = peopleCard();
+  if (pp) wrap.appendChild(pp);
 }

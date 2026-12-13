@@ -7,7 +7,8 @@
 import { budgetOverview } from '../core/budget.js';
 import { currentMonthKey } from '../core/format.js';
 import { iconArrowIn, iconArrowOut, iconPie, iconPlus } from '../core/icons.js';
-import { personBalance, personById } from '../core/kilapes.js';
+import { personBalance } from '../core/kilapes.js';
+import { personById } from '../core/people.js';
 import { goalById, potById } from '../core/savings.js';
 import { UI } from '../core/state.js';
 import { qs } from '../core/dom.js';
@@ -16,19 +17,20 @@ import { qs } from '../core/dom.js';
 function fabSpec() {
   switch (UI.tab) {
     case 'dashboard':
-    case 'transacoes':
       return { action: 'open-tx-sheet', label: 'Movimento', icon: iconPlus };
+    case 'transacoes': // numa conta, o movimento novo já vem com ela escolhida
+      return { action: 'open-tx-sheet', label: 'Movimento', icon: iconPlus, data: UI.txAccount ? { account: UI.txAccount } : null };
     case 'orcamento': {
       if (UI.budgetMonth < currentMonthKey()) return null; // os meses passados ficam como estavam
       const o = budgetOverview(UI.budgetMonth);
       return { action: 'budget-plan', label: o.hasPlan && o.total > 0 ? 'Editar plano' : 'Planear o mês', icon: iconPie };
     }
-    case 'kilapes': {
-      const p = UI.kilapePerson ? personById(UI.kilapePerson) : null;
-      if (!p) return { action: 'new-kilape', label: 'Novo kilape', icon: iconPlus };
+    case 'pessoas': {
+      const p = UI.personId ? personById(UI.personId) : null;
+      if (!p) return { action: 'pp-register', label: 'Registar', icon: iconPlus };
       const bal = personBalance(p.id);
-      if (bal === 0) return { action: 'new-kilape', label: 'Novo kilape', icon: iconPlus, data: { 'person-id': p.id } };
-      return { action: 'kilape-settle', label: bal > 0 ? 'Recebi' : 'Paguei', icon: bal > 0 ? iconArrowIn : iconArrowOut, data: { id: p.id } };
+      if (bal === 0) return { action: 'pp-register', label: 'Registar', icon: iconPlus, data: { 'person-id': p.id } };
+      return { action: 'pp-settle', label: bal > 0 ? 'Recebi' : 'Paguei', icon: bal > 0 ? iconArrowIn : iconArrowOut, data: { id: p.id } };
     }
     case 'futuro': {
       const g = UI.goalId ? goalById(UI.goalId) : null;

@@ -1,5 +1,5 @@
 /* =========================================================
-   views/nav.js — Navegação: barra inferior (Início, Movimentos, Kilapes, Orçamento, Futuro),
+   views/nav.js — Navegação: barra inferior (Início, Movimentos, Pessoas, Orçamento, Futuro),
    menu ☰ do canto superior direito (os outros ecrãs) e folha do perfil (definições e dados).
    ========================================================= */
 
@@ -27,9 +27,10 @@ export function renderBottomNav() {
 export function setTab(tab) {
   closeTopMenu();
   UI.tab = tab;
-  UI.kilapePerson = null;
+  UI.personId = null;
   UI.potId = null;
   UI.goalId = null;
+  UI.txSearch = false;
   location.hash = '#/' + tab;
   render();
   window.scrollTo(0, 0);

@@ -70,10 +70,13 @@ export function monthIncome(key) { return txForMonth(key).filter((t) => t.type =
 
 export function monthExpense(key) { return txForMonth(key).filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0); }
 
+/** Movimentos que mexem no saldo das contas: todos menos o apoio de antes de usar a app (offBook). */
+const onBook = () => STATE.transactions.filter((t) => !t.offBook);
+
 /** Saldo inicial de todas as contas + movimento líquido dos lançamentos (transferências somam zero). */
 export function totalBalance() {
   const opening = STATE.accounts.reduce((s, a) => s + (a.openingBalance || 0), 0);
-  return opening + STATE.transactions.reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0) + movedCash();
+  return opening + onBook().reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0) + movedCash();
 }
 
 /** Dinheiro que entrou/saiu das contas sem ser receita nem despesa: guardar/retirar das aplicações (Futuro) e kilapes
@@ -89,7 +92,7 @@ export const isAdjust = (t) => t.kind === 'adjust';
 export function accountBalance(id) {
   const acc = STATE.accounts.find((a) => a.id === id);
   let bal = acc ? (acc.openingBalance || 0) : 0;
-  STATE.transactions.forEach((t) => { if (t.accountId === id) bal += t.type === 'income' ? t.amount : -t.amount; });
+  onBook().forEach((t) => { if (t.accountId === id) bal += t.type === 'income' ? t.amount : -t.amount; });
   STATE.transfers.forEach((tr) => { if (tr.toId === id) bal += tr.amount; if (tr.fromId === id) bal -= tr.amount; });
   return bal + movedCash(id);
 }
@@ -101,7 +104,7 @@ export function netWorth() { return totalBalance() + totalSavings(); }
 
 function balanceUpToMonthEnd(key) {
   const opening = STATE.accounts.reduce((s, a) => s + (a.openingBalance || 0), 0);
-  return opening + STATE.transactions
+  return opening + onBook()
     .filter((t) => t.date.slice(0, 7) <= key)
     .reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0) + movedCash(null, key + '-31');
 }
@@ -144,7 +147,7 @@ export function monthForecast() {
 /** Saldo das contas no fim de um dia (YYYY-MM-DD). */
 function balanceAt(iso) {
   const opening = STATE.accounts.reduce((s, a) => s + (a.openingBalance || 0), 0);
-  return opening + STATE.transactions
+  return opening + onBook()
     .filter((t) => t.date <= iso)
     .reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0) + movedCash(null, iso);
 }

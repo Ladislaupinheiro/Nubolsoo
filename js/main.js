@@ -9,7 +9,7 @@ import { applyTheme, getStoredThemePref } from './core/theme.js';
 import { loadState, STATE } from './core/state.js';
 import { render, routeFromHash } from './router.js';
 import { renderTopbar } from './views/topbar.js';
-import { openTransactionSheet } from './views/transactions.js';
+import { openTransactionSheet } from './views/tx-form.js';
 import { openGoalSheet } from './views/savings.js';
 import { setupAutoLock, showLockScreen } from './views/security-sheet.js';
 import { showUpdateBanner } from './app-update.js';

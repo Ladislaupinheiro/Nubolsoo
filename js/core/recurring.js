@@ -7,6 +7,7 @@
    O estado "pago" deriva do movimento (recurringId + recurringDate);
    ========================================================= */
 
+import { MONTH_NAMES } from './constants.js';
 import { daysInMonth, formatKz, localISO, todayISO } from './format.js';
 import { STATE, loadState } from './state.js';
 
@@ -69,7 +70,8 @@ export async function settleOccurrence(ruleId, date, amount) {
   await DB.put('transactions', {
     id: DB.uid(), type: rule.type, category: rule.category, amount: amount > 0 ? amount : rule.amount,
     description: rule.description || '', date: sameMonth ? todayISO() : date,
-    accountId: rule.accountId || STATE.accounts[0].id, recurringId: rule.id, recurringDate: date
+    accountId: rule.accountId || STATE.accounts[0].id, recurringId: rule.id, recurringDate: date,
+    ...(rule.personId ? { personId: rule.personId } : {})
   });
   await loadState();
 }
@@ -99,7 +101,8 @@ export async function processRecurring() {
         const tx = {
           id: DB.uid(), type: rule.type, category: rule.category, amount: rule.amount,
           description: rule.description || '', date, accountId: rule.accountId,
-          recurringId: rule.id, recurringDate: date
+          recurringId: rule.id, recurringDate: date,
+          ...(rule.personId ? { personId: rule.personId } : {})
         };
         await DB.put('transactions', tx);
         created.push(tx);
@@ -119,6 +122,21 @@ export function autoPostedText(created) {
   if (created.length === 1) return `Registei ${name(created[0])} (${formatKz(created[0].amount)}), automática.`;
   const names = [...new Set(created.map(name))];
   return `Registei ${created.length} recorrentes automáticas: ${names.slice(0, 3).join(', ')}${names.length > 3 ? '…' : ''}.`;
+}
+
+/** Próxima data da regra depois de `after` (null se a regra já acabou). */
+export function nextOccurrence(rule, after = todayISO()) {
+  const d = occurrenceDate(rule, firstIndexAfter(rule, after));
+  return rule.endDate && d > rule.endDate ? null : d;
+}
+
+const WEEKDAYS_AT = ['aos domingos', 'às segundas', 'às terças', 'às quartas', 'às quintas', 'às sextas', 'aos sábados'];
+/** O ritmo da regra numa frase: "todos os meses, dia 12" / "todas as semanas, às sextas" / "todos os anos, a 5 de março". */
+export function ruleRhythm(rule) {
+  const [y, m, d] = rule.startDate.split('-').map(Number);
+  if (rule.frequency === 'weekly') return `todas as semanas, ${WEEKDAYS_AT[new Date(y, m - 1, d).getDay()]}`;
+  if (rule.frequency === 'yearly') return `todos os anos, a ${d} de ${MONTH_NAMES[m - 1].toLowerCase()}`;
+  return `todos os meses, dia ${d}`;
 }
 
 /** Primeiro índice de ocorrência cuja data é posterior a `date` (para não duplicar lançamentos já gerados ao mudar a regra). */

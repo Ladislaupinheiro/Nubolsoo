@@ -26,6 +26,7 @@ export const CAT_ICONS = {
   music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
   game: '<rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10.5v4M5 12.5h4"/><circle cx="15.5" cy="11.5" r=".8"/><circle cx="18" cy="13.8" r=".8"/>',
   shirt: '<path d="M8.5 3L3 6l2 4.5 2.5-1.2V21h9V9.3l2.5 1.2L21 6l-5.5-3a3.5 3.5 0 0 1-7 0z"/>',
+  care: '<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
   baby: '<circle cx="12" cy="12" r="9"/><path d="M9 10h.01M15 10h.01"/><path d="M9.5 14.5a3.5 3.5 0 0 0 5 0"/>',
   paw: '<circle cx="6.5" cy="10.5" r="1.8"/><circle cx="10" cy="6" r="1.8"/><circle cx="15" cy="6" r="1.8"/><circle cx="18.5" cy="10.5" r="1.8"/><path d="M8.5 17.2c0-3 2.2-5.2 4-5.2s4 2.2 4 5.2a2.5 2.5 0 0 1-4 2 2.5 2.5 0 0 1-4-2z"/>',
@@ -52,7 +53,7 @@ export const CAT_ICONS = {
 };
 
 /** Ordem do seletor de ícones (as mais comuns primeiro). */
-export const CAT_ICON_ORDER = ['cart', 'utensils', 'coffee', 'car', 'bus', 'fuel', 'home', 'bolt', 'droplet', 'wifi', 'phone', 'heart', 'pill', 'cap', 'book', 'ticket', 'music', 'game', 'shirt', 'users', 'baby', 'paw', 'dumbbell', 'sparkle', 'gift', 'plane', 'tools', 'receipt', 'bank', 'briefcase', 'laptop', 'trend', 'coins', 'piggy', 'sprout', 'church', 'wallet', 'card', 'cash', 'tag', 'dots'];
+export const CAT_ICON_ORDER = ['cart', 'utensils', 'coffee', 'car', 'bus', 'fuel', 'home', 'bolt', 'droplet', 'wifi', 'phone', 'heart', 'pill', 'cap', 'book', 'ticket', 'music', 'game', 'shirt', 'care', 'users', 'baby', 'paw', 'dumbbell', 'sparkle', 'gift', 'plane', 'tools', 'receipt', 'bank', 'briefcase', 'laptop', 'trend', 'coins', 'piggy', 'sprout', 'church', 'wallet', 'card', 'cash', 'tag', 'dots'];
 
 const RULES = [
   [/acerto/, 'adjust'],
@@ -76,7 +77,8 @@ const RULES = [
   [/lazer|diversao|cinema|festa|saida|passeio|entretenimento/, 'ticket'],
   [/roupa|calcad|moda|vestu/, 'shirt'],
   [/filho|crianca|bebe|creche/, 'baby'],
-  [/familia|apoio|pais|mae|pai|irmao|ajuda/, 'users'],
+  [/apoio|ajuda/, 'care'],
+  [/familia|pais|mae|pai|irmao/, 'users'],
   [/pet|animal|cao|gato|veterin/, 'paw'],
   [/ginasio|desporto|fitness|futebol|treino/, 'dumbbell'],
   [/beleza|cabelo|salao|barbe|cuidado|cosmet|unhas/, 'sparkle'],

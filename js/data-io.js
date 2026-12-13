@@ -108,7 +108,7 @@ export async function importDataFromFile(file) {
 
 /* ----------------------- Apagar tudo ----------------------- */
 export async function wipeAllData() {
-  if (!(await askConfirm('Apagar todos os dados?', 'Apagar tudo', true, 'Movimentos, contas, metas, kilapes… tudo sai desta app, para sempre. Se tiveres dúvidas, faz antes uma cópia de segurança.'))) return;
+  if (!(await askConfirm('Apagar todos os dados?', 'Apagar tudo', true, 'Movimentos, contas, metas, pessoas… tudo sai desta app, para sempre. Se tiveres dúvidas, faz antes uma cópia de segurança.'))) return;
   await Promise.all(['transactions', 'budgetPlans', 'goals', 'savings', 'savingMoves', 'categories', 'people', 'kilapes', 'accounts', 'transfers', 'recurring', 'settings'].map((s) => DB.clear(s)));
   await loadState();
   closeSheet();

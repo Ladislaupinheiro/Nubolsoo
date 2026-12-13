@@ -1,327 +1,555 @@
 /* =========================================================
-   views/transactions.js — Movimentos (identidade "Noite expressiva").
-   Ordem: pesquisa → mês → "entrou mais do que saiu?" (duas barras) → "onde gastaste?" (barra
-   segmentada + lista; toca numa categoria para filtrar) → lista agrupada por dia.
-   Despesas na cor do texto; o vermelho fica só para problemas reais.
-   Formulário de lançamento rápido: valor primeiro, grande; categorias e contas em carrossel.
+   views/transactions.js — Movimentos: o extrato de todo o teu dinheiro (identidade "Noite expressiva").
+   Todas as contas: resumo do mês (entrou / gastaste / sobra, gasto por dia, comparação com o mês anterior
+     no mesmo dia), o que falta pagar, filtros numa linha e a lista por dia.
+   Uma conta: o saldo agora, como andou no mês, "Conferir com o banco" e, em cada movimento, com quanto ficou.
+   Pesquisa: responde "quanto gasto em…?" (total, média por mês, barras por mês) e lista por mês.
+   Transferências, poupanças e kilapes aparecem a cinzento: mexem nas contas, mas não são gasto nem receita.
    ========================================================= */
 
 import { MONTH_NAMES } from '../core/constants.js';
+import { catIconSvg } from '../core/cat-icons.js';
+import { tintStyle } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
-import { accountById, catColor, catList, lastUsedCategory, suggestCategory, txForMonth } from '../core/finance-selectors.js';
-import { currentMonthKey, formatKz, localISO, monthLabel, todayISO } from '../core/format.js';
-import { iconCheck, iconOver } from '../core/icons.js';
-import { colorVar } from '../core/colors.js';
-import { STATE, UI, loadState } from '../core/state.js';
+import { accountBalance, accountById, catList } from '../core/finance-selectors.js';
+import { currentMonthKey, daysInMonth, formatKz, formatNum, localISO, todayISO } from '../core/format.js';
+import { iconCalendar, iconCheck, iconChevronLeft, iconChevronRight, iconFilter, iconSwap } from '../core/icons.js';
+import {
+  ENTRY_TYPES, accountSeries, balanceOn, barScale, billsDue, dailySpend, filterCount, habits, inMonth, ledger, matchFilter, norm,
+  paceVsLastMonth, periodRange, searchLedger, searchSummary, totals, txEntry, withBalance
+} from '../core/ledger.js';
+import { personById, shortName } from '../core/people.js';
+import { potById } from '../core/savings.js';
+import { STATE, UI, emptyFilter } from '../core/state.js';
 import { render } from '../router.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
-import { showToast } from '../ui/toast.js';
-import { budgetAlert, variableSpend } from '../core/budget.js';
-import { catDotHtml, fitAmountInput, monthNavHtml, emptyArtHtml } from '../ui/widgets.js';
-import { foldParts, pctLabel, segmentBarHtml, wireTips } from '../ui/viz.js';
+import { catDotHtml, emptyArtHtml } from '../ui/widgets.js';
+import { monthLineSvg, wireTips } from '../ui/viz.js';
 import { accountDotHtml } from './accounts.js';
+import { personAvatarHtml } from './people.js';
 
-const monthName = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1].toLowerCase();
-/** Valor com sinal: "+Kz 1.000" / "−Kz 1.000" (o sinal de menos tipográfico, mais legível). */
-const signedKz = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${formatKz(Math.abs(v))}`;
+const monthName = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1];
+const mon3 = (k) => monthName(k).slice(0, 3).toLowerCase();
+const short = (iso) => `${Number(iso.slice(8, 10))} ${mon3(iso)}`;
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const pad = (n) => String(n).padStart(2, '0');
+const WEEKDAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
 function dayLabel(iso) {
   const today = todayISO();
-  const yest = localISO(new Date(Date.now() - 864e5));
   if (iso === today) return 'Hoje';
-  if (iso === yest) return 'Ontem';
+  if (iso === localISO(new Date(Date.now() - 864e5))) return 'Ontem';
   const [y, m, d] = iso.split('-').map(Number);
-  const wd = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'][new Date(y, m - 1, d).getDay()];
-  return `${wd}, ${d} ${MONTH_NAMES[m - 1].slice(0, 3).toLowerCase()}`;
+  return `${WEEKDAYS[new Date(y, m - 1, d).getDay()]}, ${d} ${mon3(iso)}${String(y) !== today.slice(0, 4) ? ` ${y}` : ''}`;
 }
+const monthHead = (k) => `${monthName(k)}${k.slice(0, 4) !== todayISO().slice(0, 4) ? ` ${k.slice(0, 4)}` : ''}`;
+/** "março" ou "março de 2025" (quando não é deste ano). */
+const monthSince = (k) => `${monthName(k).toLowerCase()}${k.slice(0, 4) !== todayISO().slice(0, 4) ? ` de ${k.slice(0, 4)}` : ''}`;
 
-/** Minúsculas e sem acentos, para a pesquisa não depender de "ç", "ã", etc. */
-const norm = (v) => String(v == null ? '' : v).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+/* ----------------------- Uma linha do extrato ----------------------- */
+/** O que fica a cinzento por baixo do valor: porque é que não é gasto nem receita. */
+const NEUTRAL_NOTE = { transfer: 'entre contas', save: 'guardado', withdraw: 'retirado', lend: 'vai voltar', borrow: 'a devolver', receive: 'devolvido', pay: 'devolveste' };
 
-/** Um movimento corresponde se todas as palavras aparecem na descrição, categoria, conta ou valor. */
-function matchesQuery(t, words) {
-  const acc = accountById(t.accountId);
-  const hay = norm([t.description, t.category, acc ? acc.name : '', t.amount, String(t.amount).replace('.', ',')].join(' '));
-  return words.every((w) => hay.includes(w));
-}
-
-/* ----------------------- Entrou mais do que saiu? (também nas Análises) ----------------------- */
-export function balanceCard(mKey, inc, exp) {
-  const max = Math.max(inc, exp) || 1;
-  const net = inc - exp;
-  const now = mKey === currentMonthKey();
-  const answer = net >= 0
-    ? `<p class="flow__answer">${iconCheck}<span><b>Sim.</b> ${now ? 'Até agora sobram' : 'Sobraram'} <b>${formatKz(net)}</b>${inc > 0 && net > 0 ? `, ${Math.round((net / inc) * 100)}% do que entrou` : ''}.</span></p>`
-    : `<p class="flow__answer flow__answer--bad">${iconOver}<span><b>Não.</b> ${now ? 'Até agora saíram' : 'Saíram'} mais <b>${formatKz(-net)}</b> do que entraram.</span></p>`;
-  const row = (label, v, cls) => `
-    <div class="flow__row">
-      <div class="flow__top"><span>${label}</span><b class="${cls === 'in' ? 'pos' : ''}">${cls === 'in' ? '+' : '−'}${formatKz(v)}</b></div>
-      <div class="flow__bar"><i class="flow__fill ${cls === 'in' ? 'flow__fill--in' : 'flow__fill--out'}" style="width:${v ? Math.max(1.5, (v / max) * 100) : 0}%"></i></div>
-    </div>`;
-  return el(`
-    <section class="card">
-      <div class="card-head"><h2>Entrou mais do que saiu?</h2></div>
-      <div class="flow">${row('Entrou', inc, 'in')}${row('Saiu', exp, 'out')}</div>
-      ${answer}
-    </section>`);
-}
-
-/* ----------------------- Onde gastaste? ----------------------- */
-function spendCard(mKey, monthTx, total) {
-  const byCat = {};
-  monthTx.filter((t) => t.type === 'expense').forEach((t) => { byCat[t.category] = (byCat[t.category] || 0) + t.amount; });
-  const parts = foldParts(Object.keys(byCat).map((c) => ({ key: c, label: escapeHtml(c), value: byCat[c], color: colorVar(catColor(c, 'expense')) })));
-  if (!parts.length) return null;
-  const card = el(`
-    <section class="card">
-      <div class="card-head card-head--stack"><h2>Onde gastaste em ${monthName(mKey)}?</h2><p class="card-head__sub"><b>${formatKz(total)}</b> em despesas</p></div>
-      ${segmentBarHtml(parts, formatKz)}
-      <div class="cat-rows">
-        ${parts.map((p) => {
-          const on = p.key && UI.txCategory === p.key;
-          const attrs = p.key ? ` role="button" tabindex="0" data-action="tx-category" data-value="${on ? 'all' : escapeHtml(p.key)}" aria-pressed="${on}"` : '';
-          return `<div class="cat-row${on ? ' is-on' : ''}"${attrs}>
-            <i class="cat-row__sw" style="background:${p.color}"></i>
-            <span class="cat-row__name">${p.label}</span>
-            <span class="cat-row__val">${formatKz(p.value)}</span>
-            <span class="cat-row__pct">${pctLabel(p.pct)}</span>
-          </div>`;
-        }).join('')}
-      </div>
-      <p class="card-note">Toca numa categoria para ver só os movimentos dela.</p>
-    </section>`);
-  wireTips(qs('[data-viz]', card));
-  return card;
-}
-
-export function renderTransactions(main) {
-  const wrap = el(`<div class="stack"></div>`);
-
-  wrap.appendChild(el(`
-    <div class="searchbar">
-      <input type="search" id="txSearch" class="input" placeholder="Pesquisar em todos os movimentos" value="${escapeHtml(UI.txQuery)}" autocomplete="off" enterkeyhint="search" aria-label="Pesquisar movimentos">
-    </div>
-  `));
-
-  const monthBlock = el(`<div class="stack" id="txMonthBlock"></div>`);
-  monthBlock.appendChild(el(monthNavHtml('tx-month-prev', 'tx-month-next', monthLabel(UI.txMonth))));
-  const monthTx = txForMonth(UI.txMonth);
-  const incTotal = monthTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
-  const expTotal = monthTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
-  if (monthTx.length) {
-    monthBlock.appendChild(balanceCard(UI.txMonth, incTotal, expTotal));
-    const spend = spendCard(UI.txMonth, monthTx, expTotal);
-    if (spend) monthBlock.appendChild(spend);
+/** Ícone, título, detalhe e ação de uma entrada (texto simples: escapa-se ao desenhar). */
+function entryView(e, accountId) {
+  const r = e.rec;
+  const multi = !accountId && STATE.accounts.length > 1;
+  const accName = (id) => (accountById(id) || {}).name || 'Conta';
+  if (e.src === 'tx') {
+    const who = r.personId ? personById(r.personId) : null;
+    const adjust = e.kind === 'adjust';
+    return {
+      icon: catDotHtml(r.category, r.type),
+      title: adjust ? 'Acerto de saldo' : r.description || r.category,
+      sub: [r.description && !adjust ? r.category : '', who ? `${r.type === 'income' ? 'de' : 'para'} ${shortName(who.name)}` : '', r.note,
+        r.offBook ? 'antes da app' : multi && r.accountId ? accName(r.accountId) : '', r.recurringId ? '↻ repete-se' : ''],
+      action: 'open-tx-sheet'
+    };
   }
-  wrap.appendChild(monthBlock);
-
-  const listHead = el(`
-    <div class="stack-sm">
-      <div class="section-head"><h2>Movimentos</h2></div>
-      <div class="segmented" id="txTypeFilter">
-        <button class="${UI.txType === 'all' ? 'active neutral' : ''}" data-action="tx-filter-type" data-value="all">Tudo</button>
-        <button class="${UI.txType === 'income' ? 'active income' : ''}" data-action="tx-filter-type" data-value="income">Receitas</button>
-        <button class="${UI.txType === 'expense' ? 'active expense' : ''}" data-action="tx-filter-type" data-value="expense">Despesas</button>
-      </div>
-      ${UI.txCategory !== 'all' ? `<div class="chip-group"><button class="chip active" data-action="tx-category" data-value="all" aria-label="Tirar o filtro ${escapeHtml(UI.txCategory)}">${catDotHtml(UI.txCategory, 'expense')}Só ${escapeHtml(UI.txCategory)} <span aria-hidden="true">✕</span></button></div>` : ''}
-    </div>
-  `);
-  wrap.appendChild(listHead);
-
-  const results = el(`<div class="stack" id="txResults"></div>`);
-  wrap.appendChild(results);
-
-  // Só a lista é refeita ao escrever — o campo de pesquisa mantém o foco e o teclado aberto.
-  const fillResults = () => {
-    const words = norm(UI.txQuery).split(/\s+/).filter(Boolean);
-    const searching = words.length > 0;
-    monthBlock.style.display = searching ? 'none' : '';
-    listHead.style.display = !searching && !monthTx.length ? 'none' : '';
-    qs('.section-head h2', listHead).textContent = searching ? 'Resultados' : 'Movimentos';
-    results.innerHTML = '';
-    let list = searching ? STATE.transactions.filter((t) => matchesQuery(t, words)) : monthTx;
-    list = list.filter((t) => (UI.txType === 'all' || t.type === UI.txType) && (UI.txCategory === 'all' || t.category === UI.txCategory));
-    if (searching && list.length) {
-      const total = list.reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0);
-      results.appendChild(el(`<div class="day-head"><span>${list.length} resultado${list.length === 1 ? '' : 's'}</span><span>${signedKz(total)}</span></div>`));
-    }
-    if (!list.length) {
-      const msg = searching ? 'Nenhum movimento corresponde à pesquisa.'
-        : monthTx.length ? 'Nenhum movimento com este filtro.'
-        : `Ainda não há movimentos em ${monthName(UI.txMonth)}. Toca em + para registar o primeiro.`;
-      results.appendChild(el(`<div class="empty card">${emptyArtHtml(searching ? 'search' : 'receipt')}<p class="display">Nada por aqui</p><p>${msg}</p></div>`));
-      return;
-    }
-    const days = {};
-    list.forEach((t) => { (days[t.date] ||= []).push(t); });
-    Object.keys(days).sort().reverse().forEach((date) => {
-      const items = days[date];
-      const net = items.reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0);
-      const year = date.slice(0, 4) !== todayISO().slice(0, 4) ? ` ${date.slice(0, 4)}` : '';
-      results.appendChild(el(`<div class="day-head"><span>${dayLabel(date)}${year}</span>${items.length > 1 ? `<span>${signedKz(net)}</span>` : ''}</div>`));
-      const card = el(`<div class="card day-group"></div>`);
-      items.forEach((t) => card.appendChild(transactionRow(t)));
-      results.appendChild(card);
-    });
+  if (e.src === 'transfer') {
+    return {
+      icon: `<div class="cat-dot mv-ic">${iconSwap}</div>`,
+      title: !accountId ? `${accName(r.fromId)} → ${accName(r.toId)}` : e.cash > 0 ? `De ${accName(r.fromId)}` : `Para ${accName(r.toId)}`,
+      sub: [r.note || 'Entre contas'],
+      action: 'open-transfer'
+    };
+  }
+  if (e.src === 'move') {
+    const pot = potById(r.potId);
+    const name = pot ? pot.name : 'uma aplicação';
+    return {
+      icon: `<div class="cat-dot" style="${tintStyle(pot && pot.color)}">${catIconSvg('piggy')}</div>`,
+      title: e.kind === 'save' ? `Guardaste em ${name}` : `Tiraste de ${name}`,
+      sub: ['Futuro', r.note, multi ? accName(r.accountId) : ''],
+      action: 'edit-pot-move'
+    };
+  }
+  const p = personById(r.personId);
+  const n = p ? shortName(p.name) : 'alguém';
+  const titles = { lend: `Emprestaste a ${n}`, borrow: `${n} emprestou-te`, receive: `${n} pagou-te`, pay: `Pagaste a ${n}` };
+  return {
+    icon: p ? personAvatarHtml(p) : `<div class="cat-dot mv-ic">${catIconSvg('users')}</div>`,
+    title: titles[e.kind],
+    sub: ['Kilape', r.note, multi ? accName(r.accountId) : ''],
+    action: 'edit-kilape-entry'
   };
-  qs('#txSearch', wrap).addEventListener('input', (e) => { UI.txQuery = e.target.value; fillResults(); });
-  fillResults();
-
-  main.appendChild(wrap);
 }
 
-export function transactionRow(t) {
-  const acc = STATE.accounts.length > 1 ? accountById(t.accountId) : null;
-  const sub = [t.description ? escapeHtml(t.category) : '', acc ? escapeHtml(acc.name) : '', t.recurringId ? '↻ recorrente' : ''].filter(Boolean).join(' · ');
-  return el(`
-    <div class="list-item" data-action="open-tx-sheet" data-id="${t.id}">
-      ${catDotHtml(t.category, t.type)}
+/** Escapa o texto e marca as palavras da pesquisa, sem ligar a acentos nem a maiúsculas ("taxi" marca "Táxi"). */
+function markHtml(text, q) {
+  const chars = [...String(text)];
+  const words = q ? norm(q).split(/\s+/).filter(Boolean) : [];
+  if (!words.length) return escapeHtml(chars.join(''));
+  // Texto normalizado, letra a letra, com a posição de cada letra no original.
+  let flat = '';
+  const at = [];
+  chars.forEach((ch, i) => { for (const n of norm(ch)) { flat += n; at.push(i); } });
+  const on = chars.map(() => false);
+  words.forEach((w) => {
+    for (let k = flat.indexOf(w); k >= 0; k = flat.indexOf(w, k + w.length)) for (let j = k; j < k + w.length; j++) on[at[j]] = true;
+  });
+  let html = '';
+  let run = '';
+  chars.forEach((ch, i) => {
+    run += ch;
+    if (i === chars.length - 1 || on[i + 1] !== on[i]) { html += on[i] ? `<mark>${escapeHtml(run)}</mark>` : escapeHtml(run); run = ''; }
+  });
+  return html;
+}
+
+/** `withDate`: na lista por mês (pesquisa) cada linha diz o dia. `q`: as palavras pesquisadas ficam marcadas. */
+function entryRow(e, accountId, withDate = false, q = '') {
+  const v = entryView(e, accountId);
+  let amount;
+  if (accountId) {
+    // Numa conta: o efeito no saldo e com quanto a conta ficou (para comparar com o extrato).
+    amount = e.cash === 0
+      ? `<span class="list-item__amount mv-amt mv-amt--muted">${formatNum(e.amount)}<small>não mexeu no saldo</small></span>`
+      : `<span class="list-item__amount mv-amt${e.cash > 0 ? ' pos' : ''}">${e.cash > 0 ? '+' : '−'}${formatNum(Math.abs(e.cash))}<small>fica ${formatNum(e.after)}</small></span>`;
+  } else if (e.src === 'tx') {
+    amount = `<span class="list-item__amount mv-amt${e.income ? ' pos' : ''}">${e.income ? '+' : '−'}${formatNum(e.amount)}</span>`;
+  } else {
+    amount = `<span class="list-item__amount mv-amt mv-amt--muted">${formatNum(e.amount)}<small>${NEUTRAL_NOTE[e.kind]}</small></span>`;
+  }
+  const sub = [withDate ? short(e.date) : '', ...v.sub].filter(Boolean).map((s) => markHtml(s, q)).join(' · ');
+  return `
+    <div class="list-item" role="button" tabindex="0" data-action="${v.action}" data-id="${e.id}">
+      ${v.icon}
       <div class="list-item__body">
-        <div class="list-item__title">${escapeHtml(t.description || t.category)}</div>
+        <div class="list-item__title">${markHtml(v.title, q)}</div>
         ${sub ? `<div class="list-item__sub">${sub}</div>` : ''}
       </div>
-      <div class="list-item__amount ${t.type === 'income' ? 'pos' : 'neg'}">${t.type === 'income' ? '+' : '−'}${formatKz(t.amount)}</div>
-    </div>
-  `);
+      ${amount}
+    </div>`;
 }
 
-const CAT_WHY = { desc: '· pela descrição', last: '· a última que usaste' };
-const descValue = (d) => (d.description || '').trim();
+/** Uma receita ou despesa como linha (o Orçamento usa-a na lista de uma categoria). */
+export function transactionRow(t) { return el(entryRow(txEntry(t), null)); }
 
-/** `draft` guarda o que já foi escrito quando se troca Receita/Despesa (para não perder o valor). */
-export function openTransactionSheet(existing, forcedType, draft) {
-  const type = forcedType || (existing ? existing.type : 'expense');
-  const cats = catList(type);
-  const d = draft || {};
-  const accId = d.accountId || (existing && existing.accountId) || STATE.accounts[0].id;
-  const dateVal = d.date || (existing ? existing.date : todayISO());
-  const amountVal = d.amount !== undefined ? d.amount : (existing ? existing.amount : '');
-  const descVal = d.description !== undefined ? d.description : (existing ? existing.description || '' : '');
-  // Categoria inicial: a do movimento (ao editar) → a sugerida pela descrição já escrita → a última que usaste → a primeira.
-  const suggested = !existing && descValue(d) ? suggestCategory(d.description, type) : null;
-  const last = !existing ? lastUsedCategory(type) : null;
-  const activeCat = d.category && cats.some((c) => c.name === d.category) ? d.category
-    : existing && existing.type === type ? existing.category
-      : suggested || last || (cats[0] && cats[0].name);
-  const catWhy = existing ? '' : suggested ? CAT_WHY.desc : last && activeCat === last ? CAT_WHY.last : '';
-  const yesterday = localISO(new Date(Date.now() - 864e5));
+const dayTotals = (items) => {
+  const t = totals(items);
+  return [t.income ? `+${formatNum(t.income)}` : '', t.spend ? `gastaste ${formatNum(t.spend)}` : ''].filter(Boolean).join(' · ');
+};
 
+/** Lista agrupada por dia (ou por mês, na pesquisa). As entradas já vêm da mais recente para a mais antiga. */
+function groupsHtml(entries, accountId, byMonth = false, q = '') {
+  const groups = [];
+  entries.forEach((e) => {
+    const k = byMonth ? e.date.slice(0, 7) : e.date;
+    const g = groups[groups.length - 1];
+    if (g && g.k === k) g.items.push(e); else groups.push({ k, items: [e] });
+  });
+  return groups.map((g) => {
+    const right = accountId ? `fim do dia ${formatNum(g.items[0].after)}`
+      : byMonth ? [String(g.items.length), dayTotals(g.items)].filter(Boolean).join(' · ') : dayTotals(g.items);
+    const later = !byMonth && g.k > todayISO() ? ' · agendado' : '';
+    return `<div class="day-head"><span>${byMonth ? monthHead(g.k) : dayLabel(g.k)}${later}</span><span>${right}</span></div>
+      <div class="card day-group">${g.items.map((e) => entryRow(e, accountId, byMonth, q)).join('')}</div>`;
+  }).join('');
+}
+
+function moreButton(total) {
+  const rest = total - UI.txLimit;
+  return rest > 0 ? `<button type="button" class="btn btn-block mv-more" data-action="tx-more">Ver mais ${Math.min(80, rest)}</button>` : '';
+}
+
+/* ----------------------- Cabeçalho do mês ----------------------- */
+function monthNav(mKey) {
+  const cur = currentMonthKey();
+  const when = mKey === cur ? `até dia ${Number(todayISO().slice(8, 10))}` : mKey > cur ? 'ainda não chegou' : 'o mês inteiro';
+  return `
+    <div class="mv-nav">
+      <button type="button" class="icon-btn" data-action="tx-month-prev" aria-label="Mês anterior">${iconChevronLeft}</button>
+      <div class="mv-nav__label"><b>${monthHead(mKey)}</b><span>${when}</span></div>
+      <button type="button" class="icon-btn" data-action="tx-month-next" aria-label="Mês seguinte">${iconChevronRight}</button>
+    </div>`;
+}
+
+/* ----------------------- Todas as contas: resumo do mês ----------------------- */
+function dailyBars(entries, mKey) {
+  const days = dailySpend(entries, mKey);
+  const { cap, broken } = barScale(days);
+  const cur = mKey === currentMonthKey();
+  const todayIdx = cur ? Number(todayISO().slice(8, 10)) - 1 : -1;
+  const n = days.length;
+  const bars = days.map((v, i) => {
+    const h = v > 0 ? Math.max(3, Math.round((Math.min(v, cap) / cap) * 56)) : 3;
+    const cls = ['mv-bar', v > cap ? 'mv-bar--cut' : '', i === todayIdx ? 'mv-bar--today' : '', !v ? 'mv-bar--zero' : ''].filter(Boolean).join(' ');
+    const tip = `${i + 1} ${mon3(mKey)} · ${v ? formatKz(v) : 'nada'}`;
+    return `<i class="${cls}" style="height:${h}px" data-tip="${tip}"></i>`;
+  }).join('');
+  // O dia cortado leva o valor escrito e o maior movimento desse dia (ex.: a renda).
+  const cut = broken.map((i) => {
+    const iso = `${mKey}-${pad(i + 1)}`;
+    const big = entries.filter((e) => e.date === iso && e.spend).sort((a, b) => b.spend - a.spend)[0];
+    const what = big ? big.rec.description || big.rec.category : '';
+    return `dia ${i + 1} · <b>${formatKz(days[i])}</b>${what ? `, ${escapeHtml(what.toLowerCase())}` : ''}`;
+  });
+  const nowPct = todayIdx >= 3 && todayIdx <= n - 4 ? ((todayIdx + 0.5) / n) * 100 : null;
+  const aria = `Gasto por dia em ${monthName(mKey).toLowerCase()}. Maior dia: ${days.indexOf(Math.max(...days)) + 1}, ${formatKz(Math.max(...days))}.`;
+  return `
+    <h3 class="mv-q">Quanto gastaste por dia?</h3>
+    ${cut.length ? `<p class="mv-cut">Passa do topo: ${cut.join('; ')}</p>` : ''}
+    <div class="viz mv-bars" data-viz role="img" aria-label="${aria}">${bars}</div>
+    <div class="mv-axis"><span>1 ${mon3(mKey)}</span>${nowPct !== null ? `<span class="mv-axis__now" style="left:${nowPct}%">hoje</span>` : ''}<span>${n}</span></div>`;
+}
+
+function paceNote(entries, mKey) {
+  const p = paceVsLastMonth(entries, mKey);
+  if (!p || (!p.now && !p.prev)) return '';
+  const prev = monthName(p.prevKey).toLowerCase();
+  const lead = p.partial ? `Até dia ${p.day} gastaste` : `Em ${monthName(mKey).toLowerCase()} gastaste`;
+  const same = p.partial ? ' no mesmo dia' : '';
+  const text = Math.abs(p.diff) < 1
+    ? `${lead} o mesmo que em ${prev}${same}.`
+    : `${lead} <b>${formatKz(Math.abs(p.diff))} ${p.diff < 0 ? 'menos' : 'mais'}</b> do que em ${prev}${same}.`;
+  return `<p class="mv-note${p.diff < 0 ? ' mv-note--good' : ''}">${p.diff < 0 ? iconCheck : ''}<span>${text}</span></p>`;
+}
+
+/** Totais do mês até hoje (no mês atual) e, à parte, o que já está registado para depois de hoje. */
+function monthSplit(entries, mKey) {
+  const month = inMonth(entries, mKey);
+  if (mKey !== currentMonthKey()) return { t: totals(month), later: null };
+  const today = todayISO();
+  const later = totals(month.filter((e) => e.date > today));
+  return { t: totals(month.filter((e) => e.date <= today)), later: later.count ? later : null };
+}
+
+function laterNote(later, cash) {
+  if (!later) return '';
+  const inn = cash ? later.cashIn : later.income, out = cash ? later.cashOut : later.spend;
+  const bits = [inn ? `+${formatKz(inn)} a entrar` : '', out ? `${formatKz(out)} a sair` : ''].filter(Boolean);
+  return bits.length ? `<p class="mv-later">Já registado para depois de hoje: ${bits.join(' · ')}.</p>` : '';
+}
+
+function summaryCard(entries, mKey) {
+  const { t, later } = monthSplit(entries, mKey);
+  const net = t.income - t.spend;
+  return `
+    <section class="card mv-sum" aria-label="Resumo do mês">
+      ${monthNav(mKey)}
+      <div class="mv-cols">
+        <div><span>Entrou</span><b class="pos">${formatNum(t.income)}</b></div>
+        <div><span>Gastaste</span><b>${formatNum(t.spend)}</b></div>
+        <div><span>${net >= 0 ? 'Sobra' : 'Em falta'}</span><b class="${net < 0 ? 'neg' : ''}">${formatNum(Math.abs(net))}</b></div>
+      </div>
+      ${laterNote(later, false)}
+      ${t.spend > 0 ? dailyBars(entries, mKey) : ''}
+      ${paceNote(entries, mKey)}
+    </section>`;
+}
+
+function billsRow(mKey) {
+  if (mKey !== currentMonthKey()) return '';
+  const b = billsDue(mKey);
+  if (!b.count) return '';
+  return `
+    <button type="button" class="card mv-due" data-action="nav" data-tab="contas">
+      <span class="mv-due__ic">${iconCalendar}</span>
+      <span class="mv-due__t"><b>${plural(b.count, 'conta', 'contas')} por pagar</b><small>Recorrentes deste mês</small></span>
+      <b class="mv-due__v">${formatKz(b.total)}</b>${iconChevronRight}
+    </button>`;
+}
+
+/* ----------------------- Uma conta ----------------------- */
+const CHECK_LABEL = { bank: 'Conferir com o banco', wallet: 'Conferir com a carteira digital', cash: 'Contar e conferir' };
+
+function accountCard(acc, entries, mKey, showMonth) {
+  const today = todayISO();
+  const bal = balanceOn(acc.id, today, entries);
+  const ahead = entries.filter((e) => e.date > today);
+  let month = '';
+  if (showMonth) {
+    const { t } = monthSplit(entries, mKey);
+    const line = mKey <= currentMonthKey()
+      ? monthLineSvg(accountSeries(acc.id, mKey), daysInMonth(mKey), null, { height: 64, ink: 'var(--accent-line)', ring: 'var(--surface)', label: `Saldo de ${acc.name} ao longo de ${monthName(mKey).toLowerCase()}` })
+      : null;
+    month = `
+      ${monthNav(mKey)}
+      ${line ? `<h3 class="mv-q">Como andou o saldo em ${monthName(mKey).toLowerCase()}?</h3><div class="mv-line">${line.svg}</div>` : ''}
+      <div class="mv-tiles">
+        <div><span>Entrou</span><b class="pos">+${formatNum(t.cashIn)}</b></div>
+        <div><span>Saiu</span><b>−${formatNum(t.cashOut)}</b></div>
+      </div>`;
+  }
+  return `
+    <section class="card mv-acc" aria-label="${escapeHtml(acc.name)}">
+      <div class="mv-acc__top"><span>${escapeHtml(acc.name)} · saldo hoje</span>${acc.checkedAt ? `<span class="mv-badge">${iconCheck}Conferido a ${short(acc.checkedAt)}</span>` : ''}</div>
+      <p class="mv-acc__bal${bal < 0 ? ' neg' : ''}"><span class="cur">Kz</span>${bal < 0 ? '−' : ''}${formatNum(Math.abs(bal))}</p>
+      ${ahead.length ? `<p class="mv-later">Com o que já registaste para depois de hoje, fica <b>${formatKz(accountBalance(acc.id))}</b>.</p>` : ''}
+      ${month}
+      <button type="button" class="btn btn-block mv-acc__check" data-action="tx-check" data-id="${acc.id}">${iconCheck}${CHECK_LABEL[acc.type] || CHECK_LABEL.bank}</button>
+    </section>`;
+}
+
+/* ----------------------- Contas e filtros ----------------------- */
+function accountChips() {
+  if (STATE.accounts.length < 2) return '';
+  const chip = (id, label, dot) => `<button type="button" class="chip${(UI.txAccount || '') === id ? ' active' : ''}" data-action="tx-account" data-id="${id}" aria-pressed="${(UI.txAccount || '') === id}">${dot}${label}</button>`;
+  return `<div class="hscroll mv-chips">${chip('', 'Todas as contas', '')}${STATE.accounts.map((a) => chip(a.id, escapeHtml(a.name), accountDotHtml(a))).join('')}</div>`;
+}
+
+const QUICK_TYPES = ['expense', 'income', 'transfer', 'people'];
+
+function filterRow(f) {
+  const n = filterCount(f);
+  const quick = QUICK_TYPES.filter((k) => k !== 'transfer' || STATE.accounts.length > 1);
+  return `
+    <div class="hscroll mv-chips" role="toolbar" aria-label="Filtros">
+      <button type="button" class="chip${n ? ' active' : ''}" data-action="tx-filters">${iconFilter}Filtros${n ? ` · ${n}` : ''}</button>
+      ${quick.map((k) => `<button type="button" class="chip${f.types.includes(k) ? ' active' : ''}" data-action="tx-quick" data-type="${k}" aria-pressed="${f.types.includes(k)}">${ENTRY_TYPES[k]}</button>`).join('')}
+    </div>`;
+}
+
+function periodLabel(f, mKey) {
+  if (f.period === '3m') return 'Últimos 3 meses';
+  if (f.period === 'year') return 'Este ano';
+  if (f.period === 'custom' && f.from && f.to) { const r = periodRange(f, mKey); return `${short(r.from)} a ${short(r.to)}`; }
+  return monthHead(mKey);
+}
+
+function resultsBar(list, f, mKey) {
+  const t = totals(list);
+  const bits = [plural(t.count, 'movimento', 'movimentos'), t.spend ? `gastaste <b>${formatKz(t.spend)}</b>` : '', t.income ? `entrou <b>${formatKz(t.income)}</b>` : ''].filter(Boolean);
+  return `
+    <div class="mv-res" aria-live="polite">
+      <p><b>${periodLabel(f, mKey)}</b> · ${bits.join(' · ')}</p>
+      <button type="button" class="mv-res__clear" data-action="tx-clear-filters">Limpar</button>
+    </div>`;
+}
+
+/* ----------------------- Ecrã ----------------------- */
+export function renderTransactions(main) {
+  if (UI.txSearch) { renderSearch(main); return; }
+  if (UI.txAccount && !accountById(UI.txAccount)) UI.txAccount = null;
+  const accId = UI.txAccount;
+  const f = UI.txFilter;
+  const mKey = UI.txMonth;
+  const all = accId ? withBalance(ledger(accId), accId) : ledger();
+  const wrap = el('<div class="stack mv"></div>');
+  main.appendChild(wrap);
+
+  if (!STATE.transactions.length && !all.length) {
+    wrap.innerHTML = `<div class="empty card">${emptyArtHtml('receipt')}<p class="display">Ainda sem movimentos</p><p>Regista o que gastas e o que recebes. Toca em <b>Movimento</b> para começar.</p></div>`;
+    return;
+  }
+
+  const range = periodRange(f, mKey);
+  const list = all.filter((e) => e.date >= range.from && e.date <= range.to && matchFilter(e, f));
+  const filtered = filterCount(f) > 0;
+  let html = accountChips();
+  if (accId) html += accountCard(accountById(accId), all, mKey, f.period === 'month');
+  else if (f.period === 'month') html += summaryCard(all, mKey) + billsRow(mKey);
+  html += filterRow(f);
+  if (filtered) html += resultsBar(list, f, mKey);
+
+  if (!list.length) {
+    html += `<div class="empty card">${emptyArtHtml(filtered ? 'search' : 'receipt')}<p class="display">Nada por aqui</p><p>${filtered
+      ? 'Nenhum movimento com estes filtros.'
+      : `Ainda não há movimentos em ${monthName(mKey).toLowerCase()}${accId ? ' nesta conta' : ''}.`}</p></div>`;
+  } else {
+    const shown = list.slice(0, UI.txLimit);
+    html += groupsHtml(shown, accId) + moreButton(list.length);
+    if (accId) html += '<p class="mv-foot">O <b>fica</b> é o saldo depois de cada movimento. Compara-o com o extrato: a primeira linha diferente mostra onde está a diferença.</p>';
+    else if (shown.some((e) => e.src !== 'tx')) html += '<p class="mv-foot">Os valores a cinzento mexem nas contas mas não são gastos: dinheiro entre contas, guardado ou emprestado.</p>';
+  }
+  wrap.innerHTML = html;
+  qsa('[data-viz]', wrap).forEach(wireTips);
+}
+
+/* ----------------------- Pesquisa: quanto gasto em…? ----------------------- */
+const SEARCH_FROM = [['all', 'Sempre'], ['year', 'Este ano'], ['month', 'Este mês']];
+
+function answerCard(q, s) {
+  const Q = escapeHtml(q);
+  const cur = currentMonthKey();
+  const title = s.measure === 'spend' ? `Quanto gastas em “${Q}”?` : `Quanto recebes de “${Q}”?`;
+  const avg = s.months > 1 ? ` · em média <b>${formatKz(s.perMonth)}</b> por mês` : '';
+  let chart = '';
+  if (s.bars.length >= 2) {
+    const max = Math.max(...s.bars.map((b) => b.value)) || 1;
+    const now = s.bars.find((b) => b.key === cur);
+    const aria = `${s.measure === 'spend' ? 'Gasto' : 'Recebido'} por mês. O mês mais alto foi ${monthName(s.top.key).toLowerCase()}, com ${formatKz(s.top.value)}.`;
+    chart = `
+      <div class="viz mv-mbars" data-viz role="img" aria-label="${aria}">
+        ${s.bars.map((b) => `<i class="mv-mbar${b.key === s.top.key ? ' is-top' : ''}${b.key === cur ? ' is-now' : ''}" style="height:${Math.max(3, Math.round((b.value / max) * 64))}px" data-tip="${monthHead(b.key)}: ${formatKz(b.value)}"></i>`).join('')}
+      </div>
+      <div class="mv-mlabels">${s.bars.map((b) => `<span${b.key === cur ? ' class="is-now"' : ''}>${mon3(b.key)}</span>`).join('')}</div>
+      <p class="mv-note"><span>${s.top.key === cur ? `Este mês é o mais alto, com <b>${formatKz(s.top.value)}</b>.`
+        : `O mês mais alto foi ${monthName(s.top.key).toLowerCase()}, com <b>${formatKz(s.top.value)}</b>.${now ? ` ${monthName(cur)} vai em <b>${formatKz(now.value)}</b>.` : ''}`}</span></p>`;
+  }
+  return `
+    <section class="card mv-ans" aria-label="Resumo da pesquisa">
+      <h2 class="mv-ans__q">${title}</h2>
+      <p class="mv-ans__total"><span class="cur">Kz</span>${formatNum(s.total)}</p>
+      <p class="mv-ans__sub">${plural(s.count, 'vez', 'vezes')} desde ${monthSince(s.first.slice(0, 7))}${avg}</p>
+      ${chart}
+    </section>`;
+}
+
+function suggestionsHtml() {
+  const tips = [...new Set(habits('expense').map((h) => h.description))].slice(0, 6);
+  return `
+    <div class="mv-hint">
+      <p>Procura pela descrição, categoria, nota, pessoa, conta ou valor, em todos os meses.</p>
+      ${tips.length ? `<div class="chip-group">${tips.map((d) => `<button type="button" class="chip" data-q="${escapeHtml(d)}">${escapeHtml(d)}</button>`).join('')}</div>` : ''}
+    </div>`;
+}
+
+function renderSearch(main) {
+  const wrap = el(`
+    <div class="stack mv">
+      <div class="searchbar"><input type="search" id="txSearch" class="input" placeholder="Táxi, renda, o nome de alguém…" value="${escapeHtml(UI.txQuery)}" autocomplete="off" enterkeyhint="search" aria-label="Pesquisar movimentos"></div>
+      <div class="chip-group" id="mvFrom">${SEARCH_FROM.map(([k, l]) => `<button type="button" class="chip${UI.txSearchFrom === k ? ' active' : ''}" data-from="${k}" aria-pressed="${UI.txSearchFrom === k}">${l}</button>`).join('')}</div>
+      <div class="stack" id="mvOut"></div>
+    </div>`);
+  const out = qs('#mvOut', wrap);
+  const input = qs('#txSearch', wrap);
+  // Só os resultados são refeitos ao escrever: o campo mantém o foco e o teclado aberto.
+  const fill = () => {
+    const today = todayISO();
+    const from = UI.txSearchFrom === 'year' ? `${today.slice(0, 4)}-01-01` : UI.txSearchFrom === 'month' ? `${today.slice(0, 7)}-01` : '';
+    const q = UI.txQuery.trim();
+    if (!q) { out.innerHTML = suggestionsHtml(); return; }
+    const res = searchLedger(q, from);
+    if (!res.length) {
+      out.innerHTML = `<div class="empty card">${emptyArtHtml('search')}<p class="display">Nada encontrado</p><p>Nenhum movimento com “${escapeHtml(q)}”${from ? ' neste período' : ''}.</p></div>`;
+      return;
+    }
+    const s = searchSummary(res);
+    out.innerHTML = (s ? answerCard(q, s) : '') + groupsHtml(res.slice(0, UI.txLimit), null, true, q) + moreButton(res.length);
+    qsa('[data-viz]', out).forEach(wireTips);
+  };
+  input.addEventListener('input', () => { UI.txQuery = input.value; UI.txLimit = 80; fill(); });
+  qsa('#mvFrom .chip', wrap).forEach((c) => c.addEventListener('click', () => {
+    UI.txSearchFrom = c.dataset.from;
+    qsa('#mvFrom .chip', wrap).forEach((x) => { x.classList.toggle('active', x === c); x.setAttribute('aria-pressed', x === c); });
+    fill();
+  }));
+  out.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-q]');
+    if (!b) return;
+    input.value = b.dataset.q;
+    UI.txQuery = b.dataset.q;
+    fill();
+  });
+  main.appendChild(wrap);
+  fill();
+  if (!UI.txQuery) setTimeout(() => input.focus(), 60);
+}
+
+/* ----------------------- Folha de filtros ----------------------- */
+const PERIODS = [['month', null], ['3m', 'Últimos 3 meses'], ['year', 'Este ano'], ['custom', 'Escolher datas']];
+
+export function openFilterSheet() {
+  const d = { ...UI.txFilter, types: [...UI.txFilter.types], cats: [...UI.txFilter.cats] };
+  let acc = UI.txAccount || '';
+  const multi = STATE.accounts.length > 1;
+  const today = todayISO();
+  // Categorias de despesa e de receita, sem repetir nomes ("Outros" existe nas duas).
+  const seen = new Set();
+  const cats = [...catList('expense'), ...catList('income')].filter((c) => !seen.has(c.name) && seen.add(c.name));
+  const types = Object.entries(ENTRY_TYPES).filter(([k]) => k !== 'transfer' || multi);
+  const toggle = (on) => `${on ? ' active' : ''}" aria-pressed="${on}`;
   const body = el(`
-    <form class="stack" id="txForm">
-      <div class="segmented" id="txTypeSeg">
-        <button type="button" class="${type === 'income' ? 'active income' : ''}" data-type="income">Receita</button>
-        <button type="button" class="${type === 'expense' ? 'active expense' : ''}" data-type="expense">Despesa</button>
-      </div>
-
-      <div class="amount-field ${type}">
-        <span class="cur">Kz</span>
-        <input type="number" inputmode="decimal" step="0.01" min="0" name="amount" placeholder="0" value="${amountVal}" required aria-label="Valor em kwanzas">
-      </div>
-
+    <div class="stack mv-fs">
       <div class="field">
-        <label>Descrição <span class="opt">(opcional)</span></label>
-        <input class="input" type="text" name="description" placeholder="Ex: Almoço, Uber, Salário" value="${escapeHtml(descVal)}" enterkeyhint="done" autocomplete="off">
-      </div>
-
-      <div class="field">
-        <label>Categoria <span class="cat-why" id="txCatWhy">${catWhy}</span></label>
-        <div class="cat-scroll" id="txCatChips">
-          ${cats.map((c) => `<button type="button" class="chip ${c.name === activeCat ? 'active' : ''}" data-cat="${escapeHtml(c.name)}">${catDotHtml(c.name, type)}${escapeHtml(c.name)}</button>`).join('')}
+        <label>Período</label>
+        <div class="chip-group" id="fsPeriod">${PERIODS.map(([k, l]) => `<button type="button" class="chip${toggle(d.period === k)}" data-p="${k}">${l || monthHead(UI.txMonth)}</button>`).join('')}</div>
+        <div class="mv-fs__dates${d.period === 'custom' ? '' : ' hidden'}" id="fsDates">
+          <input class="input" type="date" name="from" value="${d.from || `${today.slice(0, 7)}-01`}" aria-label="De">
+          <span>a</span>
+          <input class="input" type="date" name="to" value="${d.to || today}" aria-label="Até">
         </div>
       </div>
-
-      ${STATE.accounts.length > 1 ? `<div class="field">
-        <label>Conta</label>
-        <div class="hscroll" id="txAccChips">
-          ${STATE.accounts.map((a) => `<button type="button" class="chip ${a.id === accId ? 'active' : ''}" data-acc="${a.id}">${accountDotHtml(a)}${escapeHtml(a.name)}</button>`).join('')}
-        </div>
+      <div class="field"><label>Tipo</label>
+        <div class="chip-group" id="fsTypes">${types.map(([k, l]) => `<button type="button" class="chip${toggle(d.types.includes(k))}" data-t="${k}">${l}</button>`).join('')}</div>
+      </div>
+      <div class="field"><label>Categoria <span class="opt" id="fsCatN"></span></label>
+        <div class="chip-group" id="fsCats">${cats.map((c) => `<button type="button" class="chip${toggle(d.cats.includes(c.name))}" data-c="${escapeHtml(c.name)}">${catDotHtml(c.name, c.type)}${escapeHtml(c.name)}</button>`).join('')}</div>
+      </div>
+      ${multi ? `<div class="field"><label>Conta</label>
+        <div class="chip-group" id="fsAcc"><button type="button" class="chip${toggle(!acc)}" data-a="">Todas</button>${STATE.accounts.map((a) => `<button type="button" class="chip${toggle(acc === a.id)}" data-a="${a.id}">${accountDotHtml(a)}${escapeHtml(a.name)}</button>`).join('')}</div>
       </div>` : ''}
-
-      <div class="field">
-        <label>Data</label>
-        <div class="chip-group">
-          <button type="button" class="chip" data-quickdate="${todayISO()}">Hoje</button>
-          <button type="button" class="chip" data-quickdate="${yesterday}">Ontem</button>
+      <div class="field"><label>Valor</label>
+        <div class="mv-fs__vals">
+          <label class="mv-fs__val"><span>mais de</span><input type="number" inputmode="decimal" min="0" name="min" value="${d.min || ''}" placeholder="0" aria-label="Valor mínimo"></label>
+          <label class="mv-fs__val"><span>menos de</span><input type="number" inputmode="decimal" min="0" name="max" value="${d.max || ''}" placeholder="—" aria-label="Valor máximo"></label>
         </div>
-        <input class="input" type="date" name="date" value="${dateVal}" required>
       </div>
-
+      <p class="mv-fs__count" id="fsCount" aria-live="polite"></p>
       <div class="sheet-actions">
-        <button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : 'Guardar'}</button>
-        ${existing ? `<button type="button" class="btn btn-block btn-danger" data-action="delete-tx" data-id="${existing.id}">Eliminar</button>` : ''}
+        <button type="button" class="btn btn-accent btn-block" id="fsApply">Ver</button>
+        <button type="button" class="btn btn-block" id="fsClear">Limpar filtros</button>
       </div>
-    </form>
-  `);
-
-  const form = body;
-  const syncQuickDates = () => qsa('[data-quickdate]', body).forEach((c) => c.classList.toggle('active', c.dataset.quickdate === form.date.value));
-  fitAmountInput(form.amount);
-  syncQuickDates();
-  form.date.addEventListener('input', syncQuickDates);
-  qsa('[data-quickdate]', body).forEach((c) => c.addEventListener('click', () => { form.date.value = c.dataset.quickdate; syncQuickDates(); }));
-
-  // Trocar o tipo reabre a folha, mas guarda o que já foi escrito.
-  qsa('#txTypeSeg button', body).forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (btn.dataset.type === type) return;
-      const accChip = qs('#txAccChips .chip.active', body);
-      const draftNow = { amount: form.amount.value, description: form.description.value, date: form.date.value, accountId: accChip ? accChip.dataset.acc : accId };
-      closeSheet();
-      openTransactionSheet(existing, btn.dataset.type, draftNow);
-    });
-  });
-  ['#txCatChips .chip', '#txAccChips .chip'].forEach((sel) => {
-    qsa(sel, body).forEach((chip) => chip.addEventListener('click', () => {
-      qsa(sel, body).forEach((c) => c.classList.remove('active'));
-      chip.classList.add('active');
-    }));
-  });
-
-  // Escrever a descrição escolhe a categoria, até tocares numa: a partir daí a escolha é tua.
-  const why = qs('#txCatWhy', body);
-  let picked = !!existing;
-  qsa('#txCatChips .chip', body).forEach((chip) => chip.addEventListener('click', () => { picked = true; why.textContent = ''; }));
-  form.description.addEventListener('input', () => {
-    if (picked) return;
-    const s = suggestCategory(form.description.value, type);
-    if (!s) return;
-    const chip = qsa('#txCatChips .chip', body).find((c) => c.dataset.cat === s);
-    if (!chip) return;
-    qsa('#txCatChips .chip', body).forEach((c) => c.classList.toggle('active', c === chip));
-    why.textContent = CAT_WHY.desc;
-    chip.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  });
-
-  body.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const f = e.target;
-    const activeChip = qs('#txCatChips .chip.active', body);
-    const accChip = qs('#txAccChips .chip.active', body);
-    const record = {
-      ...(existing || {}),
-      id: existing ? existing.id : DB.uid(),
-      type,
-      category: activeChip ? activeChip.dataset.cat : (cats[0] ? cats[0].name : 'Outros'),
-      amount: parseFloat(f.amount.value),
-      description: f.description.value.trim(),
-      date: f.date.value,
-      accountId: accChip ? accChip.dataset.acc : accId
-    };
-    if (!record.amount || record.amount <= 0) { showToast('Indica um valor válido', 'warn'); f.amount.focus(); return; }
-    // Gasto variável da categoria antes e depois, para avisar ao passar 80 % / 100 % do limite.
-    const mKey = record.date.slice(0, 7);
-    const tracked = type === 'expense' && !record.recurringId;
-    const before = tracked ? variableSpend(mKey)[record.category] || 0 : 0;
-    await DB.put('transactions', record);
-    await loadState();
-    const alert = tracked ? budgetAlert(record.category, mKey, before, variableSpend(mKey)[record.category] || 0) : null;
+    </div>`);
+  const field = (n) => qs(`[name="${n}"]`, body);
+  const press = (b, on) => { b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); };
+  const update = () => {
+    d.from = field('from').value; d.to = field('to').value;
+    d.min = parseFloat(field('min').value) || 0; d.max = parseFloat(field('max').value) || 0;
+    const r = periodRange(d, UI.txMonth);
+    const list = (acc ? ledger(acc) : ledger()).filter((e) => e.date >= r.from && e.date <= r.to && matchFilter(e, d));
+    const t = totals(list);
+    qs('#fsCount', body).innerHTML = `${plural(list.length, 'movimento', 'movimentos')}${t.spend ? ` · gastaste <b>${formatKz(t.spend)}</b>` : ''}`;
+    qs('#fsApply', body).textContent = list.length ? `Ver ${plural(list.length, 'movimento', 'movimentos')}` : 'Ver';
+    qs('#fsCatN', body).textContent = d.cats.length ? `· ${plural(d.cats.length, 'escolhida', 'escolhidas')}` : '';
+  };
+  qsa('#fsPeriod .chip', body).forEach((b) => b.addEventListener('click', () => {
+    d.period = b.dataset.p;
+    qsa('#fsPeriod .chip', body).forEach((x) => press(x, x === b));
+    qs('#fsDates', body).classList.toggle('hidden', d.period !== 'custom');
+    update();
+  }));
+  const multiPick = (sel, key, list) => qsa(sel, body).forEach((b) => b.addEventListener('click', () => {
+    const v = b.dataset[key];
+    const i = list.indexOf(v);
+    if (i >= 0) list.splice(i, 1); else list.push(v);
+    press(b, i < 0);
+    update();
+  }));
+  multiPick('#fsTypes .chip', 't', d.types);
+  multiPick('#fsCats .chip', 'c', d.cats);
+  qsa('#fsAcc .chip', body).forEach((b) => b.addEventListener('click', () => {
+    acc = b.dataset.a;
+    qsa('#fsAcc .chip', body).forEach((x) => press(x, x === b));
+    update();
+  }));
+  ['from', 'to', 'min', 'max'].forEach((n) => field(n).addEventListener('input', update));
+  qs('#fsApply', body).addEventListener('click', () => {
+    update();
+    UI.txFilter = d;
+    UI.txAccount = acc || null;
+    UI.txLimit = 80;
     closeSheet();
-    UI.txMonth = record.date.slice(0, 7);
     render();
-    if (alert) showToast(alert, 'warn');
-    else showToast(existing ? 'Movimento atualizado' : (type === 'income' ? 'Receita guardada' : 'Despesa guardada'));
   });
-
-  openSheet(existing ? 'Editar movimento' : 'Novo movimento', body);
-  if (!existing) setTimeout(() => form.amount.focus(), 120);
+  qs('#fsClear', body).addEventListener('click', () => {
+    UI.txFilter = emptyFilter();
+    UI.txLimit = 80;
+    closeSheet();
+    render();
+  });
+  openSheet('Filtros', body);
+  update();
 }

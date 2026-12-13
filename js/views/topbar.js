@@ -7,9 +7,9 @@
 import { MENU_TABS, PAGE_META } from '../core/constants.js';
 import { escapeHtml } from '../core/dom.js';
 import { amountsHidden } from '../core/format.js';
-import { iconChevronLeft, iconEye, iconEyeOff, iconMenu } from '../core/icons.js';
+import { iconChevronLeft, iconEye, iconEyeOff, iconMenu, iconSearch } from '../core/icons.js';
 import { STATE, UI } from '../core/state.js';
-import { personById } from '../core/kilapes.js';
+import { personById } from '../core/people.js';
 import { goalById, potById } from '../core/savings.js';
 import { avatarHtml } from '../ui/widgets.js';
 
@@ -21,11 +21,12 @@ function todayKicker() {
 export function renderTopbar() {
   const topbar = document.getElementById('topbar');
   const profile = STATE.profile || {};
-  // Página de detalhe (pessoa dos kilapes, meta ou aplicação): título = nome, voltar = lista.
-  const detail = UI.tab === 'kilapes' && UI.kilapePerson ? personById(UI.kilapePerson)
+  // Página de detalhe (pessoa, meta ou aplicação): título = nome, voltar = lista.
+  const detail = UI.tab === 'pessoas' && UI.personId ? personById(UI.personId)
     : UI.tab === 'futuro' && UI.goalId ? goalById(UI.goalId)
       : UI.tab === 'futuro' && UI.potId ? potById(UI.potId) : null;
-  const meta = detail ? { title: escapeHtml(detail.name) } : PAGE_META[UI.tab] || PAGE_META.dashboard;
+  const searching = UI.tab === 'transacoes' && UI.txSearch;
+  const meta = detail ? { title: escapeHtml(detail.name) } : searching ? { title: 'Pesquisa' } : PAGE_META[UI.tab] || PAGE_META.dashboard;
   const isHome = UI.tab === 'dashboard';
   const firstName = (profile.name || '').trim().split(/\s+/)[0];
   const title = isHome && firstName ? `Olá, ${firstName}` : meta.title;
@@ -35,6 +36,8 @@ export function renderTopbar() {
     : detail && UI.potId && detail.goalId && goalById(detail.goalId)
       // Aplicação ligada a uma meta: voltar leva à meta (de onde normalmente se chega).
       ? `<button type="button" class="topbar__back" data-action="open-goal" data-id="${detail.goalId}" aria-label="Voltar à meta">${iconChevronLeft}</button>`
+    : searching
+      ? `<button type="button" class="topbar__back" data-action="tx-search-close" aria-label="Voltar a Movimentos">${iconChevronLeft}</button>`
     : detail
       ? `<button type="button" class="topbar__back" data-action="nav-more" data-tab="${UI.tab}" aria-label="Voltar a ${PAGE_META[UI.tab].title}">${iconChevronLeft}</button>`
       : MENU_TABS.includes(UI.tab)
@@ -55,6 +58,7 @@ export function renderTopbar() {
       </div>
       <div class="topbar__actions">
         ${isHome ? `<button type="button" class="topbar__eye" data-action="toggle-privacy" aria-label="${amountsHidden() ? 'Mostrar valores' : 'Esconder valores'}">${amountsHidden() ? iconEyeOff : iconEye}</button>` : ''}
+        ${UI.tab === 'transacoes' && !searching ? `<button type="button" class="topbar__eye" data-action="tx-search" aria-label="Pesquisar movimentos">${iconSearch}</button>` : ''}
         ${isHome ? `<button type="button" class="topbar__menu" data-action="toggle-menu" aria-label="Menu" aria-haspopup="menu" aria-expanded="false">${iconMenu}</button>` : ''}
       </div>
     </div>
