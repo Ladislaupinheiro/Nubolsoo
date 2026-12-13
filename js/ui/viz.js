@@ -309,6 +309,89 @@ export function inOutColumnsHtml(rows, fmt) {
     </div>`;
 }
 
+/**
+ * Ritmo do mês (Orçamento): o gasto do dia a dia acumulado até hoje (linha), para onde vai a este ritmo
+ * (tracejado), o ritmo certo para acabar no plano (pontilhado) e o plano (linha). Marca o dia em que passa o plano.
+ * p = monthPace() de core/budget.js; plan = total do plano (0 = sem plano).
+ */
+export function burnupHtml(p, plan, fmt, opts = {}) {
+  const W = 318, H = 140, top = 18, n = p.dim, t = p.tDay;
+  const live = p.proj != null && t < n;
+  const end = live ? p.proj : p.spent;
+  // Uma projeção muito alta não pode esmagar o resto: acima de 1,6× o plano, a linha sai pelo topo.
+  const hi = Math.max(1, p.spent * 1.08, plan * 1.12, Math.min(end, plan > 0 ? plan * 1.6 : end));
+  const x = (d) => Math.round((d / n) * W * 10) / 10;
+  const y = (v) => Math.round((H - (Math.min(v, hi) / hi) * (H - top)) * 10) / 10;
+  let past = `M0 ${y(0)}`;
+  p.cum.forEach((v, i) => { past += ` H${x(i)} V${y(v)}`; });
+  past += ` H${x(t)}`;
+  let proj = '', endLabel = '';
+  if (live && p.rate > 0) {
+    const dTop = end > hi ? t + (hi - p.spent) / p.rate : n;
+    proj = `<path d="M${x(t)} ${y(p.spent)} L${x(dTop)} ${y(Math.min(end, hi))}" class="${plan && end > plan ? 'viz-proj viz-proj--bad' : 'viz-proj'}"/>`;
+    endLabel = `<text x="${W}" y="${end > hi ? top - 6 : y(end) - 8}" text-anchor="end" class="viz-label">${fmt(end)}</text>`;
+  }
+  let mark = '';
+  const crossAt = p.overDay ? p.overDay : p.crossDay ? t + (plan - p.spent) / p.rate : 0;
+  if (plan && crossAt) {
+    const cx = x(Math.min(n, crossAt)), bad = !!p.overDay;
+    const day = p.overDay || p.crossDay;
+    // Perto do início, o rótulo sobe para não tapar o do plano.
+    mark = `<circle cx="${cx}" cy="${y(plan)}" r="5" class="${bad ? 'viz-cross viz-cross--neg' : 'viz-cross'}"/>` +
+      `<text x="${Math.max(34, cx - 9)}" y="${y(plan) - (cx < 120 ? 26 : 9)}" text-anchor="end" class="viz-label viz-halo ${bad ? 'viz-label--neg' : 'viz-label--warn'}">dia ${day}</text>`;
+  }
+  const hits = p.cum.map((v, i) => `<g data-tip="Dia ${i + 1}: ${fmt(v)} até aqui"><rect x="${x(i)}" y="0" width="${Math.max(1, x(i + 1) - x(i))}" height="${H}" fill="transparent"/></g>`).join('');
+  const ticks = [{ d: 1, label: '1' }];
+  if (live) ticks.push({ d: t, label: 'hoje', cls: 'is-now' });
+  ticks.push({ d: n, label: String(n) });
+  const kept = ticks.filter((k, i) => !ticks.some((o, j) => j !== i && o.cls && !k.cls && Math.abs(o.d - k.d) / n < 0.12));
+  const xl = kept.map((k) => {
+    const pct = (k.d / n) * 100;
+    const pos = k.d === 1 ? 'left:0' : k.d === n ? 'right:0' : `left:${pct.toFixed(1)}%;transform:translateX(-50%)`;
+    return `<span class="${k.cls || ''}" style="${pos}">${k.label}</span>`;
+  }).join('');
+  return `
+    <div class="viz" data-viz>
+      <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${opts.aria || ''}" style="overflow:visible">
+        <line x1="0" y1="${H}" x2="${W}" y2="${H}" class="viz-axis"/>
+        ${plan ? `<path d="M0 ${y(0)} L${W} ${y(plan)}" class="viz-pace"/><line x1="0" y1="${y(plan)}" x2="${W}" y2="${y(plan)}" class="viz-plan"/><text x="0" y="${y(plan) - 8}" class="viz-label viz-label--plan viz-halo">plano ${fmt(plan)}</text>` : ''}
+        ${live ? `<line x1="${x(t)}" y1="0" x2="${x(t)}" y2="${H}" class="viz-today"/>` : ''}
+        ${proj}
+        <path d="${past}" class="viz-step"/>
+        ${live ? `<circle cx="${x(t)}" cy="${y(p.spent)}" r="4.5" class="viz-now"/>` : ''}
+        ${mark}
+        ${endLabel}
+        ${hits}
+      </svg>
+      <div class="viz-xpos">${xl}</div>
+    </div>`;
+}
+
+/** Colunas do gasto de cada mês, com o plano desse mês num traço; a vermelho, os meses que passaram o plano. */
+export function planColumnsHtml(rows, fmt) {
+  const W = 318, H = 128, top = 20;
+  const max = Math.max(1, ...rows.map((r) => Math.max(r.value, r.plan || 0)));
+  const s = (H - top) / max;
+  const slot = W / rows.length;
+  const bar = Math.min(24, slot * 0.55);
+  const cols = rows.map((r, i) => {
+    const x0 = slot * i + (slot - bar) / 2, cx = x0 + bar / 2;
+    const h = r.value ? Math.max(2, r.value * s) : 0;
+    const cls = r.bad ? 'viz-col viz-col--neg' : r.current ? 'viz-col viz-col--now' : 'viz-col';
+    const tick = r.plan ? `<line x1="${x0 - 4}" y1="${H - r.plan * s}" x2="${x0 + bar + 4}" y2="${H - r.plan * s}" class="viz-plantick"/>` : '';
+    const label = r.current || r.bad ? `<text x="${cx}" y="${Math.min(H - h, r.plan ? H - r.plan * s : H) - 7}" text-anchor="middle" class="viz-label${r.current ? ' viz-label--strong' : ''}">${fmt(r.value)}</text>` : '';
+    return `<g data-tip="${r.tip}"><rect x="${slot * i}" y="0" width="${slot}" height="${H}" fill="transparent"/>${h ? `<path class="${cls}" d="${colPath(x0, bar, H - h, H)}"/>` : ''}${tick}${label}</g>`;
+  }).join('');
+  return `
+    <div class="viz viz--spend" data-viz>
+      <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${rows.map((r) => r.tip).join('; ')}" style="overflow:visible">
+        <line x1="0" y1="${H}" x2="${W}" y2="${H}" class="viz-axis"/>
+        ${cols}
+      </svg>
+      ${xLabelsHtml(rows)}
+    </div>`;
+}
+
 /* ----------------------- Toque / passagem do rato: mostra o valor ----------------------- */
 let tipEl = null;
 function hideTip() { if (tipEl) { tipEl.remove(); tipEl = null; } }

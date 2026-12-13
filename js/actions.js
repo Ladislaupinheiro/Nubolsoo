@@ -21,7 +21,7 @@ import { openSecuritySheet, openPinFormSheet, showLockScreen } from './views/sec
 import { openSettingsSheet, setTab, toggleTopMenu } from './views/nav.js';
 import { openFilterSheet } from './views/transactions.js';
 import { openCheckSheet, openTransactionSheet, openTransferSheet, repeatTransaction } from './views/tx-form.js';
-import { openBudgetCategorySheet, openBudgetPlanSheet } from './views/budget.js';
+import { openBudgetPlanSheet } from './views/budget.js';
 import {
   deletePerson, openEntrySheet, openForgiveSheet, openLoanTermsSheet, openPerson, openPersonEditSheet, openRegisterSheet,
   openRemindSheet, openSettleSheet, openSplitSheet
@@ -102,8 +102,10 @@ document.addEventListener('click', async (e) => {
 
   if (action === 'budget-month-prev') { UI.budgetMonth = shiftMonth(UI.budgetMonth, -1); render(); return; }
   if (action === 'budget-month-next') { UI.budgetMonth = shiftMonth(UI.budgetMonth, 1); render(); return; }
-  if (action === 'budget-plan') { openBudgetPlanSheet(); return; }
-  if (action === 'budget-cat') { openBudgetCategorySheet(t.dataset.cat); return; }
+  if (action === 'budget-plan') { openBudgetPlanSheet(t.dataset.fill); return; }
+  // Uma categoria: abre por cima do Orçamento (voltar = ‹ no topo), no mês que se está a ver.
+  if (action === 'budget-cat') { UI.budgetCat = t.dataset.cat; render(); window.scrollTo(0, 0); return; }
+  if (action === 'budget-cat-close') { UI.budgetCat = null; render(); window.scrollTo(0, 0); return; }
 
 
   if (action === 'pay-occurrence') {
@@ -253,7 +255,7 @@ document.addEventListener('click', async (e) => {
     render();
     return;
   }
-  if (action === 'bi-cat-plan') { UI.budgetMonth = currentMonthKey(); openBudgetCategorySheet(t.dataset.cat); return; }
+  if (action === 'bi-cat-plan') { const cat = t.dataset.cat; setTab('orcamento'); UI.budgetMonth = currentMonthKey(); UI.budgetCat = cat; render(); return; }
 
   if (action === 'open-categories-sheet') { openCategoriesSheet(); return; }
   if (action === 'open-category-sheet') {

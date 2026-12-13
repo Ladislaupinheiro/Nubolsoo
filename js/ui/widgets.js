@@ -6,7 +6,7 @@ import { CAT_ICONS, catIconSvg, guessCatIcon } from '../core/cat-icons.js';
 import { STATE } from '../core/state.js';
 import { tintStyle } from '../core/colors.js';
 import { amountInWords } from '../core/format.js';
-import { iconChevronLeft, iconChevronRight, iconUser } from '../core/icons.js';
+import { iconUser } from '../core/icons.js';
 
 /* ----------------------- Ícone de categoria (azulejo tingido) ----------------------- */
 /** `size`: '' (40 px) ou 'sm' (30 px). O ícone vem da categoria (escolhido) ou é deduzido do nome.
@@ -109,16 +109,6 @@ export function fileToResizedDataUrl(file, maxSize, quality) {
     };
     reader.readAsDataURL(file);
   });
-}
-
-/* ----------------------- Navegação de mês (‹ Dezembro 2026 ›) ----------------------- */
-export function monthNavHtml(prevAction, nextAction, label) {
-  return `
-    <div class="monthnav">
-      <button class="icon-btn" data-action="${prevAction}" aria-label="Mês anterior">${iconChevronLeft}</button>
-      <strong>${label}</strong>
-      <button class="icon-btn" data-action="${nextAction}" aria-label="Mês seguinte">${iconChevronRight}</button>
-    </div>`;
 }
 
 /* ----------------------- Valores com milhares ----------------------- */

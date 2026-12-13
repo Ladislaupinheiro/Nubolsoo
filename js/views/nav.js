@@ -33,6 +33,7 @@ export function setTab(tab) {
   UI.txSearch = false;
   UI.biCat = null;
   UI.recRule = null;
+  UI.budgetCat = null;
   location.hash = '#/' + tab;
   render();
   window.scrollTo(0, 0);

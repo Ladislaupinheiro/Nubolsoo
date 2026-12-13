@@ -21,6 +21,7 @@ export let UI = {
   txQuery: '',
   txSearchFrom: 'all',    // pesquisa: 'all' (sempre), 'year' ou 'month'
   budgetMonth: currentMonthKey(),
+  budgetCat: null,        // Orçamento: a página de uma categoria (nome)
   billsMonth: currentMonthKey(),
   recRule: null,          // Recorrentes: a página de uma regra (id)
   recDoneOpen: false,     // Recorrentes: a lista das feitas aberta

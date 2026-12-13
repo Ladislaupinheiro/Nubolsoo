@@ -43,11 +43,6 @@ export function shortDate(iso) {
 
 export function currentMonthKey() { return localISO().slice(0, 7); }
 
-export function monthLabel(key) {
-  const [y, m] = key.split('-').map(Number);
-  return `${MONTH_NAMES[m - 1]} ${y}`;
-}
-
 export function shiftMonth(key, delta) {
   let [y, m] = key.split('-').map(Number);
   m += delta;

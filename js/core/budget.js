@@ -2,15 +2,15 @@
    core/budget.js — Orçamento como plano do mês.
    • Um plano (store 'budgetPlans', chave = mês 'YYYY-MM') guarda um limite por categoria.
      Vale a partir desse mês até haver outro mais recente: mudar o plano não reescreve meses passados.
-   • O plano é para os gastos VARIÁVEIS (os que não vêm de contas fixas). As contas fixas
-     (renda, internet…) aparecem à parte, já reservadas.
-   • O ritmo compara o gasto com a fração do mês já passada.
+   • O plano é para o DIA A DIA: as despesas que não são recorrentes, sem acertos de saldo e sem o apoio
+     de antes de usar a app. As recorrentes (renda, internet…) estão na aba Recorrentes.
+   • O ritmo compara o gasto com a fração do mês já passada; monthPace diz para onde se vai a este ritmo.
    ========================================================= */
 
 import { ADJUST_CAT } from './constants.js';
 import { catList, txForMonth } from './finance-selectors.js';
 import { currentMonthKey, daysInMonth, formatKz, shiftMonth, todayISO } from './format.js';
-import { monthItems } from './recurring.js';
+import { norm } from './ledger.js';
 import { STATE } from './state.js';
 
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -29,10 +29,19 @@ export function limitsFor(mKey) {
 
 export const planTotal = (limits) => Object.values(limits).reduce((s, v) => s + (v > 0 ? v : 0), 0);
 
-/** Gasto variável (sem contas fixas) por categoria num mês. */
+/* Uma conta paga antes de haver a regra (mesma categoria e descrição de uma recorrente de saída) também é recorrente:
+   sem isto, a renda dos meses antigos entrava na média do dia a dia e no histórico do plano. */
+const billKey = (cat, desc) => `${cat}|${norm(desc).trim()}`;
+const billKeys = () => new Set(STATE.recurring.filter((r) => r.type === 'expense' && (r.description || '').trim()).map((r) => billKey(r.category, r.description)));
+
+/** Conta para o plano: despesa do dia a dia (não recorrente, não acerto, não apoio de antes da app). */
+const isDaily = (t, bills) => t.type === 'expense' && !t.recurringId && t.kind !== 'adjust' && t.category !== ADJUST_CAT && !t.offBook
+  && !bills.has(billKey(t.category, t.description));
+
+/** Gasto do dia a dia por categoria num mês. */
 export function variableSpend(mKey) {
-  const out = {};
-  txForMonth(mKey).forEach((t) => { if (t.type === 'expense' && !t.recurringId) out[t.category] = round2((out[t.category] || 0) + t.amount); });
+  const out = {}, bills = billKeys();
+  txForMonth(mKey).forEach((t) => { if (isDaily(t, bills)) out[t.category] = round2((out[t.category] || 0) + t.amount); });
   return out;
 }
 
@@ -81,15 +90,37 @@ export function budgetOverview(mKey) {
   return { hasPlan: !!planFor(mKey), limits, total, spentAll, outside, left, perDay, daysLeft: dl, progress, status: paceStatus(spentAll, total, progress), rows };
 }
 
-/** Contas fixas (despesas recorrentes) do mês: pagas e por pagar. */
-export function fixedOverview(mKey) {
-  const items = monthItems(mKey).filter((i) => i.rule.type === 'expense').map((i) => {
-    const tx = i.paid ? STATE.transactions.find((t) => t.recurringId === i.rule.id && t.recurringDate === i.date) : null;
-    return { ...i, amount: tx ? tx.amount : i.rule.amount };
+/**
+ * O mês dia a dia e para onde vai a este ritmo.
+ *   cum: gasto do dia a dia acumulado no fim de cada dia, até hoje (o mês todo nos passados);
+ *        o que está registado com data depois de hoje conta hoje, para bater com o total;
+ *   rate: média por dia até hoje · proj: onde acaba o mês a este ritmo (só no mês atual);
+ *   crossDay: o dia em que, a este ritmo, passa o plano · overDay: o dia em que já passou.
+ */
+export function monthPace(mKey, total, today = todayISO()) {
+  const cur = today.slice(0, 7);
+  const dim = daysInMonth(mKey);
+  const tDay = mKey < cur ? dim : mKey > cur ? 0 : Number(today.slice(8, 10));
+  const byDay = new Array(dim).fill(0);
+  const bills = billKeys();
+  txForMonth(mKey).forEach((t) => { if (isDaily(t, bills)) byDay[Math.min(Number(t.date.slice(8, 10)), tDay || 1) - 1] += t.amount; });
+  const cum = [];
+  byDay.slice(0, tDay).forEach((v, i) => cum.push(round2((cum[i - 1] || 0) + v)));
+  const spent = cum.length ? cum[cum.length - 1] : 0;
+  const rate = tDay ? spent / tDay : 0;
+  const live = mKey === cur;
+  const proj = live ? round2(spent + rate * (dim - tDay)) : null;
+  const overIdx = total > 0 ? cum.findIndex((v) => v > total) : -1;
+  const crossDay = live && total > 0 && spent <= total && proj > total ? Math.min(dim, tDay + Math.ceil((total - spent) / rate)) : null;
+  return { dim, tDay, cum, spent, rate, proj, crossDay, overDay: overIdx >= 0 ? overIdx + 1 : null };
+}
+
+/** O gasto do dia a dia e o plano de cada um dos últimos n meses (o mais antigo primeiro). */
+export function planHistory(mKey, n = 6) {
+  return Array.from({ length: n }, (_, i) => shiftMonth(mKey, i - n + 1)).map((k) => {
+    const spent = round2(Object.values(variableSpend(k)).reduce((s, v) => s + v, 0));
+    return { key: k, spent, plan: planFor(k) ? planTotal(limitsFor(k)) : 0 };
   });
-  const total = round2(items.reduce((s, i) => s + i.amount, 0));
-  const pending = round2(items.filter((i) => !i.paid).reduce((s, i) => s + i.amount, 0));
-  return { items, total, pending, pendingCount: items.filter((i) => !i.paid).length };
 }
 
 /** Média do gasto variável por categoria nos 3 meses anteriores com movimentos, arredondada a 1.000 Kz. */
@@ -98,7 +129,6 @@ export function suggestedLimits(mKey) {
   const sums = {};
   months.forEach((k) => Object.entries(variableSpend(k)).forEach(([c, v]) => { sums[c] = (sums[c] || 0) + v; }));
   const out = {};
-  delete sums[ADJUST_CAT]; // não se planeia um limite para correções
   Object.entries(sums).forEach(([c, v]) => { const avg = v / months.length; if (avg > 0) out[c] = Math.ceil(avg / 1000) * 1000; });
   return out;
 }

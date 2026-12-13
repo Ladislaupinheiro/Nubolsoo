@@ -21,9 +21,10 @@ function fabSpec() {
     case 'transacoes': // numa conta, o movimento novo já vem com ela escolhida
       return { action: 'open-tx-sheet', label: 'Movimento', icon: iconPlus, data: UI.txAccount ? { account: UI.txAccount } : null };
     case 'orcamento': {
-      if (UI.budgetMonth < currentMonthKey()) return null; // os meses passados ficam como estavam
+      if (UI.budgetCat || UI.budgetMonth < currentMonthKey()) return null; // a categoria tem o seu limite; os meses passados ficam como estavam
       const o = budgetOverview(UI.budgetMonth);
-      return { action: 'budget-plan', label: o.hasPlan && o.total > 0 ? 'Editar plano' : 'Planear o mês', icon: iconPie };
+      if (!o.hasPlan || !(o.total > 0)) return null; // sem plano, a própria página traz os botões para o criar
+      return { action: 'budget-plan', label: 'Editar plano', icon: iconPie };
     }
     case 'pessoas': {
       const p = UI.personId ? personById(UI.personId) : null;
