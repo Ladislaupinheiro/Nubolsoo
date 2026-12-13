@@ -38,9 +38,7 @@ function fabSpec() {
       if (g) return { action: 'goal-save', label: 'Guardar', icon: iconPlus, data: { id: g.id } };
       const p = UI.potId ? potById(UI.potId) : null;
       if (p) return { action: 'pot-move', label: 'Guardar', icon: iconPlus, data: { kind: 'in', id: p.id } };
-      return UI.futureView === 'aplicacoes'
-        ? { action: 'new-pot', label: 'Nova aplicação', icon: iconPlus }
-        : { action: 'new-goal', label: 'Nova meta', icon: iconPlus };
+      return { action: 'new-goal', label: 'Nova meta', icon: iconPlus };
     }
     case 'contas':
       return { action: 'open-recurring-form', label: 'Nova recorrente', icon: iconPlus };

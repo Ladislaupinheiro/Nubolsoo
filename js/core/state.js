@@ -34,7 +34,7 @@ export let UI = {
   personShowAll: false,
   potId: null,
   goalId: null,
-  futureView: 'metas',
+  goalMovesAll: false,
   themePref: 'system',
   themeResolved: 'dark'
 };

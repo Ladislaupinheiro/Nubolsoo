@@ -1,11 +1,12 @@
 /* =========================================================
-   views/savings.js — Futuro (identidade "Noite expressiva"): metas (o destino) e aplicações (o veículo).
-   Topo: "Quanto já guardaste?" com o total no fim de cada mês. Cada meta tem uma barra com o traço de
-   "hoje" (onde devias estar para chegar a tempo) e o estado em ícone + palavra.
-   Lista (#/futuro): só metas; o separador Metas | Aplicações aparece quando há investimentos ou dinheiro sem meta.
-   Página da meta (#/futuro/meta/<id>) ou da aplicação (#/futuro/<id>).
-   A meta mostra o progresso, onde está o dinheiro e avisos (prazo, risco, acesso); a aplicação mostra
-   valor, rendimento e vencimento. Guardar numa meta escolhe a aplicação (ou cria "Dinheiro guardado").
+   views/savings.js — Futuro: metas (o destino) e aplicações (o veículo), numa página só.
+   "Quanto tens guardado?" (o total e como cresceu) → "Estás a guardar o suficiente?" (o que guardas por mês
+   contra o que as metas pedem e o que o plano do Orçamento deixa livre) → "Vais chegar lá a tempo?" (cada meta,
+   com o traço de "hoje"; o fundo de emergência em meses de despesas) → "Onde está o dinheiro?" (à mão, preso
+   ou a oscilar; o que vence em breve; as aplicações).
+   Meta (#/futuro/meta/<id>): quanto tens, se chegas a tempo ao ritmo de agora, onde está o dinheiro (com os avisos
+   junto de cada aplicação) e como foste guardando. Aplicação (#/futuro/<id>): quanto vale e rendeu, o que fazer
+   quando vence e o histórico. Cada título é a pergunta que o cartão responde; a frase no fim é a resposta.
    ========================================================= */
 
 import { CAT_ICON_ORDER, catIconSvg, guessCatIcon } from '../core/cat-icons.js';
@@ -13,24 +14,39 @@ import { CATEGORY_PALETTE } from '../core/constants.js';
 import { colorVar, nextColor, tintStyle } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { MONTH_NAMES } from '../core/constants.js';
-import { currentMonthKey, formatKz, formatKzCompact, monthShortLabel, monthsBack, shortDate, todayISO } from '../core/format.js';
+import { budgetOverview } from '../core/budget.js';
+import { currentMonthKey, formatKz, formatKzCompact, formatNum, monthsBack, shiftMonth, shortDate, todayISO } from '../core/format.js';
 import { iconAlert, iconArrowIn, iconArrowOut, iconCalendar, iconCheck, iconChevronRight, iconOver, iconPlus, iconTrend } from '../core/icons.js';
+import { recurringSplit } from '../core/rec-insights.js';
 import {
-  INVEST_TYPES, avgMonthlyExpense, goalById, goalInfo, goalMoves, goalOfPot, goalReachedMoveId, goalWarnings, inDaysText,
-  investType, isoInMonths, maturityDays, monthlyYield, movesFor, potById, potStats, potWarnings, potYields, potsOfGoal, savingsSummary, totalSavings
+  INVEST_TYPES, avgMonthlyExpense, emergencyCover, goalById, goalChangeInMonth, goalForecast, goalInfo, goalMoves, goalReachedMoveId,
+  goalOfPot, goalValueAt, goalWarnings, goalsNeed, inDaysText, investType, isoInMonths, maturingPots, maturityDays, monthlyYield, moneyByAvailability, movesFor,
+  potAvailability, potById, potStats, potWarnings, potYields, potsOfGoal, savedInMonth, savingHistory, savingPace, totalSavings
 } from '../core/savings.js';
-import { divergingColumnsHtml, wireTips } from '../ui/viz.js';
+import { divergingColumnsHtml, goalPathHtml, wireTips } from '../ui/viz.js';
 import { paceBarHtml } from './budget.js';
 import { STATE, UI, loadState } from '../core/state.js';
 import { render } from '../router.js';
 import { askConfirm, closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
-import { emptyArtHtml, fitAmountInput } from '../ui/widgets.js';
+import { fitAmountInput } from '../ui/widgets.js';
 import { accountChipsHtml, dateFieldHtml, moreFieldsHtml, noteFieldHtml, singleChoice, wireDate } from './form-parts.js';
 
 const signed = (v) => `${v >= 0 ? '+' : '−'}${formatKz(Math.abs(v))}`;
 const pctText = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1).replace('.', ',')}%`;
 const rateText = (r) => `${String(r).replace('.', ',')}%`;
+const monthName = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1];
+const low = (k) => monthName(k).toLowerCase();
+const mon3 = (k) => low(k).slice(0, 3);
+const monthYear = (k) => `${low(k)} de ${k.slice(0, 4)}`;
+const shortMonth = (k) => `${mon3(k)} ${k.slice(0, 4)}`;
+const short = (v) => formatKzCompact(v).replace('Kz ', '');
+const dec = (v) => String(v).replace('.', ',');
+const listText = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`);
+const head = (q, sub = '') => `<div class="card-head card-head--stack"><h2>${q}</h2>${sub ? `<p class="card-head__sub">${sub}</p>` : ''}</div>`;
+/** A resposta no fim de cada cartão; um problema leva ícone e cor (nunca só a cor). */
+const TONE = { bad: ' flow__answer--bad', warn: ' flow__answer--warn' };
+const answer = (html, tone = '') => `<p class="flow__answer${TONE[tone] || ''}">${tone === 'bad' ? iconOver : tone === 'warn' ? iconAlert : ''}<span>${html}</span></p>`;
 
 /* ======================= Aparência (metas e aplicações) ======================= */
 
@@ -79,35 +95,40 @@ export function ringHtml(pct, color, inner, big) {
     </div>`;
 }
 
+const AVAIL_WORD = { hand: 'à mão', locked: 'preso', swing: 'pode oscilar' };
+
 function investSubHtml(p) {
   const t = investType(p.invest);
   const days = maturityDays(p);
   const bits = [t.label];
   if (potYields(p) && p.rate > 0) bits.push(`${rateText(p.rate)}/ano`);
-  if (days !== null) bits.push(days < 0 ? '<span class="t-warn">venceu</span>' : days <= 7 ? `<span class="t-warn">vence ${inDaysText(days)}</span>` : `vence ${shortDate(p.maturity)}`);
+  if (days !== null) bits.push(days < 0 ? '<span class="t-warn">venceu</span>' : days <= 30 ? `<span class="t-warn">vence ${inDaysText(days)}</span>` : `vence ${shortDate(p.maturity)}`);
   return bits.join(' · ');
 }
 
 /** Estado de uma meta em ícone + palavra. */
 function goalBadge(g, goal) {
   switch (g.status) {
-    case 'done': return `<b class="badge badge--good">${iconCheck}${goal.emergency ? 'Completo' : 'Conseguiste'}</b>`;
-    case 'late': return `<b class="badge badge--bad">${iconOver}Prazo passou</b>`;
-    case 'behind': return `<b class="badge badge--warn">${iconAlert}Atrasada</b>`;
-    case 'ontrack': return `<b class="badge badge--good">${iconCheck}Vais a tempo</b>`;
+    case 'done': return `<b class="badge badge--good">${iconCheck}${goal.emergency ? 'completo' : 'conseguiste'}</b>`;
+    case 'late': return `<b class="badge badge--bad">${iconOver}prazo passou</b>`;
+    case 'behind': return `<b class="badge badge--warn">${iconAlert}atrasada</b>`;
+    case 'ontrack': return `<b class="badge badge--good">${iconCheck}a tempo</b>`;
     default: return '';
   }
 }
 
-/** O que fazer a seguir, numa frase curta (vazia quando já está feita). */
-function goalNextText(g, goal) {
-  const dl = goal.deadline ? `${MONTH_NAMES[Number(goal.deadline.slice(5, 7)) - 1].toLowerCase()} de ${goal.deadline.slice(0, 4)}` : '';
-  switch (g.status) {
-    case 'done': return '';
-    case 'late': return `Faltam ${formatKz(g.remaining)}. O prazo era ${dl}.`;
-    case 'behind': case 'ontrack': return `Guarda <b>${formatKz(g.monthly)}</b> por mês até ${dl}.`;
-    default: return `Faltam ${formatKz(g.remaining)}. Sem prazo.`;
+/** A linha por baixo da barra: quanto tens, e o que conta a seguir (por mês, o prazo, os meses que cobre). */
+function goalNote(goal, g) {
+  const of = `${formatNum(g.value)} de ${formatNum(g.target)}`;
+  const dl = goal.deadline ? shortMonth(goal.deadline.slice(0, 7)) : '';
+  if (g.status === 'done') return g.value < g.target ? `${of} · já usaste ${formatNum(g.target - g.value)}` : of;
+  if (goal.emergency) {
+    const c = emergencyCover(goal);
+    if (c) return `${of} · cobre ${dec(c.months)} de ${dec(c.targetMonths)} meses de despesas`;
   }
+  if (g.status === 'late') return `${of} · o prazo era ${dl}`;
+  if (g.monthly) return `${of} · ${formatNum(g.monthly)} por mês até ${dl}`;
+  return `${of} · sem prazo`;
 }
 
 /** Linha de uma meta: barra com o traço de "hoje" (onde devias estar), cor pelo estado. */
@@ -115,39 +136,35 @@ function goalRowHtml(goal) {
   const g = goalInfo(goal);
   const warn = goalWarnings(goal).length ? `<span class="sv-flag" aria-label="Tem avisos">${iconAlert}</span>` : '';
   const status = g.status === 'late' ? 'over' : g.status === 'behind' ? 'ahead' : 'ok';
+  const c = goal.emergency && g.status !== 'done' ? emergencyCover(goal) : null;
+  const badge = c ? `<b class="badge">${dec(c.months)} ${c.months === 1 ? 'mês' : 'meses'}</b>` : goalBadge(g, goal);
   return `
-    <button type="button" class="sv-goal" data-action="open-goal" data-id="${goal.id}">
-      <span class="sv-goal__top">
-        ${tileHtml(goal, 'sm')}
-        <span class="sv-goal__name">${escapeHtml(goal.name)}${warn}</span>
-        ${goalBadge(g, goal)}
+    <button type="button" class="bd-cat" data-action="open-goal" data-id="${goal.id}">
+      ${tileHtml(goal, 'sm')}
+      <span class="bd-cat__body">
+        <span class="bd-cat__top"><b class="bd-cat__name">${escapeHtml(goal.name)}${warn}</b>${badge}</span>
+        ${paceBarHtml(g.value, g.target, g.status === 'late' || g.status === 'done' ? 0 : g.expected || 0, status)}
+        <small>${goalNote(goal, g)}</small>
       </span>
-      ${paceBarHtml(g.value, g.target, g.status === 'late' || g.status === 'done' ? 0 : g.expected || 0, status)}
-      <span class="sv-goal__foot"><span><b>${formatKz(g.value)}</b> de ${formatKz(g.target)}</span><span>${Math.floor((g.value / (g.target || 1)) * 100)}%</span></span>
-      ${goalNextText(g, goal) ? `<span class="sv-goal__next">${goalNextText(g, goal)}</span>` : ''}
     </button>`;
 }
 
-/** Linha de uma aplicação. `withGoal`: mostra a que meta serve (na lista de aplicações). */
+/** Linha de uma aplicação: o tipo, se está à mão, e a meta a que serve. */
 function potRowHtml(p, withGoal) {
   const s = potStats(p.id);
   const goal = goalOfPot(p);
-  const goalLine = !withGoal ? '' : goal
-    ? `<span class="kp-row__sub sv-row__goal">→ ${escapeHtml(goal.name)}</span>`
-    : '<span class="kp-row__sub sv-row__goal t-warn">Sem meta</span>';
+  const goalBit = !withGoal ? '' : goal ? ` · ${escapeHtml(goal.name)}` : ' · <span class="t-warn">sem meta</span>';
   return `
     <button type="button" class="kp-row sv-pot" data-action="open-pot" data-id="${p.id}">
-      ${tileHtml(p)}
+      ${tileHtml(p, 'sm')}
       <span class="kp-row__body">
         <span class="kp-row__name">${escapeHtml(p.name)}</span>
-        <span class="kp-row__sub">${investSubHtml(p)}</span>
-        ${goalLine}
+        <span class="kp-row__sub">${investSubHtml(p)}${goalBit}</span>
       </span>
       <span class="sv-row__end">
-        <span class="kp-row__amount">${formatKz(s.value)}</span>
-        ${s.gain !== 0 ? `<span class="t-foot ${s.gain > 0 ? 't-pos' : 't-neg'}">${signed(s.gain)}${s.gainPct !== null ? ` · ${pctText(s.gainPct)}` : ''}</span>` : ''}
+        <span class="kp-row__amount">${formatNum(s.value)}</span>
+        ${s.gain !== 0 ? `<span class="t-foot ${s.gain > 0 ? 't-pos' : 't-neg'}">${s.gain > 0 ? '+' : '−'}${formatNum(Math.abs(s.gain))}${s.gainPct !== null ? ` · ${pctText(s.gainPct)}` : ''}</span>` : ''}
       </span>
-      ${iconChevronRight}
     </button>`;
 }
 
@@ -160,18 +177,13 @@ export function goalsInOrder() {
     .map((x) => x.goal);
 }
 
-/** Cartão de avisos (meta ou aplicação). Cada aviso abre a aplicação em causa. */
-function warningsCardHtml(list, linkPots) {
-  if (!list.length) return '';
-  return `
-    <div class="card sv-warns">
-      ${list.map((w) => `
-        <div class="sv-warn"${linkPots ? ` data-action="open-pot" data-id="${w.potId}" role="button"` : ''}>
-          <span class="sv-warn__ic">${iconAlert}</span>
-          <span class="sv-warn__text">${escapeHtml(w.text)}</span>
-          ${linkPots ? iconChevronRight : ''}
-        </div>`).join('')}
-    </div>`;
+/** Quanto o plano do Orçamento deixa livre por mês (o que entra − recorrentes − plano). null sem entradas ou sem plano. */
+function planRoom() {
+  const sp = recurringSplit(todayISO());
+  if (!sp.inTotal) return null;
+  const o = budgetOverview(currentMonthKey());
+  if (!(o.hasPlan && o.total > 0)) return null;
+  return Math.round(sp.free - o.total);
 }
 
 /* ======================= Navegação ======================= */
@@ -181,6 +193,7 @@ export function openGoal(id) {
   UI.tab = 'futuro';
   UI.goalId = id;
   UI.potId = null;
+  UI.goalMovesAll = false;
   history.pushState(null, '', '#/futuro/meta/' + id);
   render();
   window.scrollTo(0, 0);
@@ -196,12 +209,7 @@ export function openPot(id) {
   window.scrollTo(0, 0);
 }
 
-export function setFutureView(view) {
-  UI.futureView = view === 'aplicacoes' ? 'aplicacoes' : 'metas';
-  render();
-}
-
-/* ======================= Lista ======================= */
+/* ======================= Futuro ======================= */
 
 export function renderFuture(main) {
   if (UI.goalId) {
@@ -214,100 +222,214 @@ export function renderFuture(main) {
     if (p) { renderPot(main, p); return; }
     UI.potId = null;
   }
-  const wrap = el('<div class="stack"></div>');
+  const wrap = el('<div class="stack an"></div>');
   main.appendChild(wrap);
-
-  if (!STATE.goals.length && !STATE.savings.length) {
-    UI.futureView = 'metas';
-    wrap.appendChild(el(`
-      <div class="empty card">${emptyArtHtml('sprout')}
-        <p class="display">O teu futuro começa aqui</p>
-        <p>Cria a tua primeira <b>meta</b>: para quê, quanto e até quando. Um bom começo é o fundo de emergência.</p>
-      </div>`));
-    return;
-  }
-
-  wrap.appendChild(summaryHero());
-
-  // Começa-se só com metas. O separador "Aplicações" só aparece quando há onde o dinheiro está de facto
-  // (conta poupança, depósito, OT…) ou dinheiro sem meta; o "Dinheiro guardado" de cada meta vive dentro dela.
-  const showPots = STATE.savings.some((p) => (p.invest || 'cash') !== 'cash' || !goalOfPot(p));
-  if (!showPots) UI.futureView = 'metas';
-  const view = UI.futureView;
-  if (showPots) wrap.appendChild(el(`
-    <div class="segmented" role="tablist">
-      <button type="button" class="${view === 'metas' ? 'active' : ''}" data-action="future-view" data-view="metas" role="tab">Metas <span class="opt">${STATE.goals.length}</span></button>
-      <button type="button" class="${view === 'aplicacoes' ? 'active' : ''}" data-action="future-view" data-view="aplicacoes" role="tab">Aplicações <span class="opt">${STATE.savings.length}</span></button>
-    </div>`));
-
-  if (view === 'aplicacoes') renderPotList(wrap); else renderGoalList(wrap);
+  if (!STATE.goals.length && !STATE.savings.length) { renderEmpty(wrap); return; }
+  [totalCard(), enoughCard(), goalsCard(), moneyCard()].filter(Boolean).forEach((c) => wrap.appendChild(c));
+  qsa('[data-viz]', wrap).forEach(wireTips);
 }
 
-/* Quanto já guardaste? — o total e, por baixo, o total no fim de cada um dos últimos 6 meses. */
-function summaryHero() {
-  const { total, yearGain, monthSaved } = savingsSummary();
+/* Quanto tens guardado? — o total, o que entrou este mês e o total no fim de cada um dos últimos 6 meses. */
+function totalCard() {
+  const total = totalSavings();
   const cur = currentMonthKey();
+  const year = todayISO().slice(0, 4);
+  const yearGain = STATE.savingMoves.reduce((s, m) => (m.kind === 'value' && m.date.startsWith(year) ? s + m.amount : s), 0);
+  const saved = savedInMonth(cur);
   const rows = monthsBack(6, cur).map((k) => {
     const v = k === cur ? total : totalSavings(`${k}-31`);
-    return { label: monthShortLabel(k).toLowerCase(), value: v, current: k === cur, tip: `${MONTH_NAMES[Number(k.slice(5, 7)) - 1]}${k === cur ? ' (hoje)' : ''}: ${formatKz(v)}` };
+    return { key: k, label: mon3(k), value: v, current: k === cur, tip: `${monthName(k)}${k === cur ? ' (hoje)' : ''}: ${formatKz(v)}` };
   });
-  const showChart = rows.filter((x) => x.value > 0).length > 1;
+  const first = rows.find((r) => r.value > 0 && !r.current);
   const bits = [
-    monthSaved ? `<span><b class="${monthSaved > 0 ? 't-pos' : ''}">${signed(monthSaved)}</b> este mês</span>` : '<span>Nada guardado este mês</span>',
-    yearGain ? `<span>rendeu <b class="${yearGain > 0 ? 't-pos' : 't-neg'}">${signed(yearGain)}</b> em ${todayISO().slice(0, 4)}</span>` : ''
-  ].filter(Boolean).join('');
-  const hero = el(`
-    <section class="hero" aria-label="Resumo do futuro">
-      <div class="hero__label">Quanto já guardaste?</div>
-      <div class="hero__value"><span class="cur">Kz</span>${formatKz(total).replace('Kz ', '')}</div>
-      <div class="sv-hero__bits">${bits}</div>
-      ${showChart ? `<div class="sv-hero__chart">${divergingColumnsHtml(rows, (v) => formatKzCompact(v).replace('Kz ', ''))}</div>` : ''}
+    saved ? `<span><b class="${saved > 0 ? 't-pos' : 't-neg'}">${saved > 0 ? '+' : '−'}${formatNum(Math.abs(saved))}</b> este mês</span>` : '<span>Ainda nada guardado este mês</span>',
+    yearGain ? `<span>rendeu <b class="${yearGain > 0 ? 't-pos' : 't-neg'}">${yearGain > 0 ? '+' : '−'}${formatNum(Math.abs(yearGain))}</b> em ${year}</span>` : ''
+  ].filter(Boolean).join(' · ');
+  let text = '';
+  if (first) {
+    const gain = STATE.savingMoves.reduce((s, m) => (m.kind === 'value' && m.date > `${first.key}-31` ? s + m.amount : s), 0);
+    text = `Desde o fim de ${low(first.key)} passou de <b>${short(first.value)}</b> para <b>${short(total)}</b>.`;
+    if (gain > 0) text += ` ${formatKz(gain)} disso foi rendimento; o resto juntaste tu.`;
+    else if (gain < 0) text += ` Perdeu ${formatKz(-gain)} em desvalorizações.`;
+  } else text = yearGain ? `Rendeu ${formatKz(yearGain)} em ${year}.` : 'Guarda um pouco todos os meses e vês aqui o total a crescer.';
+  return el(`
+    <section class="card" aria-label="Quanto tens guardado">
+      ${head('Quanto tens guardado?', 'Tudo o que está nas metas e aplicações')}
+      <p class="an-big an-big--kz"><span>Kz</span> ${formatNum(total)}</p>
+      <p class="sv-bits">${bits}</p>
+      ${first ? `<div class="sv-chart">${divergingColumnsHtml(rows, short)}</div>` : ''}
+      ${answer(text)}
     </section>`);
-  const viz = qs('[data-viz]', hero);
-  if (viz) wireTips(viz);
-  return hero;
 }
 
-function renderGoalList(wrap) {
-  if (!STATE.goals.length) {
-    wrap.appendChild(el(`
-      <div class="card sv-intro">
-        <p class="sv-intro__title">A meta é o destino</p>
-        <p>Para quê, quanto e até quando. As aplicações são o caminho: a meta soma o dinheiro de todas as que lhe ligares.</p>
-      </div>`));
+/* Estás a guardar o suficiente? — o que guardas por mês, o que as metas pedem e o que o plano deixa livre. */
+function enoughCard() {
+  const need = goalsNeed();
+  const hist = savingHistory(6);
+  if (!need.rows.length && !hist.some((h) => h.saved)) return null;
+  const cur = currentMonthKey();
+  const pace = savingPace();
+  const avg = pace ? Math.round(pace.avg) : 0;
+  const room = planRoom();
+  const cap = room == null ? null : Math.max(0, room);
+  const rows = hist.map((h) => ({ label: mon3(h.key), value: h.saved, current: h.key === cur, tip: `${monthName(h.key)}${h.key === cur ? ' (até hoje)' : ''}: ${formatKz(h.saved)}` }));
+  const lines = [{ value: need.total, cls: 'viz-ref viz-ref--warn' }, { value: cap || 0, cls: 'viz-plan' }];
+  const legend = [
+    need.total ? '<span><i class="rc-key sv-key sv-key--need"></i>as metas pedem</span>' : '',
+    cap ? '<span><i class="rc-key sv-key sv-key--room"></i>o plano deixa livre</span>' : ''
+  ].filter(Boolean).join('');
+  const row = (label, value, cls = '') => `<div class="bd-room__row${cls}"><span>${label}</span><b>${value}</b></div>`;
+
+  let text, tone = '', act = '';
+  const avgTxt = pace ? `Guardas em média <b>${formatKz(avg)}</b>` : 'Ainda não tens um mês completo a guardar';
+  if (!need.rows.length) {
+    text = `${avgTxt}${pace ? ' por mês' : ''}. As tuas metas não têm prazo: dá um prazo a uma para saberes quanto guardar.`;
+  } else if (pace && avg >= need.total) {
+    text = `<b>Sim.</b> Guardas em média ${formatKz(avg)} e as metas pedem ${formatKz(need.total)} por mês.`;
+  } else if (cap != null && cap >= need.total) {
+    tone = 'warn';
+    text = `<b>Ainda não.</b> ${avgTxt} e as metas pedem ${formatKz(need.total)} por mês. O plano deixa ${formatKz(cap)} livres: guarda <b>${formatKz(need.total - avg)} a mais por mês</b> e chegas a todas.`;
+  } else if (cap != null) {
+    tone = 'warn';
+    const big = need.rows[0];
+    const m = cap - (need.total - big.monthly);
+    text = `<b>Não chega.</b> Mesmo guardando tudo o que o plano deixa, faltam <b>${formatKz(need.total - cap)} por mês</b>.`;
+    text += m > 0
+      ? ` Dá mais tempo a <b>${escapeHtml(big.goal.name)}</b> (com ${formatKz(m)} por mês chegas em <b>${monthYear(shiftMonth(cur, Math.ceil(big.remaining / m)))}</b>) ou baixa o valor.`
+      : ' Dá mais tempo às metas ou baixa os valores.';
+    act = `<button type="button" class="btn btn-block rc-soft" data-action="edit-goal" data-id="${big.goal.id}">Ajustar ${escapeHtml(big.goal.name)}</button>`;
   } else {
-    const goals = goalsInOrder();
-    const withDeadline = goals.some((goal) => { const s = goalInfo(goal).status; return s === 'ontrack' || s === 'behind'; });
-    const card = el(`<section class="card"><div class="card-head"><h2>Vais chegar lá a tempo?</h2>${withDeadline ? '<span class="legend-today"><i></i>hoje</span>' : ''}</div><div class="sv-goals"></div>${withDeadline ? '<p class="card-note">O traço é onde devias estar hoje para chegar ao prazo.</p>' : ''}</section>`);
-    goals.forEach((goal) => qs('.sv-goals', card).appendChild(el(goalRowHtml(goal))));
-    wrap.appendChild(card);
+    tone = 'warn';
+    text = `<b>Ainda não.</b> ${avgTxt} e as metas pedem ${formatKz(need.total)} por mês.${pace ? ` Faltam <b>${formatKz(need.total - avg)} por mês</b>.` : ''}`;
+    if (!budgetOverview(cur).hasPlan) {
+      text += ' Faz um plano no Orçamento para saberes quanto te sobra.';
+      act = '<button type="button" class="btn btn-block rc-soft" data-action="nav" data-tab="orcamento">Ir ao Orçamento</button>';
+    }
   }
-  // Dinheiro sem propósito: o "erro comum" — investir sem saber para quê.
-  const loose = STATE.savings.filter((p) => !goalOfPot(p) && potStats(p.id).value > 0);
-  if (loose.length) {
-    const sum = loose.reduce((s, p) => s + potStats(p.id).value, 0);
-    wrap.appendChild(el(`
-      <button type="button" class="card sv-loose" data-action="future-view" data-view="aplicacoes">
-        <span class="sv-warn__ic">${iconAlert}</span>
-        <span class="sv-loose__body"><b>${formatKz(sum)} sem meta</b><span>${loose.length === 1 ? 'Uma aplicação não tem' : `${loose.length} aplicações não têm`} propósito. Para que é este dinheiro?</span></span>
-        ${iconChevronRight}
-      </button>`));
-  }
+  const card = el(`
+    <section class="card" aria-label="Estás a guardar o suficiente">
+      ${head('Estás a guardar o suficiente?', 'O que guardaste por mês, das tuas contas, contra o que as metas pedem')}
+      ${divergingColumnsHtml(rows, short, { lines })}
+      ${legend ? `<div class="rc-legend">${legend}</div>` : ''}
+      <div class="bd-room sv-room">
+        ${row(`Guardas em média${pace ? ` (${pace.months === 1 ? '1 mês' : `${pace.months} meses`})` : ''}`, pace ? formatNum(avg) : '—')}
+        ${cap != null ? row('O plano deixa livre', formatNum(cap)) : ''}
+        ${need.rows.length ? row('As metas pedem', `<span class="${tone ? 't-warn' : ''}">${formatNum(need.total)}</span>`, ' bd-room__row--sum') : ''}
+        ${need.rows.map((r) => row(`${escapeHtml(r.goal.name)} · até ${shortMonth(r.goal.deadline.slice(0, 7))}`, formatNum(r.monthly), ' sv-room__sub')).join('')}
+      </div>
+      ${answer(text, tone)}
+      ${act}
+    </section>`);
+  return card;
 }
 
-function renderPotList(wrap) {
-  if (!STATE.savings.length) {
-    wrap.appendChild(el(`
-      <div class="card sv-intro">
-        <p class="sv-intro__title">A aplicação é o veículo</p>
-        <p>Onde o dinheiro está de facto: guardado à parte, numa conta poupança, num depósito a prazo, em OT… Liga cada uma à meta que serve.</p>
-      </div>`));
-    return;
+/* Vais chegar lá a tempo? — cada meta com o traço de "hoje"; o fundo de emergência em meses de despesas. */
+function goalsCard() {
+  if (!STATE.goals.length) {
+    return el(`
+      <section class="card" aria-label="Para que estás a guardar">
+        ${head('Para que estás a guardar?', 'O dinheiro está guardado, mas ainda sem destino')}
+        ${answer('Uma meta diz para quê, quanto e até quando. Dizemos quanto guardar por mês e avisamos se não chegar a tempo.')}
+        <button type="button" class="btn btn-block rc-soft" data-action="new-goal">Criar meta</button>
+      </section>`);
   }
-  const byValue = (a, b) => potStats(b.id).value - potStats(a.id).value;
-  const card = el('<div class="card"></div>');
-  [...STATE.savings].sort(byValue).forEach((p) => card.appendChild(el(potRowHtml(p, true))));
-  wrap.appendChild(card);
+  const goals = goalsInOrder();
+  const by = (s) => goals.filter((goal) => goalInfo(goal).status === s && !(goal.emergency && s === 'open'));
+  const names = (xs) => listText(xs.map((goal) => `<b>${escapeHtml(goal.name)}</b>`));
+  const parts = [];
+  const late = by('late'), behind = by('behind'), ok = by('ontrack'), done = by('done');
+  if (behind.length) parts.push(`${names(behind)} ${behind.length === 1 ? 'está atrasada' : 'estão atrasadas'}.`);
+  if (late.length) parts.push(`O prazo de ${names(late)} já passou.`);
+  if (ok.length) parts.push(`${names(ok)} ${ok.length === 1 ? 'vai' : 'vão'} a tempo.`);
+  if (done.length) parts.push(`Já chegaste a ${names(done)}.`);
+  const em = STATE.goals.find((goal) => goal.emergency && goalInfo(goal).status !== 'done');
+  const c = em ? emergencyCover(em) : null;
+  if (c) parts.push(c.months < 3 ? `O fundo de emergência cobre <b>${dec(c.months)} ${c.months === 1 ? 'mês' : 'meses'}</b> das tuas despesas: o ideal são 3 a 6.` : `O fundo de emergência já cobre ${dec(c.months)} meses das tuas despesas.`);
+  const withTick = goals.some((goal) => { const s = goalInfo(goal).status; return s === 'ontrack' || s === 'behind'; });
+  const card = el(`
+    <section class="card" aria-label="Vais chegar lá a tempo">
+      ${head('Vais chegar lá a tempo?', withTick ? 'Cada meta; o traço é onde devias estar hoje' : 'Cada meta e quanto já tens')}
+      <div class="bd-cats">${goals.map(goalRowHtml).join('')}</div>
+      ${parts.length ? answer(parts.join(' '), behind.length || late.length ? 'warn' : '') : ''}
+    </section>`);
+  return card;
+}
+
+/* Onde está o dinheiro? — à mão, preso ou a oscilar; o que vence em breve; cada aplicação. */
+function moneyCard() {
+  if (!STATE.savings.length) return null;
+  const a = moneyByAvailability();
+  const pots = [...STATE.savings].sort((x, y) => potStats(y.id).value - potStats(x.id).value);
+  const kinds = (k) => [...new Set(pots.filter((p) => potAvailability(p) === k && potStats(p.id).value > 0).map((p) => investType(p.invest).label.toLowerCase()))].join(', ');
+  const seg = (v, cls) => (v > 0 ? `<i class="rc-seg ${cls}" style="flex:${v} 1 0"></i>` : '');
+  const row = (k, cls, label, v) => (v > 0 ? `<div class="bd-room__row"><span><i class="rc-key ${cls}"></i>${label} · ${kinds(k)}</span><b>${formatNum(v)}</b></div>` : '');
+  const due = maturingPots(30).map(({ p, days, value }) => {
+    const goal = goalOfPot(p);
+    return `
+      <button type="button" class="sv-due" data-action="open-pot" data-id="${p.id}">
+        <span class="sv-due__ic">${iconCalendar}</span>
+        <span class="sv-due__body"><b>${escapeHtml(p.name)} ${days < 0 ? 'já venceu' : `vence ${inDaysText(days)}`}</b><small>${formatNum(value)} · ${goal ? escapeHtml(goal.name) : 'sem meta'} · decide o que fazer</small></span>
+        ${iconChevronRight}
+      </button>`;
+  }).join('');
+  const loose = pots.filter((p) => !goalOfPot(p) && potStats(p.id).value > 0);
+  const looseSum = loose.reduce((s, p) => s + potStats(p.id).value, 0);
+  let text = a.total > 0 ? `<b>${Math.round((a.hand / a.total) * 100)}%</b> está à mão${a.hand ? ` (${formatKz(a.hand)})` : ''}.` : 'Ainda sem dinheiro nas aplicações.';
+  if (loose.length) {
+    text += ` <b>${formatKz(looseSum)}</b> ${loose.length === 1 ? 'não tem' : 'não têm'} meta.`;
+    const em = STATE.goals.find((goal) => goal.emergency && goalInfo(goal).status !== 'done');
+    if (em) {
+      const rem = goalInfo(em).remaining;
+      const fit = loose.find((p) => potStats(p.id).value >= rem);
+      text += fit ? ` ${escapeHtml(fit.name)} chegava para <b>completar o fundo de emergência</b>.` : ' Podia ir para o fundo de emergência.';
+    }
+  }
+  return el(`
+    <section class="card" aria-label="Onde está o dinheiro">
+      ${head('Onde está o dinheiro?', 'Se precisares dele amanhã, quanto consegues usar?')}
+      ${a.total > 0 ? `
+      <div class="rc-bar rc-bar--tall" role="img" aria-label="À mão ${formatKz(a.hand)}; preso ${formatKz(a.locked)}; pode oscilar ${formatKz(a.swing)}">${seg(a.hand, 'rc-seg--out')}${seg(a.locked, 'rc-seg--out3')}${seg(a.swing, 'sv-seg--swing')}</div>
+      <div class="bd-room">
+        ${row('hand', 'rc-seg--out', 'À mão', a.hand)}
+        ${row('locked', 'rc-seg--out3', 'Preso', a.locked)}
+        ${row('swing', 'sv-seg--swing', 'Pode oscilar', a.swing)}
+      </div>` : ''}
+      ${due}
+      <div class="sv-pots">${pots.map((p) => potRowHtml(p, true)).join('')}</div>
+      ${answer(text)}
+      <button type="button" class="btn btn-block rc-soft" data-action="new-pot">${iconPlus} Nova aplicação</button>
+    </section>`);
+}
+
+/* Sem metas nem aplicações: por onde começar (o fundo de emergência, com as contas feitas). */
+function renderEmpty(wrap) {
+  const avg = avgMonthlyExpense();
+  const room = planRoom();
+  const target = avg > 0 ? Math.ceil((avg * 3) / 1000) * 1000 : 0;
+  wrap.appendChild(el(`
+    <section class="card bd-intro">
+      <h2>Para que estás a guardar?</h2>
+      <p>Uma meta diz para quê, quanto e até quando. Dizemos quanto guardar por mês e avisamos se não chegar a tempo.</p>
+    </section>`));
+  if (target) {
+    const months = room > 0 ? Math.ceil(target / room) : 0;
+    wrap.appendChild(el(`
+      <section class="card" aria-label="Por onde começar">
+        ${head('Por onde começar?', 'Uma almofada para imprevistos: 3 meses das tuas despesas')}
+        <div class="bd-room">
+          <div class="bd-room__row"><span>Gastas por mês, em média</span><b>${formatNum(avg)}</b></div>
+          <div class="bd-room__row"><span>× 3 meses</span><b>${formatNum(target)}</b></div>
+          ${room != null ? `<div class="bd-room__row bd-room__row--sum"><span>O plano deixa livre por mês</span><b class="${room > 0 ? 'rc-pos' : 'rc-neg'}">${formatNum(room)}</b></div>` : ''}
+        </div>
+        ${answer(months ? `Guardando o que o plano deixa, tens o fundo completo em <b>${months} ${months === 1 ? 'mês' : 'meses'}</b>, em ${monthYear(shiftMonth(currentMonthKey(), months))}.` : room != null ? 'O plano não deixa nada livre: baixa-o um pouco no Orçamento para começares a guardar.' : 'Faz um plano no Orçamento para saberes quanto podes guardar por mês.')}
+      </section>`));
+  }
+  wrap.appendChild(el(`
+    <div class="stack an-acts">
+      ${target ? `<button type="button" class="btn btn-accent btn-block" data-action="new-emergency" data-amount="${target}">Criar fundo de emergência</button>` : ''}
+      <button type="button" class="btn btn-block${target ? '' : ' btn-accent'}" data-action="new-goal">${target ? 'Outra meta' : 'Criar meta'}</button>
+      <p class="bd-foot">Já tens dinheiro num depósito ou noutro sítio? Junta-o depois de criar a meta.</p>
+    </div>`));
 }
 
 /* ======================= Página da meta ======================= */
@@ -315,52 +437,69 @@ function renderPotList(wrap) {
 function renderGoal(main, goal) {
   const g = goalInfo(goal);
   const pots = potsOfGoal(goal.id);
-  const wrap = el('<div class="stack"></div>');
+  const wrap = el('<div class="stack an"></div>');
   main.appendChild(wrap);
-
-  const dl = goal.deadline ? shortDate(goal.deadline) : '';
+  const cur = currentMonthKey();
+  const f = goalForecast(goal);
+  const c = goal.emergency ? emergencyCover(goal) : null;
   const edit = `data-action="edit-goal" data-id="${goal.id}"`;
-  const chip = {
-    done: `<span class="due-chip ok">${iconCheck}${goal.emergency ? 'Fundo completo' : 'Meta atingida'}</span>`,
-    late: `<button type="button" class="due-chip late" ${edit}>${iconOver}O prazo passou a ${dl}</button>`,
-    behind: `<button type="button" class="due-chip soon" ${edit}>${iconAlert}Atrasada · ${formatKz(g.monthly)}/mês até ${dl}</button>`,
-    ontrack: `<button type="button" class="due-chip ok" ${edit}>${iconCheck}Vais a tempo · até ${dl}</button>`,
-    open: `<button type="button" class="due-chip" ${edit}>${iconCalendar}Sem prazo · faltam ${formatKz(g.remaining)}</button>`
-  }[g.status];
-  const ringColor = g.status === 'done' ? 'var(--pos)' : itemColor(goal);
+
+  // Quanto já tens: valor, barra com "hoje" e os números que contam.
+  const kicker = goal.emergency ? 'Fundo de emergência' : goal.deadline ? `Meta · até ${monthYear(goal.deadline.slice(0, 7))}` : 'Meta · sem prazo';
+  const left = goal.deadline && g.daysLeft != null && g.daysLeft >= 0 ? Math.max(1, Math.round(g.daysLeft / 30.4)) : 0;
+  const tiles = [];
+  if (g.status !== 'done') tiles.push(`<div><span>Faltam</span><b>${formatNum(g.remaining)}</b></div>`);
+  if (c) tiles.push(`<div><span>Cobre</span><b>${dec(c.months)} ${c.months === 1 ? 'mês' : 'meses'}</b></div>`);
+  if (g.monthly) tiles.push(`<div><span>Por mês</span><b>${formatNum(g.monthly)}</b></div>`);
+  if (left) tiles.push(`<div><span>Tempo</span><b>${left} ${left === 1 ? 'mês' : 'meses'}</b></div>`);
+  const status = g.status === 'late' ? 'over' : g.status === 'behind' ? 'ahead' : 'ok';
   wrap.appendChild(el(`
-    <section class="hero kp-head">
-      ${ringHtml(g.pct, ringColor, `${Math.floor(g.pct)}<small>%</small>`, true)}
-      ${goal.emergency ? '<p class="kp-head__line">Fundo de emergência</p>' : ''}
-      <div class="kp-head__amount">${formatKz(g.value)}</div>
-      <p class="kp-head__sub">de ${formatKz(g.target)}</p>
-      ${chip}
+    <section class="card" aria-label="Quanto já tens">
+      <div class="bd-hero__top"><p class="an-kicker">${kicker}</p>${goalBadge(g, goal)}</div>
+      <p class="an-big an-big--kz"><span>Kz</span> ${formatNum(g.value)}</p>
+      <div class="bd-used"><span>de <b>${formatNum(g.target)}</b></span><span>${Math.floor(g.pct)}%</span></div>
+      ${paceBarHtml(g.value, g.target, g.status === 'late' || g.status === 'done' ? 0 : g.expected || 0, status, true)}
+      ${tiles.length ? `<div class="mv-tiles an-tiles${tiles.length === 3 ? ' an-tiles--3' : ''}">${tiles.join('')}</div>` : ''}
     </section>`));
 
-  const warns = warningsCardHtml(goalWarnings(goal), true);
-  if (warns) wrap.appendChild(el(warns));
+  // Vais chegar a tempo? O caminho mês a mês e para onde vai ao ritmo de agora.
+  if (g.status !== 'done' && goal.target > 0) wrap.appendChild(goalPathCard(goal, g, f, c));
 
-  // Onde está o dinheiro: as aplicações ligadas.
-  const where = el(`<section class="card"><div class="card-head"><h2>Onde está o dinheiro?</h2></div></section>`);
-  if (!pots.length) where.appendChild(el('<p class="t-foot sv-where-empty">Ao tocares em <b>Guardar</b>, o valor fica como dinheiro guardado desta meta. Não precisas de mais nada.</p>'));
-  pots.forEach((p) => where.appendChild(el(potRowHtml(p))));
-  where.appendChild(el(`
-    <button type="button" class="sv-add-row" data-action="goal-link-pot" data-id="${goal.id}">
-      <span class="sv-add-row__ic">${iconPlus}</span>
-      <span class="sv-add-row__body">Está noutro sítio?<small>Conta poupança, depósito a prazo, OT…</small></span>
-    </button>`));
+  // Onde está o dinheiro? Cada aplicação, com o aviso junto dela.
+  const warns = goalWarnings(goal);
+  const where = el(`
+    <section class="card" aria-label="Onde está o dinheiro desta meta">
+      ${head('Onde está o dinheiro?', goal.emergency ? 'Para imprevistos: seguro e à mão' : goal.deadline && g.daysLeft != null && g.daysLeft <= 365 ? 'Para menos de 1 ano: seguro e à mão' : '')}
+      <div class="sv-pots">
+        ${pots.length ? pots.map((p) => potRowHtml(p) + warns.filter((w) => w.potId === p.id).map((w) => `<p class="sv-inline-warn">${iconAlert}<span>${escapeHtml(w.text)}</span></p>`).join('')).join('')
+          : '<p class="t-foot sv-where-empty">Ao tocares em <b>Guardar</b>, o valor fica como dinheiro guardado desta meta. Não precisas de mais nada.</p>'}
+      </div>
+      <button type="button" class="btn btn-block rc-soft" data-action="goal-link-pot" data-id="${goal.id}">${iconPlus} Está noutro sítio?</button>
+    </section>`);
   wrap.appendChild(where);
 
-  // Histórico de todas as aplicações da meta, com a marca do dia em que foi atingida.
+  // Como foste guardando? As variações de cada mês e os movimentos.
   const moves = goalMoves(goal);
   if (moves.length) {
-    const reached = goalReachedMoveId(goal);
-    const card = el(`<section class="card"><div class="card-head"><h2>Como foste guardando?</h2></div><div class="kp-timeline"></div></section>`);
-    const list = qs('.kp-timeline', card);
-    moves.forEach((m) => {
-      if (m.id === reached) list.appendChild(el(`<div class="kp-mark">🎉 Meta atingida · ${shortDate(m.date)}</div>`));
-      list.appendChild(el(moveRowHtml(m, pots.length > 1)));
+    const start = (goal.createdAt || moves[moves.length - 1].date).slice(0, 7);
+    const span = Math.min(6, Math.max(2, monthsDiff(start, cur) + 1));
+    const rows = monthsBack(span, cur).map((k) => {
+      const v = goalChangeInMonth(goal, k);
+      return { label: mon3(k), value: v, current: k === cur, tip: `${monthName(k)}: ${v >= 0 ? '+' : '−'}${formatKz(Math.abs(v))}` };
     });
+    const withIn = rows.filter((r) => r.value > 0 && !r.current).length;
+    const past = rows.filter((r) => !r.current).length;
+    const reached = goalReachedMoveId(goal);
+    const all = UI.goalMovesAll || moves.length <= 5;
+    const list = (all ? moves : moves.slice(0, 5)).map((m) => (m.id === reached ? `<div class="kp-mark">${iconCheck} Meta atingida · ${shortDate(m.date)}</div>` : '') + moveRowHtml(m, pots.length > 1)).join('');
+    const card = el(`
+      <section class="card" aria-label="Como foste guardando">
+        ${head('Como foste guardando?', 'Entradas, saídas e rendimentos desta meta, por mês')}
+        ${divergingColumnsHtml(rows, short)}
+        <div class="kp-timeline">${list}</div>
+        ${all ? '' : `<button type="button" class="btn btn-block rc-soft" data-action="goal-moves-all">Ver os ${moves.length} movimentos</button>`}
+        ${g.status !== 'done' && past >= 2 ? answer(withIn === past ? `Guardaste em todos os ${past} meses. Continua assim.` : `Guardaste em ${withIn} dos ${past} meses. Um valor fixo por mês, logo depois do salário, torna a meta certa.`) : ''}
+      </section>`);
     wrap.appendChild(card);
   }
 
@@ -373,6 +512,65 @@ function renderGoal(main, goal) {
         <span class="menu-row__label t-neg">Eliminar meta</span>
       </button>
     </div>`));
+  qsa('[data-viz]', wrap).forEach(wireTips);
+}
+
+const monthsDiff = (a, b) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
+
+/** "Vais chegar a tempo?" (ou, sem prazo, "Quando chegas lá?") — o caminho e a resposta ao ritmo de agora. */
+function goalPathCard(goal, g, f, c) {
+  const cur = currentMonthKey();
+  const start = (goal.createdAt || todayISO()).slice(0, 7);
+  const first = monthsDiff(start, cur) > 0 ? start : shiftMonth(cur, -1);
+  const dlKey = goal.deadline ? goal.deadline.slice(0, 7) : null;
+  const reach = f && f.reach ? f.reach : null;
+  // O eixo vai até ao prazo (ou até onde chega ao ritmo de agora, se for depois), no máximo 3 anos à frente.
+  let endKey = dlKey || reach || shiftMonth(cur, 12);
+  if (reach && reach > endKey) endKey = reach;
+  if (monthsDiff(cur, endKey) > 36) endKey = shiftMonth(cur, 36);
+  if (endKey <= cur) endKey = shiftMonth(cur, 1);
+  const n = monthsDiff(first, endKey) + 1;
+  const curIdx = monthsDiff(first, cur);
+  const keys = Array.from({ length: curIdx + 1 }, (_, i) => shiftMonth(first, i));
+  const values = keys.map((k) => (k === cur ? g.value : goalValueAt(goal, `${k}-31`)));
+  const d = {
+    values, n, cur: curIdx, target: goal.target, rate: f ? f.rate : 0,
+    deadline: dlKey && dlKey >= first ? monthsDiff(first, dlKey) : null,
+    tips: keys.map((k, i) => `${monthName(k)}${k === cur ? ' (hoje)' : ''}: ${formatKz(values[i])}`),
+    start: mon3(first), end: shortMonth(endKey)
+  };
+  const rate = f && f.rate > 0 ? formatKz(Math.round(f.rate)) : '';
+  const paceWord = f && f.months === 1 ? 'No último mês juntaste' : `Nos últimos ${f ? f.months : 3} meses juntaste`;
+  let text, tone = '';
+  if (g.status === 'late') {
+    tone = 'bad';
+    text = `<b>O prazo passou.</b> Faltam ${formatKz(g.remaining)}.${rate ? ` Ao ritmo de agora (${rate} por mês) chegas em ${monthYear(reach)}.` : ''} Muda o prazo para teres um plano novo.`;
+  } else if (!goal.deadline) {
+    text = rate ? `${paceWord} <b>${rate} por mês</b>: chegas aos ${formatKz(goal.target)} em <b>${monthYear(reach)}</b>.` : `Ainda sem ritmo: guarda um valor fixo por mês e dizemos quando chegas lá.`;
+    if (c && c.months < 3) text += ' O ideal é cobrir 3 a 6 meses de despesas.';
+  } else if (!rate) {
+    tone = g.status === 'behind' ? 'warn' : '';
+    text = `Guarda <b>${formatKz(g.monthly)} por mês</b> até ${monthYear(dlKey)} para chegares a tempo.`;
+  } else if (f.late > 0) {
+    tone = 'warn';
+    text = `<b>${g.status === 'ontrack' ? 'Hoje sim, mas ao ritmo de agora não.' : 'Ao ritmo de agora, não.'}</b> ${paceWord} <b>${rate} por mês</b>: chegas em <b>${monthYear(reach)}</b>, ${f.late} ${f.late === 1 ? 'mês' : 'meses'} depois. Com <b>${formatKz(g.monthly)} por mês</b> chegas em ${low(dlKey)}.`;
+  } else {
+    text = `<b>Sim.</b> ${paceWord} ${rate} por mês: chegas em ${monthYear(reach)}${f.late < 0 ? `, ${-f.late} ${f.late === -1 ? 'mês' : 'meses'} antes do prazo` : ', mesmo a tempo'}.`;
+  }
+  const legend = `
+    <div class="rc-legend">
+      <span><i class="rc-key sv-key sv-key--path"></i>juntaste</span>
+      ${d.rate > 0 ? '<span><i class="rc-key sv-key sv-key--proj"></i>a este ritmo</span>' : ''}
+      ${d.deadline != null ? '<span><i class="rc-key sv-key sv-key--pace"></i>ritmo para chegar a tempo</span>' : ''}
+    </div>`;
+  const title = goal.deadline ? 'Vais chegar a tempo?' : 'Quando chegas lá?';
+  return el(`
+    <section class="card" aria-label="${title}">
+      ${head(title, 'O que juntaste mês a mês, e para onde vais a este ritmo')}
+      ${goalPathHtml(d, short, { aria: `${formatKz(g.value)} de ${formatKz(goal.target)}` })}
+      ${legend}
+      ${answer(text, tone)}
+    </section>`);
 }
 
 /* ======================= Página da aplicação ======================= */
@@ -383,46 +581,51 @@ function renderPot(main, p) {
   const yields = potYields(p);
   const goal = goalOfPot(p);
   const mDays = maturityDays(p);
-  const wrap = el('<div class="stack"></div>');
+  const wrap = el('<div class="stack an"></div>');
   main.appendChild(wrap);
 
-  const chip = s.gain !== 0
-    ? `<span class="due-chip ${s.gain > 0 ? 'ok' : 'late'}">${iconTrend}${signed(s.gain)}${s.gainPct !== null ? ` · ${pctText(s.gainPct)}` : ''}</span>` : '';
+  // Quanto vale e quanto rendeu.
+  const yieldM = monthlyYield(p);
+  const kicker = [t.label, p.rate > 0 && yields ? `${rateText(p.rate)} ao ano` : '', AVAIL_WORD[potAvailability(p)]].filter(Boolean).join(' · ');
+  const tiles = [];
+  if (yields) {
+    tiles.push(`<div><span>Puseste</span><b>${formatNum(s.contributed)}</b></div>`);
+    tiles.push(`<div><span>Rendeu</span><b class="${s.gain > 0 ? 'pos' : s.gain < 0 ? 'rc-neg' : ''}">${s.gain > 0 ? '+' : s.gain < 0 ? '−' : ''}${formatNum(Math.abs(s.gain))}</b></div>`);
+    if (yieldM) tiles.push(`<div><span>Por mês</span><b>≈ ${formatNum(yieldM)}</b></div>`);
+  }
+  const firstMove = movesFor(p.id).slice(-1)[0];
+  let text = '';
+  if (yields && s.gain !== 0 && s.gainPct !== null) text = `${s.gain > 0 ? 'Rendeu' : 'Perdeu'} <b>${pctText(s.gainPct).replace('+', '').replace('−', '')}</b>${firstMove ? ` desde ${shortDate(firstMove.date)}` : ''}.${yieldM ? ` À taxa de ${rateText(p.rate)} ao ano, rende ≈ ${formatKz(yieldM)} por mês (bruto).` : ''}`;
+  else if (yields) text = 'Ainda sem rendimento registado. Quando o banco te disser quanto vale, toca em <b>Atualizar valor</b>.';
+  else text = 'Dinheiro posto de parte, sem rendimento: podes usá-lo quando precisares.';
   wrap.appendChild(el(`
-    <section class="hero kp-head">
-      ${tileHtml(p, 'lg')}
-      <p class="kp-head__line">${t.label}</p>
-      <div class="kp-head__amount">${formatKz(s.value)}</div>
-      ${chip}
+    <section class="card" aria-label="Quanto vale">
+      <p class="an-kicker">${kicker}</p>
+      <p class="an-big an-big--kz"><span>Kz</span> ${formatNum(s.value)}</p>
+      ${tiles.length ? `<div class="mv-tiles an-tiles${tiles.length === 3 ? ' an-tiles--3' : ''}">${tiles.join('')}</div>` : ''}
+      ${answer(text, yields && s.gain < 0 ? 'warn' : '')}
     </section>`));
 
-  // Para que é este dinheiro?
-  wrap.appendChild(el(goal ? `
+  // Vence em breve (ou já venceu): o que fazer com o dinheiro.
+  const due = mDays !== null && mDays <= 30 && s.value > 0;
+  if (due) wrap.appendChild(maturityCard(p, s, mDays, goal));
+
+  // Para que é este dinheiro? (Sem meta e a vencer, a escolha já está no cartão de cima.)
+  if (goal || !due) wrap.appendChild(el(goal ? `
     <div class="menu-list">
       <button type="button" class="menu-row" data-action="open-goal" data-id="${goal.id}">
         <span class="menu-row__label">Serve a meta<span>${escapeHtml(goal.name)} · ${Math.floor(goalInfo(goal).pct)}% de ${formatKz(goal.target)}</span></span>${iconChevronRight}
       </button>
+      <button type="button" class="menu-row" data-action="pot-goal" data-id="${p.id}">
+        <span class="menu-row__label">Mudar de meta</span>${iconChevronRight}
+      </button>
     </div>` : `
-    <button type="button" class="card sv-loose" data-action="pot-goal" data-id="${p.id}">
-      <span class="sv-warn__ic">${iconAlert}</span>
-      <span class="sv-loose__body"><b>Sem meta</b><span>Para que é este dinheiro? Liga-o a uma meta para acompanhares o progresso.</span></span>
-      ${iconChevronRight}
-    </button>`));
+    <section class="card" aria-label="Para que é este dinheiro">
+      ${head('Para que é este dinheiro?', 'Sem meta, não sabes se chega para alguma coisa')}
+      <button type="button" class="btn btn-block rc-soft" data-action="pot-goal" data-id="${p.id}">Ligar a uma meta</button>
+    </section>`));
 
-  const warns = warningsCardHtml(potWarnings(p), false);
-  if (warns) wrap.appendChild(el(warns));
-
-  if (yields) {
-    const yieldM = monthlyYield(p);
-    const facts = [
-      ['Investido', formatKz(s.contributed)],
-      ['Rendimento', s.gain ? `<span class="${s.gain > 0 ? 't-pos' : 't-neg'}">${signed(s.gain)}</span>` : formatKz(0)],
-      p.rate > 0 ? ['Taxa', `${rateText(p.rate)} ao ano`] : null,
-      yieldM ? ['Rende por mês', `≈ ${formatKz(yieldM)} <span class="opt">bruto</span>`] : null,
-      p.maturity ? ['Vencimento', `${shortDate(p.maturity)}${mDays !== null ? ` <span class="${mDays <= 7 ? 't-warn' : 'opt'}">· ${mDays < 0 ? 'venceu' : inDaysText(mDays)}</span>` : ''}`] : null
-    ].filter(Boolean);
-    wrap.appendChild(el(`<div class="card sv-facts">${facts.map(([l, v]) => `<div class="sv-fact"><span class="l">${l}</span><span class="v">${v}</span></div>`).join('')}</div>`));
-  }
+  potWarnings(p).forEach((w) => wrap.appendChild(el(`<p class="flow__answer flow__answer--warn sv-warn-card">${iconAlert}<span>${escapeHtml(w.text)}</span></p>`)));
 
   const action = (attrs, ic, label) => `
     <button type="button" class="kp-action" ${attrs}><span class="kp-action__ic">${ic}</span>${label}</button>`;
@@ -434,7 +637,7 @@ function renderPot(main, p) {
   if (secondary) wrap.appendChild(el(`<div class="kp-actions">${secondary}</div>`));
 
   const moves = movesFor(p.id);
-  const card = el(`<section class="card"><div class="card-head"><h2>O que aconteceu?</h2></div><div class="kp-timeline"></div></section>`);
+  const card = el(`<section class="card" aria-label="O que aconteceu">${head('O que aconteceu?')}<div class="kp-timeline"></div></section>`);
   const list = qs('.kp-timeline', card);
   if (!moves.length) list.appendChild(el('<p class="t-foot">Ainda sem movimentos. Toca em Guardar para começar.</p>'));
   moves.forEach((m) => list.appendChild(el(moveRowHtml(m))));
@@ -449,6 +652,32 @@ function renderPot(main, p) {
         <span class="menu-row__label t-neg">Eliminar aplicação</span>
       </button>
     </div>`));
+}
+
+/** Vence amanhã (ou já venceu): renovar, juntar a uma meta ou levantar. */
+function maturityCard(p, s, days, goal) {
+  const em = STATE.goals.find((x) => x.emergency && goalInfo(x).status !== 'done');
+  const when = days < 0 ? `Venceu a ${shortDate(p.maturity)}` : days === 0 ? 'Vence hoje' : `Vence ${inDaysText(days)}`;
+  const opts = [];
+  if (!goal && em) {
+    const rem = goalInfo(em).remaining;
+    opts.push(`<button type="button" class="sv-opt sv-opt--main" data-action="pot-set-goal" data-id="${p.id}" data-goal="${em.id}"><b>Juntar ao ${escapeHtml(em.name.toLowerCase().startsWith('fundo') ? em.name.charAt(0).toLowerCase() + em.name.slice(1) : em.name)}</b><small>${s.value >= rem ? `Fica completo (faltam ${formatNum(rem)})` : `Faltam ${formatNum(rem)} para o completar`}</small></button>`);
+  } else if (!goal) {
+    opts.push(`<button type="button" class="sv-opt sv-opt--main" data-action="pot-goal" data-id="${p.id}"><b>Ligar a uma meta</b><small>Para saberes para que serve</small></button>`);
+  }
+  opts.push(`<button type="button" class="sv-opt" data-action="edit-pot" data-id="${p.id}"><b>Renovar</b><small>Muda o vencimento${monthlyYield(p) ? `: continua a render ≈ ${formatNum(monthlyYield(p))} por mês` : ''}</small></button>`);
+  opts.push(`<button type="button" class="sv-opt" data-action="pot-move" data-kind="out" data-id="${p.id}"><b>Levantar para uma conta</b><small>O dinheiro volta ao teu saldo</small></button>`);
+  let text = goal ? `Serve ${escapeHtml(goal.name)}. Se renovares, continua a contar para a meta.` : 'Este dinheiro não tem meta.';
+  if (!goal && em) {
+    const gi = goalInfo(em);
+    text += ` O ${escapeHtml(em.name.charAt(0).toLowerCase() + em.name.slice(1))} está a <b>${Math.floor(gi.pct)}%</b>: com este dinheiro ${s.value >= gi.remaining ? 'fica completo' : 'fica mais perto'}, e já sem prazo para o levantar.`;
+  }
+  return el(`
+    <section class="card sv-due-card" aria-label="${when}">
+      ${head(`${when}: o que fazer?`, `${shortDate(p.maturity)} · ${formatKz(s.value)} ${days < 0 ? 'estão' : 'ficam'} livres`)}
+      <div class="sv-opts">${opts.join('')}</div>
+      ${answer(text)}
+    </section>`);
 }
 
 const MOVE_COPY = {
@@ -496,14 +725,14 @@ const DEADLINE_OPTS = [['', 'Sem prazo'], ['6', '6 meses'], ['12', '1 ano'], ['2
 
 /**
  * Folha de meta. Enquanto não houver fundo de emergência, a opção aparece recomendada.
- * `draft` (nova meta): { name, target, deadline } já preenchidos (ex.: guardar para uma anual das Recorrentes).
+ * `draft` (nova meta): { name, target, deadline, emergency } já preenchidos (ex.: guardar para uma anual das Recorrentes).
  */
 export function openGoalSheet(goalId, draft = {}) {
   const existing = goalId ? goalById(goalId) : null;
   let color = existing ? itemColor(existing) : nextColor(STATE.goals.length);
   let icon = existing && existing.icon ? existing.icon : null; // null = segue o nome
   const curDeadline = existing ? existing.deadline || null : draft.deadline || null;
-  const emergency = !!(existing && existing.emergency);
+  const emergency = existing ? !!existing.emergency : !!draft.emergency;
   // Só há um fundo de emergência: a opção aparece se ainda não existir (ou se é esta a meta).
   const otherEmergency = STATE.goals.some((g) => g.emergency && (!existing || g.id !== existing.id));
   const avg = avgMonthlyExpense();
@@ -987,6 +1216,17 @@ export function openPotMoveEditSheet(moveId) {
 
 /* ======================= Eliminar ======================= */
 
+/** Liga uma aplicação a uma meta num toque (ex.: um depósito que venceu passa para o fundo de emergência). */
+export async function setPotGoal(potId, goalId) {
+  const p = potById(potId);
+  const goal = goalById(goalId);
+  if (!p || !goal) return;
+  await DB.put('savings', { ...p, goalId: goal.id });
+  await loadState();
+  render();
+  showToast(`${p.name} agora conta para ${goal.name}`);
+}
+
 export async function deletePot(potId) {
   const p = potById(potId);
   if (!p) return;
@@ -1012,13 +1252,12 @@ export async function deleteGoal(goalId) {
   if (!goal) return;
   const pots = potsOfGoal(goal.id);
   const msg = `Eliminar a meta <b>${escapeHtml(goal.name)}</b>?`
-    + (pots.length ? ` O dinheiro não se perde: ${pots.length === 1 ? 'a aplicação fica' : `as ${pots.length} aplicações ficam`} em Aplicações, sem meta.` : '');
+    + (pots.length ? ` O dinheiro não se perde: ${pots.length === 1 ? 'a aplicação fica' : `as ${pots.length} aplicações ficam`} no Futuro, sem meta.` : '');
   if (!(await askConfirm(msg, 'Eliminar'))) return;
   for (const p of pots) await DB.put('savings', { ...p, goalId: null });
   await DB.delete('goals', goal.id);
   await loadState();
   UI.goalId = null;
-  if (pots.length) UI.futureView = 'aplicacoes';
   history.replaceState(null, '', '#/futuro');
   render();
   showToast('Meta eliminada');

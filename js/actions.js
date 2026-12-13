@@ -28,7 +28,7 @@ import {
 } from './views/people.js';
 import {
   deleteGoal, deletePot, openGoal, openGoalSaveSheet, openGoalSheet, openLinkPotSheet, openPot, openPotGoalSheet,
-  openPotMoveEditSheet, openPotMoveSheet, openPotSheet, setFutureView
+  openPotMoveEditSheet, openPotMoveSheet, openPotSheet, setPotGoal
 } from './views/savings.js';
 import { loadState } from './core/state.js';
 import { openAccountsSheet, openAccountSheet, openAdjustInfoSheet } from './views/accounts.js';
@@ -174,14 +174,16 @@ document.addEventListener('click', async (e) => {
   if (action === 'pp-scroll-support') { const s = document.getElementById('ppApoio'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
 
   // Futuro: metas (destino) e aplicações (veículo)
-  if (action === 'future-view') { setFutureView(t.dataset.view); return; }
   if (action === 'new-goal') { openGoalSheet(); return; }
+  if (action === 'new-emergency') { openGoalSheet(null, { name: 'Fundo de emergência', target: Number(t.dataset.amount) || 0, emergency: true }); return; }
+  if (action === 'goal-moves-all') { UI.goalMovesAll = true; render(); return; }
   if (action === 'open-goal') { openGoal(t.dataset.id); return; }
   if (action === 'edit-goal') { openGoalSheet(t.dataset.id); return; }
   if (action === 'delete-goal') { await deleteGoal(t.dataset.id); return; }
   if (action === 'goal-save') { openGoalSaveSheet(t.dataset.id); return; }
   if (action === 'goal-link-pot') { openLinkPotSheet(t.dataset.id); return; }
   if (action === 'pot-goal') { openPotGoalSheet(t.dataset.id); return; }
+  if (action === 'pot-set-goal') { await setPotGoal(t.dataset.id, t.dataset.goal); return; }
   if (action === 'new-pot') { openPotSheet(null, t.dataset.goalId || null); return; }
   if (action === 'open-pot') { openPot(t.dataset.id); return; }
   if (action === 'edit-pot') { openPotSheet(t.dataset.id); return; }

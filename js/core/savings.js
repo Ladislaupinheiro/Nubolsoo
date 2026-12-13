@@ -8,6 +8,8 @@
      in    — guardei   (sai de uma conta, se indicada)
      out   — retirei   (entra numa conta, se indicada)
      value — rendimento/atualização de valor (com sinal; não mexe nas contas)
+   Poupança do mês = o que saiu das contas da app para guardar (um valor que já existia não conta).
+   Ritmo = a média dos meses completos (até 3); daí a previsão de cada meta e o que as metas pedem por mês.
    ========================================================= */
 
 import { currentMonthKey, localISO, shortDate, shiftMonth, todayISO } from './format.js';
@@ -77,16 +79,6 @@ export function potStats(potId) {
     if (m.kind === 'value') { gain += m.amount; if (m.date.startsWith(year)) yearGain += m.amount; } else contributed += MOVE_SIGN[m.kind] * m.amount;
   });
   return { value: round2(contributed + gain), contributed: round2(contributed), gain: round2(gain), yearGain: round2(yearGain), gainPct: contributed > 0 ? gain / contributed * 100 : null };
-}
-
-/** Resumo de tudo: total, rendimento deste ano e quanto se guardou (líquido) este mês. */
-export function savingsSummary() {
-  const year = todayISO().slice(0, 4), month = currentMonthKey();
-  let yearGain = 0, monthSaved = 0;
-  STATE.savingMoves.forEach((m) => {
-    if (m.kind === 'value') { if (m.date.startsWith(year)) yearGain += m.amount; } else if (m.date.startsWith(month)) monthSaved += MOVE_SIGN[m.kind] * m.amount;
-  });
-  return { total: totalSavings(), yearGain: round2(yearGain), monthSaved: round2(monthSaved) };
 }
 
 /** Dias até ao vencimento da aplicação (negativo = já venceu), ou null. */
@@ -208,6 +200,119 @@ export function goalWarnings(goal) {
 export function potWarnings(p) {
   const g = goalOfPot(p);
   return g ? goalWarnings(g).filter((w) => w.potId === p.id) : [];
+}
+
+/* ----------------------- Quanto guardas por mês? ----------------------- */
+
+/* Poupança de um mês: o dinheiro que saiu de uma conta da app para guardar (menos o que voltou).
+   Um valor que já existia antes ("fora das contas", ex.: o valor inicial de um depósito) não é poupança nova;
+   rendimentos também não. Sem contas na app, conta tudo o que se guardou. */
+const isSaving = (m) => m.kind !== 'value' && (!!m.accountId || !STATE.accounts.length);
+
+/** Guardado (líquido) num mês; `potIds` (Set) limita a algumas aplicações. */
+export function savedInMonth(mKey, potIds) {
+  return round2(STATE.savingMoves.reduce((s, m) => (m.date.slice(0, 7) === mKey && isSaving(m) && (!potIds || potIds.has(m.potId)) ? s + MOVE_SIGN[m.kind] * m.amount : s), 0));
+}
+
+/** Os últimos n meses, o atual no fim: [{ key, saved }]. */
+export function savingHistory(n = 6, potIds) {
+  const cur = currentMonthKey();
+  return Array.from({ length: n }, (_, i) => shiftMonth(cur, i - n + 1)).map((key) => ({ key, saved: savedInMonth(key, potIds) }));
+}
+
+/** Primeiro mês com movimentos (de algumas aplicações), ou null. */
+function firstMoveMonth(potIds) {
+  let first = null;
+  STATE.savingMoves.forEach((m) => { if ((!potIds || potIds.has(m.potId)) && (!first || m.date < first)) first = m.date; });
+  return first ? first.slice(0, 7) : null;
+}
+
+/**
+ * Ritmo: a média guardada nos meses completos antes deste (até 3), sem contar meses antes de `fromKey`
+ * (quando se começou). null se ainda não há nenhum mês completo.
+ */
+export function savingPace(potIds, fromKey) {
+  const cur = currentMonthKey();
+  const start = fromKey || firstMoveMonth(potIds);
+  if (!start) return null;
+  const keys = [1, 2, 3].map((i) => shiftMonth(cur, -i)).filter((k) => k >= start);
+  if (!keys.length) return null;
+  return { months: keys.length, avg: round2(keys.reduce((s, k) => s + savedInMonth(k, potIds), 0) / keys.length) };
+}
+
+const monthsBetween = (a, b) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
+
+/** Valor de uma meta numa data. */
+export function goalValueAt(goal, iso) { return round2(potsOfGoal(goal.id).reduce((s, p) => s + potValue(p.id, iso), 0)); }
+
+/** Variação de uma meta num mês (guardado − retirado + rendimento). */
+export function goalChangeInMonth(goal, mKey) {
+  const ids = new Set(potsOfGoal(goal.id).map((p) => p.id));
+  return round2(STATE.savingMoves.reduce((s, m) => (ids.has(m.potId) && m.date.slice(0, 7) === mKey ? s + MOVE_SIGN[m.kind] * m.amount : s), 0));
+}
+
+/**
+ * Para onde vai uma meta ao ritmo de agora: rate (por mês), em que mês chega (reach) e quantos meses
+ * depois do prazo (late, > 0 = atrasa). null se já está feita.
+ */
+export function goalForecast(goal) {
+  const g = goalInfo(goal);
+  if (g.status === 'done') return null;
+  const ids = new Set(potsOfGoal(goal.id).map((p) => p.id));
+  const pace = savingPace(ids, goal.createdAt ? goal.createdAt.slice(0, 7) : null);
+  const rate = pace && pace.avg > 0 ? pace.avg : 0;
+  const cur = currentMonthKey();
+  const reach = rate > 0 ? shiftMonth(cur, Math.max(1, Math.ceil(g.remaining / rate))) : null;
+  const late = reach && goal.deadline ? monthsBetween(goal.deadline.slice(0, 7), reach) : null;
+  return { rate, months: pace ? pace.months : 0, reach, late };
+}
+
+/** O que as metas com prazo pedem por mês: { rows: [{ goal, monthly, remaining }], total }. */
+export function goalsNeed() {
+  const rows = STATE.goals.map((goal) => ({ goal, g: goalInfo(goal) }))
+    .filter((x) => x.g.monthly > 0)
+    .map((x) => ({ goal: x.goal, monthly: x.g.monthly, remaining: x.g.remaining }))
+    .sort((a, b) => b.monthly - a.monthly);
+  return { rows, total: rows.reduce((s, r) => s + r.monthly, 0) };
+}
+
+/** Fundo de emergência: quantos meses de despesas cobre. null sem despesas registadas. */
+export function emergencyCover(goal) {
+  const avg = avgMonthlyExpense();
+  if (!(avg > 0)) return null;
+  const value = goalValue(goal);
+  return { avg, months: Math.floor((value / avg) * 10) / 10, targetMonths: goal.target > 0 ? Math.round((goal.target / avg) * 10) / 10 : 0 };
+}
+
+/* ----------------------- Se precisares amanhã, quanto consegues usar? ----------------------- */
+
+const AVAIL = { cash: 'hand', poupanca: 'hand', dp: 'locked', ot: 'locked', imovel: 'locked', outro: 'locked', fundo: 'swing', acoes: 'swing', cripto: 'swing' };
+/** 'hand' (à mão), 'locked' (preso até vencer ou difícil de vender) ou 'swing' (pode oscilar). Um depósito vencido fica à mão. */
+export function potAvailability(p) {
+  const k = AVAIL[p.invest || 'cash'] || 'hand';
+  const days = maturityDays(p);
+  return k === 'locked' && days !== null && days < 0 ? 'hand' : k;
+}
+
+/** Total por disponibilidade: { hand, locked, swing, total }. */
+export function moneyByAvailability() {
+  const out = { hand: 0, locked: 0, swing: 0, total: 0 };
+  STATE.savings.forEach((p) => {
+    const v = potValue(p.id);
+    if (v <= 0) return;
+    out[potAvailability(p)] += v;
+    out.total += v;
+  });
+  Object.keys(out).forEach((k) => { out[k] = round2(out[k]); });
+  return out;
+}
+
+/** Aplicações com valor que vencem nos próximos `days` dias ou já venceram (a mais próxima primeiro). */
+export function maturingPots(days = 30) {
+  return STATE.savings
+    .map((p) => ({ p, days: maturityDays(p), value: potValue(p.id) }))
+    .filter((x) => x.days !== null && x.days <= days && x.value > 0)
+    .sort((a, b) => a.days - b.days);
 }
 
 /* ----------------------- Datas ----------------------- */

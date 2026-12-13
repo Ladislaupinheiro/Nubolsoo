@@ -65,10 +65,12 @@ export function monthLineSvg(values, days, forecast, opts = {}) {
  * `bad` pinta a coluna como problema (ex.: mês acima do limite).
  * opts.ref = valor de uma linha de referência tracejada (ex.: o limite) — a legenda fica fora do gráfico.
  * opts.spend = são gastos: colunas na cor do texto (o verde fica para o que é bom).
+ * opts.lines = outras linhas de referência [{ value, cls }] (ex.: o que as metas pedem) — legenda fora do gráfico.
  */
 export function divergingColumnsHtml(rows, fmt, opts = {}) {
   const ref = opts.ref > 0 ? opts.ref : 0;
-  const maxPos = Math.max(0, ref, ...rows.map((x) => x.value));
+  const lines = (opts.lines || []).filter((l) => l.value > 0);
+  const maxPos = Math.max(0, ref, ...lines.map((l) => l.value), ...rows.map((x) => x.value));
   const maxNeg = Math.max(0, ...rows.map((x) => -x.value));
   // Espaço por baixo da linha só quando há meses negativos (para a barra e o rótulo).
   const W = 318, H = maxNeg ? 150 : 128, top = 22, bottom = maxNeg ? 22 : 2, r = 4;
@@ -92,7 +94,7 @@ export function divergingColumnsHtml(rows, fmt, opts = {}) {
       : `M${x0} ${base} V${base - h + rr} Q${x0} ${base - h} ${x0 + rr} ${base - h} H${x1 - rr} Q${x1} ${base - h} ${x1} ${base - h + rr} V${base} Z`;
     const cls = neg || row.bad ? 'viz-col viz-col--neg' : row.current ? 'viz-col viz-col--now' : 'viz-col';
     const label = labelled.has(i) && row.value
-      ? `<text x="${cx}" y="${neg ? base + h + 14 : base - h - 6}" text-anchor="middle" class="viz-label${row.current ? ' viz-label--strong' : ''}">${fmt(row.value)}</text>`
+      ? `<text x="${cx}" y="${neg ? base + h + 14 : base - h - 6}" text-anchor="middle" class="viz-label${row.current ? ' viz-label--strong' : ''}${ref || lines.length ? ' viz-halo' : ''}">${fmt(row.value)}</text>`
       : '';
     // Alvo de toque: a faixa inteira do mês (maior que a barra).
     return `<g data-tip="${row.tip}"><rect x="${slot * i}" y="0" width="${slot}" height="${H}" fill="transparent"/>${d ? `<path class="${cls}" d="${d}"/>` : ''}${label}</g>`;
@@ -101,8 +103,9 @@ export function divergingColumnsHtml(rows, fmt, opts = {}) {
     <div class="${opts.spend ? 'viz viz--spend' : 'viz'}" data-viz>
       <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${rows.map((x) => x.tip).join('; ')}" style="overflow:visible">
         <line x1="0" y1="${base}" x2="${W}" y2="${base}" class="viz-axis"/>
-        ${cols}
         ${ref ? `<line x1="0" y1="${base - ref * scale}" x2="${W}" y2="${base - ref * scale}" class="viz-ref"/>` : ''}
+        ${lines.map((l) => `<line x1="0" y1="${base - l.value * scale}" x2="${W}" y2="${base - l.value * scale}" class="${l.cls}"/>`).join('')}
+        ${cols}
       </svg>
       ${xLabelsHtml(rows)}
     </div>`;
@@ -359,6 +362,60 @@ export function burnupHtml(p, plan, fmt, opts = {}) {
         ${proj}
         <path d="${past}" class="viz-step"/>
         ${live ? `<circle cx="${x(t)}" cy="${y(p.spent)}" r="4.5" class="viz-now"/>` : ''}
+        ${mark}
+        ${endLabel}
+        ${hits}
+      </svg>
+      <div class="viz-xpos">${xl}</div>
+    </div>`;
+}
+
+/**
+ * Caminho de uma meta, mês a mês (Futuro): o valor no fim de cada mês até hoje (linha), o ritmo certo para
+ * chegar ao prazo (pontilhado, da criação ao prazo), a meta (linha) e para onde vai ao ritmo de agora (tracejado).
+ * d = { values: [v por mês até hoje], n: meses no eixo (≥ 2), cur: índice de hoje, target, deadline: índice|null,
+ *       rate: por mês, tips: [texto por mês], start, end: rótulos do eixo }.
+ * Marca o ponto em que chega à meta (lima a tempo, âmbar depois do prazo); se não chega no eixo, o valor no fim.
+ */
+export function goalPathHtml(d, fmt, opts = {}) {
+  const W = 318, H = 140, top = 18, last = d.n - 1;
+  const now = d.values[d.cur] || 0;
+  const endProj = d.rate > 0 ? now + d.rate * (last - d.cur) : now;
+  const hi = Math.max(1, d.target * 1.12, ...d.values, Math.min(endProj, d.target * 1.4));
+  const x = (i) => Math.round((i / last) * W * 10) / 10;
+  const y = (v) => Math.round((H - (Math.min(Math.max(v, 0), hi) / hi) * (H - top)) * 10) / 10;
+  const past = d.values.map((v, i) => `${i ? 'L' : 'M'}${x(i)} ${y(v)}`).join(' ');
+  const need = d.deadline != null ? `<path d="M0 ${y(0)} L${x(d.deadline)} ${y(d.target)}" class="viz-pace"/>` : '';
+  let proj = '', mark = '', endLabel = '';
+  if (d.rate > 0 && d.cur < last) {
+    const reachAt = now >= d.target ? d.cur : d.cur + (d.target - now) / d.rate;
+    const late = d.deadline != null && reachAt > d.deadline + 0.01;
+    const stop = Math.min(last, reachAt);
+    proj = `<path d="M${x(d.cur)} ${y(now)} L${x(stop)} ${y(now + d.rate * (stop - d.cur))}" class="${late ? 'viz-proj viz-proj--bad' : 'viz-proj'}"/>`;
+    if (reachAt <= last) mark = `<circle cx="${x(reachAt)}" cy="${y(d.target)}" r="5" class="${late ? 'viz-cross' : 'viz-cross viz-cross--ok'}"/>`;
+    else endLabel = `<text x="${W}" y="${y(endProj) + 18}" text-anchor="end" class="viz-label viz-halo${late ? ' viz-label--warn' : ''}">${fmt(endProj)}</text>`;
+  }
+  const slot = W / last;
+  const hits = d.values.map((v, i) => `<g data-tip="${d.tips[i]}"><rect x="${Math.max(0, x(i) - slot / 2)}" y="0" width="${slot}" height="${H}" fill="transparent"/></g>`).join('');
+  const ticks = [{ i: 0, label: d.start }];
+  if (d.cur > 0 && d.cur < last) ticks.push({ i: d.cur, label: 'hoje', cls: 'is-now' });
+  ticks.push({ i: last, label: d.end });
+  const kept = ticks.filter((k, i) => !ticks.some((o, j) => j !== i && o.cls && !k.cls && Math.abs(o.i - k.i) / last < 0.16));
+  const xl = kept.map((k) => {
+    const pos = k.i === 0 ? 'left:0' : k.i === last ? 'right:0' : `left:${((k.i / last) * 100).toFixed(1)}%;transform:translateX(-50%)`;
+    return `<span class="${k.cls || ''}" style="${pos}">${k.label}</span>`;
+  }).join('');
+  return `
+    <div class="viz" data-viz>
+      <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${opts.aria || ''}" style="overflow:visible">
+        <line x1="0" y1="${H}" x2="${W}" y2="${H}" class="viz-axis"/>
+        ${need}
+        <line x1="0" y1="${y(d.target)}" x2="${W}" y2="${y(d.target)}" class="viz-plan"/>
+        <text x="0" y="${y(d.target) - 8}" class="viz-label viz-label--plan viz-halo">meta ${fmt(d.target)}</text>
+        ${d.cur < last ? `<line x1="${x(d.cur)}" y1="0" x2="${x(d.cur)}" y2="${H}" class="viz-today"/>` : ''}
+        ${proj}
+        <path d="${past}" class="viz-step"/>
+        <circle cx="${x(d.cur)}" cy="${y(now)}" r="4.5" class="viz-now"/>
         ${mark}
         ${endLabel}
         ${hits}
