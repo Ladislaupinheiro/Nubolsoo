@@ -15,7 +15,7 @@ import { catColor } from '../core/finance-selectors.js';
 import { daysInMonth, formatKz, formatKzCompact, formatNum, shiftMonth, todayISO } from '../core/format.js';
 import { iconChevronLeft, iconChevronRight, iconOver } from '../core/icons.js';
 import {
-  SMALL_SPEND, categoryMonths, categoryWhat, compareToNormal, costOfLiving, firstMonth, monthEntries, monthFlow,
+  SMALL_SPEND, categoryMonths, categorySubs, categoryWhat, compareToNormal, costOfLiving, firstMonth, monthEntries, monthFlow,
   monthForecast, peopleNet, runway, smallSpends, totalBalanceOn, yearByMonth, yearCategories, yearNetWorth
 } from '../core/analysis.js';
 import { limitsFor, variableSpend } from '../core/budget.js';
@@ -483,6 +483,28 @@ function renderCategory(main) {
         <div class="card-head"><h2>Quanto gastas por mês?</h2><span class="legend-ref"><i></i>média</span></div>
         ${divergingColumnsHtml(hist.map((h) => ({ label: mon3(h.key), value: h.value, current: h.key === mKey, tip: `${monthName(h.key)}${h.key === cur ? ' (até hoje)' : ''}: ${formatKz(h.value)}` })), short, { ref: avg, spend: true })}
         ${answer(`Em média <b>${formatKz(Math.round(avg / 100) * 100)} por mês</b>. ${before.length > 1 ? `O mais alto foi ${lowY(top.key)}, ${formatKz(top.value)}; o mais baixo, ${lowY(lowest.key)}, ${formatKz(lowest.value)}.` : ''}`)}
+      </section>`));
+  }
+
+  // Em que parte? Só quando já há gasto com subcategoria; tocar numa abre esses movimentos.
+  const parts = categorySubs(cat, mKey, today, all);
+  if (parts.some((p) => p.sub)) {
+    const total = parts.reduce((s, p) => s + p.value, 0) || 1;
+    const max = Math.max(...parts.map((p) => p.value)) || 1;
+    const top = parts.find((p) => p.sub);
+    const loose = parts.find((p) => !p.sub);
+    const loosePct = loose ? pct(loose.value, total) : 0;
+    wrap.appendChild(el(`
+      <section class="card" aria-label="Em que parte">
+        ${head(`Em que parte de ${escapeHtml(cat)}?`, 'Por subcategoria · toca para ver os movimentos')}
+        <div class="an-list">
+          ${parts.map((p) => `
+            <button type="button" class="an-list__row an-list__row--btn" data-action="bi-cat-tx" data-cat="${escapeHtml(cat)}" data-month="${mKey}" data-sub="${escapeHtml(p.sub)}">
+              <span><b class="${p.sub ? '' : 'an-list__muted'}">${p.sub ? escapeHtml(p.sub) : 'Sem subcategoria'}</b><span class="an-meter an-meter--thin" style="--c:${p.sub ? colorVar(catColor(cat, 'expense')) : 'var(--line-strong)'}"><i style="width:${((p.value / max) * 100).toFixed(1)}%"></i></span></span>
+              <span class="an-list__v"><b>${formatNum(p.value)}</b><small>${pct(p.value, total)}%</small></span>
+            </button>`).join('')}
+        </div>
+        ${answer(`<b>${escapeHtml(top.sub)}</b> leva ${pct(top.value, total)}% do que gastaste em ${escapeHtml(cat)} em ${low(mKey)}.${loosePct >= 30 ? ` ${loosePct}% ainda não tem subcategoria: escolhe-a ao registar e este retrato fica mais certo.` : ''}`)}
       </section>`));
   }
 

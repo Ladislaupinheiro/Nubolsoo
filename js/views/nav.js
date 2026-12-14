@@ -5,7 +5,7 @@
 
 import { NAV_ITEMS, THEME_LABELS } from '../core/constants.js';
 import { el, escapeHtml, qs } from '../core/dom.js';
-import { iconAlert, iconChart, iconRepeat, iconWallet, iconChevronRight, iconDownload, iconLock, iconMoon, iconSun, iconTag, iconTrash, iconUpload } from '../core/icons.js';
+import { iconAlert, iconChart, iconRepeat, iconWallet, iconChevronRight, iconDownload, iconLock, iconMoon, iconSun, iconTag, iconHash, iconTrash, iconUpload } from '../core/icons.js';
 import { STATE, UI } from '../core/state.js';
 import { render } from '../router.js';
 import { openSheet } from '../ui/sheet.js';
@@ -42,7 +42,7 @@ export function setTab(tab) {
 /** Cor de cada azulejo (como nas Definições do iOS): ajuda a reconhecer a opção sem ler. */
 const TILE = {
   bi: '#5b8def', wallet: '#3fae7a', repeat: '#d9822b', debt: '#d4a93b',
-  theme: '#6f7785', tag: '#c9832f', lock: '#5d6470', backup: '#3b82c4', restore: '#3b82c4'
+  theme: '#6f7785', tag: '#c9832f', hash: '#8a6fd1', lock: '#5d6470', backup: '#3b82c4', restore: '#3b82c4'
 };
 
 function menuRow(iconSvg, label, dataAttrs, meta, tone, end = iconChevronRight, extraClass = '') {
@@ -124,6 +124,7 @@ export function openSettingsSheet() {
         <div class="menu-list">
           ${menuRow(UI.themeResolved === 'light' ? iconSun : iconMoon, 'Aparência', { action: 'open-theme-sheet' }, THEME_LABELS[UI.themePref] || '', 'theme')}
           ${menuRow(iconTag, 'Categorias', { action: 'open-categories-sheet' }, '', 'tag')}
+          ${menuRow(iconHash, 'Etiquetas', { action: 'open-tags-sheet' }, '', 'hash')}
           ${menuRow(iconLock, 'Segurança', { action: 'open-security-sheet' }, STATE.security ? 'PIN ativo' : '', 'lock')}
         </div>
       </div>

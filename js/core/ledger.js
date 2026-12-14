@@ -102,10 +102,23 @@ export function periodRange(f, mKey, today = todayISO()) {
   return { from: `${mKey}-01`, to: `${mKey}-31` };
 }
 
-/** Tipos: basta um (ou). Categorias e valor: têm de bater todos (e). */
+/** Chave de uma subcategoria nos filtros: a mesma subcategoria pode existir em duas categorias. */
+export const subKey = (cat, sub) => cat + '›' + sub;
+
+/**
+ * Tipos: basta um (ou). Categorias, subcategorias, etiquetas e valor: têm de bater todos (e).
+ * Subcategorias escolhidas numa categoria afinam só essa categoria; etiquetas: basta uma das escolhidas.
+ */
 export function matchFilter(e, f) {
   if (f.types.length && !entryTypes(e).some((k) => f.types.includes(k))) return false;
   if (f.cats.length && !(e.src === 'tx' && f.cats.includes(e.rec.category))) return false;
+  const subs = f.subs || [];
+  if (subs.length && e.src === 'tx') {
+    const mine = subs.filter((k) => k.startsWith(e.rec.category + '›'));
+    if (mine.length && !mine.includes(subKey(e.rec.category, e.rec.sub || ''))) return false;
+  }
+  const tags = f.tags || [];
+  if (tags.length && !(e.src === 'tx' && (e.rec.tags || []).some((t) => tags.includes(t)))) return false;
   if (f.min > 0 && e.amount < f.min) return false;
   if (f.max > 0 && e.amount > f.max) return false;
   return true;
@@ -113,7 +126,7 @@ export function matchFilter(e, f) {
 
 /** Quantos filtros estão ligados (para o "Filtros · 2"). O período só conta se não for o mês do ecrã. */
 export function filterCount(f) {
-  return (f.period !== 'month' ? 1 : 0) + f.types.length + f.cats.length + (f.min > 0 ? 1 : 0) + (f.max > 0 ? 1 : 0);
+  return (f.period !== 'month' ? 1 : 0) + f.types.length + f.cats.length + (f.subs || []).length + (f.tags || []).length + (f.min > 0 ? 1 : 0) + (f.max > 0 ? 1 : 0);
 }
 
 
@@ -179,15 +192,21 @@ function hay(e) {
   const person = r.personId ? personById(r.personId) : null;
   const pot = e.src === 'move' ? potById(r.potId) : null;
   const int = String(Math.round(e.amount));
-  return norm([r.description, r.category, r.note, person && person.name, pot && pot.name,
+  return norm([r.description, r.category, r.sub, ...(r.tags || []).map((t) => '#' + t), r.note, person && person.name, pot && pot.name,
     ...accs.map((id) => (accountById(id) || {}).name), int, int.replace(/\B(?=(\d{3})+(?!\d))/g, '.'), String(e.amount).replace('.', ',')].join(' '));
 }
 
-/** Entradas onde aparecem todas as palavras (descrição, categoria, nota, pessoa, aplicação, conta ou valor), desde `from`. */
+/** Uma palavra começada por "#" só bate com uma etiqueta igual (ou que começa assim): "#viagem" encontra "viagem-lisboa". */
+const tagHit = (e, w) => e.src === 'tx' && (e.rec.tags || []).some((t) => norm(t).startsWith(w.slice(1)));
+
+/**
+ * Entradas onde aparecem todas as palavras (descrição, categoria, subcategoria, etiquetas, nota, pessoa,
+ * aplicação, conta ou valor), desde `from`. "#etiqueta" procura só nas etiquetas.
+ */
 export function searchLedger(query, from = '') {
-  const words = norm(query).split(/\s+/).filter(Boolean);
+  const words = norm(query).split(/\s+/).filter((w) => w && w !== '#');
   if (!words.length) return [];
-  return ledger().filter((e) => e.date >= from && words.every((w) => hay(e).includes(w)));
+  return ledger().filter((e) => e.date >= from && words.every((w) => (w.startsWith('#') ? tagHit(e, w) : hay(e).includes(w))));
 }
 
 /**
@@ -226,5 +245,5 @@ export function habits(type, today = todayISO(), limit = 6) {
   return [...groups.values()].filter((g) => g.count >= 2)
     .sort((a, b) => b.count - a.count || b.last.date.localeCompare(a.last.date))
     .slice(0, limit)
-    .map(({ last, count }) => ({ description: last.description, category: last.category, amount: last.amount, accountId: last.accountId, count }));
+    .map(({ last, count }) => ({ description: last.description, category: last.category, sub: last.sub || '', tags: last.tags || [], amount: last.amount, accountId: last.accountId, count }));
 }

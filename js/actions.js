@@ -17,6 +17,7 @@ import { setThemePref } from './core/theme.js';
 import { openThemeSheet } from './views/theme-sheet.js';
 import { openProfileSheet } from './views/profile.js';
 import { openCategoriesSheet, openCategorySheet } from './views/categories.js';
+import { openTagSheet, openTagsSheet } from './views/tags.js';
 import { openSecuritySheet, openPinFormSheet, showLockScreen } from './views/security-sheet.js';
 import { openSettingsSheet, setTab, toggleTopMenu } from './views/nav.js';
 import { openFilterSheet } from './views/transactions.js';
@@ -32,6 +33,7 @@ import {
   openPotMoveEditSheet, openPotMoveSheet, openPotSheet, setPotGoal
 } from './views/savings.js';
 import { loadState } from './core/state.js';
+import { subKey } from './core/ledger.js';
 import { openAccountsSheet, openAccountSheet, openAdjustInfoSheet } from './views/accounts.js';
 import { openRecurringFormSheet, openSettleOccurrenceSheet } from './views/recurring.js';
 import { isOccurrencePaid, settleOccurrence, unsettleOccurrence } from './core/recurring.js';
@@ -262,13 +264,15 @@ document.addEventListener('click', async (e) => {
     setTab('transacoes');
     UI.txAccount = null;
     UI.txMonth = month;
-    UI.txFilter = { ...emptyFilter(), cats: [cat] };
+    UI.txFilter = { ...emptyFilter(), cats: [cat], subs: t.dataset.sub !== undefined ? [subKey(cat, t.dataset.sub)] : [] };
     render();
     return;
   }
   if (action === 'bi-cat-plan') { const cat = t.dataset.cat; setTab('orcamento'); UI.budgetMonth = currentMonthKey(); UI.budgetCat = cat; render(); return; }
 
   if (action === 'open-categories-sheet') { openCategoriesSheet(); return; }
+  if (action === 'open-tags-sheet') { openTagsSheet(); return; }
+  if (action === 'open-tag') { openTagSheet(t.dataset.tag); return; }
   if (action === 'open-category-sheet') {
     const cat = t.dataset.id ? STATE.categories.find((c) => c.id === t.dataset.id) : null;
     openCategorySheet(cat, t.dataset.type);

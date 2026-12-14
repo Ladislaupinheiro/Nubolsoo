@@ -71,7 +71,8 @@ export async function settleOccurrence(ruleId, date, amount) {
     id: DB.uid(), type: rule.type, category: rule.category, amount: amount > 0 ? amount : rule.amount,
     description: rule.description || '', date: sameMonth ? todayISO() : date,
     accountId: rule.accountId || STATE.accounts[0].id, recurringId: rule.id, recurringDate: date,
-    ...(rule.personId ? { personId: rule.personId } : {})
+    ...(rule.personId ? { personId: rule.personId } : {}),
+    ...(rule.sub ? { sub: rule.sub } : {})
   });
   await loadState();
 }
@@ -102,7 +103,8 @@ export async function processRecurring() {
           id: DB.uid(), type: rule.type, category: rule.category, amount: rule.amount,
           description: rule.description || '', date, accountId: rule.accountId,
           recurringId: rule.id, recurringDate: date,
-          ...(rule.personId ? { personId: rule.personId } : {})
+          ...(rule.personId ? { personId: rule.personId } : {}),
+          ...(rule.sub ? { sub: rule.sub } : {})
         };
         await DB.put('transactions', tx);
         created.push(tx);

@@ -185,6 +185,24 @@ export function categoryWhat(cat, mKey, today = todayISO(), all = ledger()) {
   return [...groups.values()].map(({ name, value, count }) => ({ name, value, count })).sort((a, b) => b.value - a.value);
 }
 
+/**
+ * O gasto do mês numa categoria, por subcategoria (as que tiveram gasto), do maior para o menor.
+ * O que não tem subcategoria vem por último, com sub = '' ("Sem subcategoria").
+ */
+export function categorySubs(cat, mKey, today = todayISO(), all = ledger()) {
+  const map = new Map();
+  monthEntries(mKey, today, all).forEach((e) => {
+    if (!e.spend || e.rec.category !== cat) return;
+    const sub = e.rec.sub || '';
+    const g = map.get(sub) || { sub, value: 0, count: 0 };
+    g.value = r2(g.value + e.spend);
+    g.count++;
+    map.set(sub, g);
+  });
+  const rows = [...map.values()];
+  return [...rows.filter((r) => r.sub).sort((a, b) => b.value - a.value), ...rows.filter((r) => !r.sub)];
+}
+
 /* ----------------------- Os pequenos gastos ----------------------- */
 export const SMALL_SPEND = 5000;
 

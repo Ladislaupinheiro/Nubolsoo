@@ -7,7 +7,7 @@ import { currentMonthKey } from './format.js';
 
 /* ----------------------- Estado global ----------------------- */
 /** Filtros de Movimentos sem nada escolhido (período = o mês do ecrã). */
-export const emptyFilter = () => ({ period: 'month', from: '', to: '', types: [], cats: [], min: 0, max: 0 });
+export const emptyFilter = () => ({ period: 'month', from: '', to: '', types: [], cats: [], subs: [], tags: [], min: 0, max: 0 });
 
 export let STATE = { transactions: [], budgetPlans: [], goals: [], savings: [], savingMoves: [], categories: [], security: null, kilapes: [], people: [], accounts: [], transfers: [], recurring: [], recDismissed: [], backup: null, profile: { name: '', photo: null } };
 
@@ -65,7 +65,7 @@ export async function loadState() {
 
   if (STATE.categories.length === 0) {
     const seeds = [
-      ...DEFAULT_EXPENSE_CATS.map((c) => ({ id: DB.uid(), name: c.name, type: 'expense', color: c.color })),
+      ...DEFAULT_EXPENSE_CATS.map((c) => ({ id: DB.uid(), name: c.name, type: 'expense', color: c.color, subs: [...c.subs] })),
       ...DEFAULT_INCOME_CATS.map((c) => ({ id: DB.uid(), name: c.name, type: 'income', color: c.color }))
     ];
     for (const s of seeds) await DB.put('categories', s);

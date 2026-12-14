@@ -8,16 +8,17 @@ import { iconHome, iconPie, iconSwap, iconUsers } from './icons.js';
 
 /* ----------------------- Constantes ----------------------- */
 /* Poucas categorias, com significado claro: menos escolhas ao lançar e orçamentos que dá para manter. */
+/* Cada uma traz poucas subcategorias (opcionais, editáveis em Categorias) para ver para onde vai o dinheiro lá dentro. */
 export const DEFAULT_EXPENSE_CATS = [
-  { name: 'Alimentação', color: 'c4' },
-  { name: 'Transporte', color: 'c3' },
-  { name: 'Moradia', color: 'c1' },
-  { name: 'Saúde', color: 'c8' },
-  { name: 'Educação', color: 'c6' },
-  { name: 'Lazer', color: 'c2' },
-  { name: 'Roupas & Calçados', color: 'c5' },
-  { name: 'Apoio a pessoas', color: 'c7' },
-  { name: 'Outros', color: 'c0' }
+  { name: 'Alimentação', color: 'c4', subs: ['Supermercado', 'Mercado', 'Restaurantes', 'Lanches'] },
+  { name: 'Transporte', color: 'c3', subs: ['Táxi e candongueiro', 'Combustível', 'Manutenção'] },
+  { name: 'Moradia', color: 'c1', subs: ['Renda', 'Água', 'Luz', 'Internet', 'Gás'] },
+  { name: 'Saúde', color: 'c8', subs: ['Farmácia', 'Consultas', 'Análises'] },
+  { name: 'Educação', color: 'c6', subs: ['Propinas', 'Material', 'Cursos'] },
+  { name: 'Lazer', color: 'c2', subs: ['Saídas', 'Viagens', 'Assinaturas'] },
+  { name: 'Roupas & Calçados', color: 'c5', subs: [] },
+  { name: 'Apoio a pessoas', color: 'c7', subs: [] },
+  { name: 'Outros', color: 'c0', subs: [] }
 ];
 
 export const DEFAULT_INCOME_CATS = [

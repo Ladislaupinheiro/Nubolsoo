@@ -15,6 +15,31 @@ export function catColor(name, type) {
 
 export function catList(type) { return STATE.categories.filter((c) => c.type === type); }
 
+/** As subcategorias de uma categoria (pela ordem em que foram criadas). */
+export function catSubs(name, type) {
+  const c = STATE.categories.find((x) => x.type === type && x.name === name);
+  return c && c.subs ? c.subs : [];
+}
+
+/* ----------------------- Etiquetas ----------------------- */
+/** Uma etiqueta guarda-se sempre igual: minúsculas, sem "#", espaços passam a "-". "#Viagem Lisboa" → "viagem-lisboa". */
+export function normTag(text) {
+  return String(text || '').toLowerCase().replace(/^#+/, '').trim().replace(/[\s,]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 30);
+}
+
+/** Todas as etiquetas usadas, das mais usadas para as menos (e as mais recentes primeiro). */
+export function allTags() {
+  const map = new Map();
+  STATE.transactions.forEach((t) => (t.tags || []).forEach((tag) => {
+    const g = map.get(tag) || { tag, count: 0, last: '', spend: 0, income: 0 };
+    g.count++;
+    if (t.date > g.last) g.last = t.date;
+    if (t.type === 'expense') g.spend += t.amount; else g.income += t.amount;
+    map.set(tag, g);
+  }));
+  return [...map.values()].sort((a, b) => b.count - a.count || b.last.localeCompare(a.last) || a.tag.localeCompare(b.tag));
+}
+
 /* ----------------------- Categoria sugerida (a app escolhe; tu só corriges) ----------------------- */
 const normText = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 const firstWord = (s) => s.split(/\s+/)[0] || '';
@@ -60,6 +85,22 @@ export function suggestCategory(description, type) {
   const fam = ICON_FAMILY[key];
   const kin = fam ? cats.find((c) => ICON_FAMILY[iconOf(c)] === fam) : null;
   return kin ? kin.name : null;
+}
+
+/** Subcategoria provável: a da última vez que usaste esta descrição (ou a mesma primeira palavra) nesta categoria. */
+export function suggestSub(description, category, type) {
+  const d = normText(description);
+  const subs = catSubs(category, type);
+  if (d.length < 3 || !subs.length) return null;
+  const past = STATE.transactions.filter((t) => t.type === type && t.category === category && t.sub && subs.includes(t.sub) && t.description);
+  const exact = past.find((t) => normText(t.description) === d);
+  if (exact) return exact.sub;
+  const w = firstWord(d);
+  if (w.length < 3) return null;
+  const count = {};
+  past.forEach((t) => { if (firstWord(normText(t.description)).startsWith(w)) count[t.sub] = (count[t.sub] || 0) + 1; });
+  const best = Object.entries(count).sort((a, b) => b[1] - a[1])[0];
+  return best ? best[0] : null;
 }
 
 /* ----------------------- Consultas derivadas do estado ----------------------- */
