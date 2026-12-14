@@ -15,7 +15,7 @@ import { suggestCategory, catList } from '../core/finance-selectors.js';
 import { netWorthToday } from '../core/analysis.js';
 import { formatKz, formatKzCompact, localISO, monthShortLabel, shortDate, todayISO } from '../core/format.js';
 import {
-  iconAlert, iconArrowOut, iconCheck, iconChevronRight, iconDoc, iconHeart, iconMessage, iconOver, iconPhone, iconPlus
+  iconAlert, iconArrowIn, iconArrowOut, iconCheck, iconChevronRight, iconDoc, iconHeart, iconMessage, iconOver, iconPhone, iconPlus
 } from '../core/icons.js';
 import {
   addDays, addMonths, dueText, entriesFor, loansFor, openLoans, paymentInstallmentText,
@@ -72,7 +72,8 @@ export function renderPeople(main) {
     wrap.appendChild(el(`
       <div class="empty card">${emptyArtHtml('handshake')}
         <p class="display">Ainda ninguém</p>
-        <p>Regista o que emprestas, o que pedes e quem ajudas. Sabes sempre quem te deve e quanto já deste.</p>
+        <p>Adiciona as pessoas com quem tens contas. Depois, na página de cada uma, registas o que emprestas, o que pedes e o que dás.</p>
+        <button type="button" class="btn btn-accent" data-action="pp-new-person">${iconPlus}Adicionar pessoa</button>
       </div>`));
     return;
   }
@@ -89,6 +90,7 @@ export function renderPeople(main) {
   const list = el('<section class="card pp-list" aria-label="Pessoas"></section>');
   peopleRows(filter).forEach((r) => list.appendChild(el(rowHtml(r))));
   wrap.appendChild(list);
+  wrap.appendChild(el(`<p class="pp-split-link">Pagaste por várias pessoas? <button type="button" class="pp-link" data-action="pp-split">Dividir uma conta</button></p>`));
 
   const sup = supportCard();
   if (sup) wrap.appendChild(sup);
@@ -250,16 +252,15 @@ function renderPerson(main, p) {
 
   if (loans.length) wrap.appendChild(el(onTimeHtml(loans)));
 
-  const acts = [
-    ['data-action="pp-register" data-kind="lend" data-person-id="' + p.id + '"', iconArrowOut, 'Emprestar', ''],
-    ['data-action="pp-register" data-kind="support" data-person-id="' + p.id + '"', iconHeart, 'Apoiar', ' pp-act__ic--sup'],
-    owes ? ['data-action="pp-remind" data-id="' + p.id + '"', iconMessage, 'Lembrar', ''] : null,
-    entriesFor(p.id).length ? ['data-action="pp-statement" data-id="' + p.id + '"', iconDoc, 'Extrato', ''] : null
-  ].filter(Boolean);
+  // Tudo o que se faz com a pessoa começa aqui: três ações fixas e uma quarta conforme o momento.
+  const reg = (kind) => `data-action="pp-register" data-kind="${kind}" data-person-id="${p.id}"`;
+  const hasEntries = entriesFor(p.id).length > 0;
   const phone = (p.phone || '').replace(/[^\d+]/g, '');
-  const actHtml = acts.map(([a, ic, l, c]) => `<button type="button" class="pp-act" ${a}><span class="pp-act__ic${c}">${ic}</span>${l}</button>`).join('')
-    + (phone && acts.length < 4 ? `<a class="pp-act" href="tel:${phone}"><span class="pp-act__ic">${iconPhone}</span>Ligar</a>` : '');
-  wrap.appendChild(el(`<div class="pp-acts">${actHtml}</div>`));
+  const btn = (a, ic, l, c = '') => `<button type="button" class="pp-act" ${a}><span class="pp-act__ic${c}">${ic}</span>${l}</button>`;
+  const fourth = owes ? btn(`data-action="pp-remind" data-id="${p.id}"`, iconMessage, 'Lembrar')
+    : hasEntries ? btn(`data-action="pp-statement" data-id="${p.id}"`, iconDoc, 'Extrato')
+      : phone ? `<a class="pp-act" href="tel:${phone}"><span class="pp-act__ic">${iconPhone}</span>Ligar</a>` : '';
+  wrap.appendChild(el(`<div class="pp-acts">${btn(reg('lend'), iconArrowOut, 'Emprestar')}${btn(reg('borrow'), iconArrowIn, 'Pedir')}${btn(reg('support'), iconHeart, 'Apoiar', ' pp-act__ic--sup')}${fourth}</div>`));
 
   wrap.appendChild(timelineCard(p, bal));
 
@@ -272,6 +273,9 @@ function renderPerson(main, p) {
       <button type="button" class="menu-row" data-action="edit-person" data-id="${p.id}">
         <span class="menu-row__label">Editar contacto<span>${p.phone ? escapeHtml(p.phone) : 'Nome, relação, telefone e foto'}</span></span>${iconChevronRight}
       </button>
+      ${hasEntries ? `<button type="button" class="menu-row" data-action="pp-statement" data-id="${p.id}">
+        <span class="menu-row__label">Enviar extrato<span>Tudo o que houve entre vocês, para partilhar</span></span>${iconChevronRight}
+      </button>` : ''}
       <button type="button" class="menu-row" data-action="delete-person" data-id="${p.id}">
         <span class="menu-row__label t-neg">Eliminar ${first}</span>
       </button>
@@ -408,11 +412,6 @@ export function peopleByRecent() {
   return [...STATE.people].sort((a, b) => (last.get(b.id) || '').localeCompare(last.get(a.id) || '') || a.name.localeCompare(b.name, 'pt'));
 }
 
-function peopleChipsHtml(selectedId) {
-  return `<button type="button" class="chip chip--new${selectedId ? '' : ' active'}" data-person="__new">${iconPlus}Nova</button>`
-    + peopleByRecent().map((p) => `<button type="button" class="chip${p.id === selectedId ? ' active' : ''}" data-person="${p.id}">${personAvatarHtml(p, 'avatar--xs')}${escapeHtml(p.name)}</button>`).join('');
-}
-
 /** Conta do último registo com a pessoa (o acerto costuma passar pela mesma), senão a primeira. */
 function lastAccountFor(personId) {
   const ks = entriesFor(personId).filter((k) => k.accountId).map((k) => [k.date, k.accountId]);
@@ -427,18 +426,6 @@ const dateWord = (iso) => (iso === todayISO() ? 'hoje' : iso === addDays(todayIS
 export async function ensureSupportCat() {
   if (STATE.categories.some((c) => c.type === 'expense' && c.name === SUPPORT_CAT)) return;
   await DB.put('categories', { id: DB.uid(), name: SUPPORT_CAT, type: 'expense', color: 'c7', icon: 'care' });
-}
-
-/** Resolve a pessoa escolhida nos chips (ou cria a nova pelo nome). Devolve null se faltar. */
-async function resolvePerson(form, chosen) {
-  if (chosen && chosen !== '__new') return personById(chosen);
-  const name = form.newName.value.trim();
-  if (!name) { showToast('Escolhe a pessoa ou escreve o nome', 'warn'); form.newName.classList.remove('hidden'); form.newName.focus(); return null; }
-  const existing = STATE.people.find((p) => p.name.toLowerCase() === name.toLowerCase());
-  if (existing) return existing;
-  const person = newPersonRecord(name);
-  await savePerson(person);
-  return person;
 }
 
 /* ----------------------- Prazo de um empréstimo ----------------------- */
@@ -562,15 +549,17 @@ function wireTerms(form, getAmount, entry, onChange = () => {}) {
 
 const PURPOSES = ['Saúde', 'Propinas', 'Comida', 'Renda', 'Transporte', 'Outro'];
 const KIND_COPY = {
-  lend: { who: 'A quem?', hint: 'vai voltar para ti', acc: 'Saiu de', terms: 'Como vai devolver?', submit: 'Registar kilape' },
-  borrow: { who: 'Quem te emprestou?', hint: 'vais devolver', acc: 'Entrou em', terms: 'Como vais devolver?', submit: 'Registar kilape' },
-  support: { who: 'A quem?', hint: 'não é para devolver', acc: 'Saiu de', terms: '', submit: 'Registar apoio' }
+  lend: { hint: 'vai voltar para ti', acc: 'Saiu de', terms: 'Como vai devolver?', submit: 'Registar kilape' },
+  borrow: { hint: 'vais devolver', acc: 'Entrou em', terms: 'Como vais devolver?', submit: 'Registar kilape' },
+  support: { hint: 'não é para devolver', acc: 'Saiu de', terms: '', submit: 'Registar apoio' }
 };
 
+/** Registar com uma pessoa que já existe (a pessoa cria-se antes, em "Nova pessoa"). */
 export function openRegisterSheet(opts = {}) {
   let kind = opts.kind || 'lend';
-  const fixedId = opts.personId || '';
-  const fixed = fixedId ? personById(fixedId) : null;
+  const person = opts.personId ? personById(opts.personId) : null;
+  if (!person) return;
+  const name = shortName(person.name);
 
   const body = el(`
     <form class="stack" id="ppReg">
@@ -582,11 +571,6 @@ export function openRegisterSheet(opts = {}) {
       <div>
         <div class="amount-field"><span class="cur">Kz</span><input type="number" inputmode="decimal" step="0.01" min="0" name="amount" placeholder="0" required aria-label="Valor em kwanzas"></div>
         <p class="t-foot center" id="ppHint"></p>
-      </div>
-      <div class="field">
-        <label id="ppWho"></label>
-        <div class="${STATE.people.length > 3 ? 'cat-scroll' : 'chip-group'}" id="ppPeople">${peopleChipsHtml(fixedId)}</div>
-        <input class="input${fixedId ? ' hidden' : ''}" type="text" name="newName" placeholder="Nome da pessoa" maxlength="30" autocomplete="off">
       </div>
       <div id="ppLoan" class="stack">${termsHtml(null, '')}</div>
       <div id="ppSup" class="stack">
@@ -602,7 +586,7 @@ export function openRegisterSheet(opts = {}) {
         <div class="stack">
           <div class="field" id="ppAccField">
             <label id="ppAccLabel"></label>
-            <div class="hscroll" id="ppAcc">${accountChipsHtml(fixedId ? lastAccountFor(fixedId) : (STATE.accounts[0] ? STATE.accounts[0].id : ''), 'Nenhuma')}</div>
+            <div class="hscroll" id="ppAcc">${accountChipsHtml(lastAccountFor(person.id), 'Nenhuma')}</div>
           </div>
           ${dateFieldHtml(todayISO())}
           <div class="field" id="ppNoteField"><label>Nota <span class="opt">(opcional)</span></label><input class="input" type="text" name="note" maxlength="60" placeholder="Ex: para a renda"></div>
@@ -613,17 +597,11 @@ export function openRegisterSheet(opts = {}) {
         </div>
       </details>
       <div class="sheet-actions"><button type="submit" class="btn btn-accent btn-block" id="ppSubmit"></button></div>
-      <p class="pp-split-link" id="ppSplit">Pagaste por várias pessoas? <button type="button" class="pp-link" data-action="pp-split">Dividir uma conta</button></p>
     </form>`);
   const form = body;
   fitAmountInput(form.amount);
   wireDate(form);
 
-  const getPerson = singleChoice(form, '#ppPeople .chip', 'person', (v) => {
-    form.newName.classList.toggle('hidden', v !== '__new');
-    if (v === '__new') form.newName.focus();
-    updateCopy();
-  });
   const getFor = singleChoice(form, '#ppFor .chip', 'for', (v) => {
     form.purpose.classList.toggle('hidden', v !== 'Outro');
     if (v === 'Outro') form.purpose.focus();
@@ -633,11 +611,6 @@ export function openRegisterSheet(opts = {}) {
   const terms = wireTerms(form, amount, null, () => updateSum());
   qs('.pp-terms-label', form).id = 'ppTermsLabel';
 
-  function personName() {
-    const id = getPerson();
-    if (id && id !== '__new') { const p = personById(id); return p ? shortName(p.name) : ''; }
-    return shortName(form.newName.value.trim());
-  }
   function updateSum() {
     const off = kind === 'support' && form.offBook.checked;
     const acc = getAcc();
@@ -648,8 +621,7 @@ export function openRegisterSheet(opts = {}) {
     qs('#ppSum', form).textContent = parts.join(' · ');
   }
   function updateCopy() {
-    const name = personName();
-    qs('#ppSupNote', form).innerHTML = `Fica como despesa em <b>${SUPPORT_CAT}</b>. Conta no orçamento, nas análises e no que já deste${name ? ` a ${escapeHtml(name)}` : ''}.`;
+    qs('#ppSupNote', form).innerHTML = `Fica como despesa em <b>${SUPPORT_CAT}</b>. Conta no orçamento, nas análises e no que já deste a ${escapeHtml(name)}.`;
   }
   const setKind = (k) => {
     kind = k;
@@ -658,14 +630,12 @@ export function openRegisterSheet(opts = {}) {
     qs('.amount-field', form).classList.toggle('income', k === 'lend');
     qs('.amount-field', form).classList.toggle('sup', sup);
     qs('#ppHint', form).textContent = KIND_COPY[k].hint;
-    qs('#ppWho', form).textContent = KIND_COPY[k].who;
     qs('#ppAccLabel', form).textContent = KIND_COPY[k].acc;
     qs('#ppTermsLabel', form).textContent = KIND_COPY[k].terms;
     qs('#ppLoan', form).classList.toggle('hidden', sup);
     qs('#ppSup', form).classList.toggle('hidden', !sup);
     qs('#ppSupOpts', form).classList.toggle('hidden', !sup);
     qs('#ppNoteField', form).classList.toggle('hidden', sup);
-    qs('#ppSplit', form).classList.toggle('hidden', k !== 'lend');
     // O apoio sai sempre de uma conta (ou é de antes da app): sem "Nenhuma".
     const none = qs('#ppAcc [data-acc=""]', form);
     if (none) {
@@ -677,7 +647,6 @@ export function openRegisterSheet(opts = {}) {
     updateSum();
   };
   qsa('#ppKind button', form).forEach((b) => b.addEventListener('click', () => setKind(b.dataset.kind)));
-  form.newName.addEventListener('input', updateCopy);
   form.amount.addEventListener('input', () => terms.update());
   form.note.addEventListener('input', updateSum);
   form.date.addEventListener('input', updateSum);
@@ -701,8 +670,6 @@ export function openRegisterSheet(opts = {}) {
       const f = getFor();
       if (f === 'Outro' && !form.purpose.value.trim()) { showToast('Diz para quê', 'warn'); form.purpose.focus(); return; }
     }
-    const person = await resolvePerson(form, getPerson());
-    if (!person) return;
     const date = form.date.value || todayISO();
 
     if (kind === 'support') {
@@ -738,8 +705,7 @@ export function openRegisterSheet(opts = {}) {
     showToast(kind === 'support' ? 'Apoio registado' : 'Kilape registado');
   });
 
-  openSheet('Registar', body);
-  if (fixed) updateCopy();
+  openSheet(`Com ${name}`, body);
   setTimeout(() => form.amount.focus(), 320);
 }
 
@@ -903,7 +869,14 @@ export function openForgiveSheet(personId) {
  *  passa a ser o valor desse movimento (se não entrares na divisão, o movimento sai). */
 export function openSplitSheet(fromTx = null) {
   const people = peopleByRecent();
-  const extra = []; // pessoas novas, criadas ao gravar
+  if (!people.length) {
+    openSheet('Dividir uma conta', el(`
+      <div class="stack">
+        <p class="pp-sum__txt">Primeiro adiciona as pessoas com quem dividiste. Depois escolhes aqui quem ficou a dever-te.</p>
+        <div class="sheet-actions"><button type="button" class="btn btn-accent btn-block" data-action="pp-new-person">Nova pessoa</button></div>
+      </div>`));
+    return;
+  }
   const cats = catList('expense').filter((c) => c.name !== SUPPORT_CAT);
   const body = el(`
     <form class="stack" id="ppSplitForm">
@@ -917,9 +890,7 @@ export function openSplitSheet(fromTx = null) {
         <div class="pp-who-grid" id="ppWho">
           <button type="button" class="pp-who on" data-who="me" aria-pressed="true"><span class="avatar pp-av pp-av--me">Tu</span>Tu</button>
           ${people.map((p) => `<button type="button" class="pp-who" data-who="${p.id}" aria-pressed="false">${personAvatarHtml(p)}${escapeHtml(shortName(p.name))}</button>`).join('')}
-          <button type="button" class="pp-who pp-who--new" data-who="__new"><span class="avatar">${iconPlus}</span>Outra</button>
         </div>
-        <div class="pp-newwho hidden" id="ppNewWho"><input class="input" type="text" name="newName" maxlength="30" placeholder="Nome da pessoa" autocomplete="off"><button type="button" class="btn btn-sm" id="ppAddWho">Juntar</button></div>
       </div>
       <div class="segmented" id="ppMode"><button type="button" class="active" data-mode="equal">Partes iguais</button><button type="button" data-mode="diff">Valores diferentes</button></div>
       <section class="card pp-split" id="ppSplitList" aria-label="Como fica"></section>
@@ -942,8 +913,8 @@ export function openSplitSheet(fromTx = null) {
   const custom = {};
 
   const selected = () => qsa('#ppWho .pp-who.on', form).map((b) => b.dataset.who);
-  const nameOf = (id) => (id === 'me' ? 'A tua parte' : (personById(id) || extra.find((x) => x.id === id) || {}).name || '');
-  const personOf = (id) => personById(id) || extra.find((x) => x.id === id);
+  const nameOf = (id) => (id === 'me' ? 'A tua parte' : (personById(id) || {}).name || '');
+  const personOf = (id) => personById(id);
 
   function shares() {
     const total = parseFloat(form.amount.value) || 0;
@@ -993,26 +964,8 @@ export function openSplitSheet(fromTx = null) {
   qs('#ppWho', form).addEventListener('click', (e) => {
     const b = e.target.closest('.pp-who');
     if (!b) return;
-    if (b.dataset.who === '__new') { qs('#ppNewWho', form).classList.remove('hidden'); form.newName.focus(); return; }
     b.classList.toggle('on');
     b.setAttribute('aria-pressed', b.classList.contains('on'));
-    render2();
-  });
-  qs('#ppAddWho', form).addEventListener('click', () => {
-    const name = form.newName.value.trim();
-    if (!name) return;
-    const known = STATE.people.find((p) => p.name.toLowerCase() === name.toLowerCase()) || extra.find((p) => p.name.toLowerCase() === name.toLowerCase());
-    const p = known || newPersonRecord(name);
-    if (!known) extra.push(p);
-    let btn = qs(`#ppWho [data-who="${p.id}"]`, form);
-    if (!btn) {
-      btn = el(`<button type="button" class="pp-who" data-who="${p.id}" aria-pressed="false">${personAvatarHtml(p)}${escapeHtml(shortName(p.name))}</button>`);
-      qs('#ppWho .pp-who--new', form).before(btn);
-    }
-    btn.classList.add('on');
-    btn.setAttribute('aria-pressed', 'true');
-    form.newName.value = '';
-    qs('#ppNewWho', form).classList.add('hidden');
     render2();
   });
   qsa('#ppMode button', form).forEach((b) => b.addEventListener('click', () => {
@@ -1051,8 +1004,6 @@ export function openSplitSheet(fromTx = null) {
         await DB.put('transactions', { ...(fromTx || {}), id: fromTx ? fromTx.id : DB.uid(), type: 'expense', category: getCat() || 'Outros', amount: v, description: what, date, accountId });
         continue;
       }
-      const fresh = extra.find((x) => x.id === id);
-      if (fresh) await savePerson(fresh);
       await DB.put('kilapes', { id: DB.uid(), personId: id, kind: 'lend', amount: v, date, accountId, note: what, createdAt: new Date().toISOString() });
     }
     if (fromTx && !sh.some(([id]) => id === 'me')) await DB.delete('transactions', fromTx.id);
@@ -1225,20 +1176,22 @@ export function openLoanTermsSheet(entryId) {
 
 const RELATIONS = ['Família', 'Amigo', 'Amiga', 'Colega', 'Vizinho', 'Cliente'];
 
+/** Folha da pessoa: sem `personId` cria uma nova (e abre a página dela); com `personId` edita. */
 export function openPersonEditSheet(personId) {
-  const p = personById(personId);
+  const creating = !personId;
+  const p = creating ? newPersonRecord('') : personById(personId);
   if (!p) return;
   const body = el(`
     <form class="stack" id="ppPerson">
       ${photoPickerHtml(p.photo, p.name)}
-      <div class="field"><label>Nome</label><input class="input" type="text" name="name" value="${escapeHtml(p.name)}" maxlength="30" required></div>
+      <div class="field"><label>Nome</label><input class="input" type="text" name="name" value="${escapeHtml(p.name)}" maxlength="30" placeholder="Ex: Ana Kiala" autocomplete="off" required></div>
       <div class="field"><label>Relação <span class="opt">(opcional)</span></label>
         <div class="chip-group" id="ppRel">${RELATIONS.map((r) => `<button type="button" class="chip${(p.relation || '') === r ? ' active' : ''}" data-rel="${r}">${r}</button>`).join('')}</div>
         <input class="input" type="text" name="relation" value="${escapeHtml(p.relation || '')}" maxlength="30" placeholder="Ex: prima, padrinho, vizinha do 3.º">
       </div>
       <div class="field"><label>Telefone <span class="opt">(para lembrar no WhatsApp)</span></label><input class="input" type="tel" name="phone" value="${escapeHtml(p.phone || '')}" placeholder="Ex: 923 456 789"></div>
       <div class="field"><label>Nota <span class="opt">(opcional)</span></label><input class="input" type="text" name="note" value="${escapeHtml(p.note || '')}" maxlength="80"></div>
-      <div class="sheet-actions"><button type="submit" class="btn btn-accent btn-block">Guardar</button></div>
+      <div class="sheet-actions"><button type="submit" class="btn btn-accent btn-block">${creating ? 'Adicionar' : 'Guardar'}</button></div>
     </form>`);
   const form = body;
   const photoCtl = wirePhoto(form, p.photo, () => form.name.value);
@@ -1256,11 +1209,17 @@ export function openPersonEditSheet(personId) {
     if (STATE.people.some((x) => x.id !== p.id && x.name.toLowerCase() === name.toLowerCase())) { showToast('Já existe alguém com este nome', 'warn'); return; }
     await savePerson({ ...p, name, relation: form.relation.value.trim(), phone: form.phone.value.trim(), note: form.note.value.trim(), photo: photoCtl.get() });
     await loadState();
+    if (creating) {
+      openPerson(p.id);
+      showToast(`${shortName(name)} já está nas tuas pessoas`);
+      return;
+    }
     closeSheet();
     render();
     showToast('Contacto atualizado');
   });
-  openSheet('Editar contacto', body);
+  openSheet(creating ? 'Nova pessoa' : 'Editar contacto', body);
+  if (creating) setTimeout(() => form.name.focus(), 320);
 }
 
 export async function deletePerson(personId) {

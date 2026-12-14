@@ -951,8 +951,6 @@ button.bd-cat:active { opacity: 0.6; }
 .kp-more > summary::after { content: '+'; font-size: 17px; font-weight: 500; line-height: 1; }
 .kp-more[open] > summary::after { content: '−'; }
 .kp-more[open] > summary { margin-bottom: var(--s3); }
-.chip--new { color: var(--accent-text); font-weight: 600; }
-.chip--new svg { width: 16px; height: 16px; margin-left: -4px; stroke-width: 2.4; }
 .avatar--xs { width: 24px; height: 24px; font-size: 11px; }
 
 /* Poupança — reaproveita a lista, o cabeçalho, os atalhos e o histórico dos Kilapes (kp-*) */
@@ -1738,10 +1736,6 @@ html[data-theme='light'] .pp-av { color: color-mix(in srgb, var(--tc, var(--c7))
 .pp-who .avatar { width: 48px; height: 48px; font-size: 16px; opacity: 0.55; transition: opacity var(--t-fast), box-shadow var(--t-fast); }
 .pp-who.on { color: var(--text); }
 .pp-who.on .avatar { opacity: 1; box-shadow: 0 0 0 2px var(--sheet-bg, var(--surface)), 0 0 0 4px var(--accent-line); }
-.pp-who--new .avatar { opacity: 1; background: transparent; box-shadow: inset 0 0 0 1.5px var(--line-strong); color: var(--accent-text); }
-.pp-who--new .avatar svg { width: 20px; height: 20px; }
-.pp-newwho { display: flex; gap: 8px; margin-top: 10px; }
-.pp-newwho .input { flex: 1; }
 .pp-split { display: flex; flex-direction: column; padding: 4px 14px; background: var(--sheet-field); box-shadow: none; }
 .pp-split__row { display: flex; align-items: center; gap: 10px; min-height: 54px; }
 .pp-split__row + .pp-split__row { border-top: 1px solid var(--line); }

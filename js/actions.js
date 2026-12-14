@@ -175,6 +175,7 @@ document.addEventListener('click', async (e) => {
   if (action === 'pp-statement') { openRemindSheet(t.dataset.id, 'statement'); return; }
   if (action === 'loan-terms') { openLoanTermsSheet(t.dataset.id); return; }
   if (action === 'edit-kilape-entry') { openEntrySheet(t.dataset.id); return; }
+  if (action === 'pp-new-person') { openPersonEditSheet(); return; }
   if (action === 'edit-person') { openPersonEditSheet(t.dataset.id); return; }
   if (action === 'delete-person') { await deletePerson(t.dataset.id); return; }
   if (action === 'people-filter') { UI.peopleFilter = t.dataset.f; render(); return; }

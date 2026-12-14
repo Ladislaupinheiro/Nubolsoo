@@ -28,7 +28,7 @@ function fabSpec() {
     }
     case 'pessoas': {
       const p = UI.personId ? personById(UI.personId) : null;
-      if (!p) return { action: 'pp-register', label: 'Registar', icon: iconPlus };
+      if (!p) return { action: 'pp-new-person', label: 'Nova pessoa', icon: iconPlus };
       const bal = personBalance(p.id);
       if (bal === 0) return { action: 'pp-register', label: 'Registar', icon: iconPlus, data: { 'person-id': p.id } };
       return { action: 'pp-settle', label: bal > 0 ? 'Recebi' : 'Paguei', icon: bal > 0 ? iconArrowIn : iconArrowOut, data: { id: p.id } };
