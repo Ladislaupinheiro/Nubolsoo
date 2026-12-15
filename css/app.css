@@ -1265,22 +1265,10 @@ section.card[role='button']:active { transform: scale(0.99); }
 .flow__answer--warn svg, .flow__answer--warn b:first-child { color: var(--warn); }
 
 /* Futuro */
-.sv-bits { display: flex; flex-wrap: wrap; gap: 2px 6px; margin-top: -4px; font-size: var(--fs-foot); font-weight: 600; color: var(--text-2); }
-.sv-bits b { font-weight: 800; color: var(--text); }
-.sv-bits b.t-pos { color: var(--pos); }
-.sv-bits b.t-neg { color: var(--neg); }
-.sv-chart { margin-top: 16px; }
 .rc-key.sv-key { width: 16px; height: 0; border-radius: 0; border-top: 2px solid var(--text); }
-.rc-key.sv-key--need { border-top: 2px dashed var(--warn); }
-.rc-key.sv-key--room { border-top: 2px dashed var(--pos); }
 .rc-key.sv-key--proj { border-top: 2px dashed var(--text-2); }
 .rc-key.sv-key--pace { border-top: 2px dotted var(--text-3); }
-.viz-ref--warn { stroke: var(--warn); }
 .viz-cross--ok { fill: var(--pos); }
-.sv-seg--swing { background: repeating-linear-gradient(135deg, var(--text-3) 0 3px, color-mix(in srgb, var(--text-3) 35%, var(--surface)) 3px 6px); }
-.rc-key.sv-seg--swing { background: repeating-linear-gradient(135deg, var(--text-3) 0 2px, color-mix(in srgb, var(--text-3) 35%, var(--surface)) 2px 4px); }
-.sv-room .sv-room__sub { padding-left: 12px; font-size: var(--fs-foot); font-weight: 600; color: var(--text-3); }
-.sv-room .sv-room__sub b { font-weight: 700; color: var(--text-2); }
 .sv-due { width: 100%; display: flex; align-items: center; gap: var(--s3); margin-top: 14px; padding: 12px; border-radius: var(--r-lg); background: var(--warn-soft); text-align: left; color: inherit; transition: transform var(--t-fast); }
 .sv-due:active { transform: scale(0.98); }
 .sv-due + .sv-due { margin-top: 8px; }
@@ -2068,3 +2056,4 @@ path.viz-s3, .viz-legend i.viz-s3 { fill: var(--sup); background: var(--sup); }
 .rc-found__t small { font-size: var(--fs-foot); font-weight: 600; color: var(--text-3); }
 .rc-found__v { font-weight: 800; font-variant-numeric: tabular-nums; }
 .mv-unlink { display: block; margin: 6px 0 0 auto; font-size: var(--fs-foot); }
+.sv-sub { margin: 14px 2px 2px; font-size: var(--fs-foot); font-weight: 700; color: var(--text-3); }

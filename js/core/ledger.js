@@ -19,7 +19,7 @@ import { KIND_SIGN, addDays } from './kilapes.js';
 import { daysInMonth, shiftMonth, todayISO } from './format.js';
 import { accountBalance, accountById } from './finance-selectors.js';
 import { monthItems } from './recurring.js';
-import { goalById, potById } from './savings.js';
+import { potById, potPillar } from './savings.js';
 import { SUPPORT_CAT } from './constants.js';
 import { personById } from './people.js';
 import { STATE } from './state.js';
@@ -33,17 +33,6 @@ export const norm = (v) => String(v == null ? '' : v).toLowerCase().normalize('N
 export const isSpend = (t) => t.type === 'expense' && t.kind !== 'adjust' && !t.forgiveId;
 /** Uma receita que conta (sem acertos). */
 const isEarning = (t) => t.type === 'income' && t.kind !== 'adjust';
-
-/**
- * A intenção do dinheiro de uma aplicação: reserva (o fundo de emergência), poupança (uma meta, ou um cofre sem meta)
- * ou investimento (aplicado sem meta: depósito a prazo, fundo, ações). O produto só diz onde o dinheiro está.
- */
-function potPillar(pot) {
-  const goal = pot && pot.goalId ? goalById(pot.goalId) : null;
-  if (goal && goal.emergency) return 'reserve';
-  if (goal) return 'saving';
-  return pot && pot.invest && pot.invest !== 'cash' ? 'invest' : 'saving';
-}
 
 /** Pilar e grupo de uma receita/despesa (ver o cabeçalho). */
 function txLine(t) {

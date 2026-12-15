@@ -1,9 +1,8 @@
 /* =========================================================
-   views/savings.js — Futuro: metas (o destino) e aplicações (o veículo), numa página só.
-   "Quanto tens guardado?" (o total e como cresceu) → "Estás a guardar o suficiente?" (o que guardas por mês
-   contra o que as metas pedem e o que o plano do Orçamento deixa livre) → "Vais chegar lá a tempo?" (cada meta,
-   com o traço de "hoje"; o fundo de emergência em meses de despesas) → "Onde está o dinheiro?" (à mão, preso
-   ou a oscilar; o que vence em breve; as aplicações).
+   views/savings.js — Futuro: os três pilares (reserva, poupança e investimento), pela intenção do dinheiro.
+   "Quanto tens no Futuro?" (o total, dividido pelos pilares) → Reserva "Estás protegido?" (o fundo de emergência
+   em meses de despesas e se está à mão) → Poupança "Vais a tempo das metas?" (cada meta e o que guardas contra
+   o que pedem) → Investimento "Quanto rendeu?" (o que puseste, o que rendeu, o que pode oscilar).
    Meta (#/futuro/meta/<id>): quanto tens, se chegas a tempo ao ritmo de agora, onde está o dinheiro (com os avisos
    junto de cada aplicação) e como foste guardando. Aplicação (#/futuro/<id>): quanto vale e rendeu, o que fazer
    quando vence e o histórico. Cada título é a pergunta que o cartão responde; a frase no fim é a resposta.
@@ -19,9 +18,9 @@ import { currentMonthKey, formatKz, formatKzCompact, formatNum, monthsBack, shif
 import { iconAlert, iconArrowIn, iconArrowOut, iconCalendar, iconCheck, iconChevronRight, iconOver, iconPlus, iconTrend } from '../core/icons.js';
 import { recurringSplit } from '../core/rec-insights.js';
 import {
-  INVEST_TYPES, avgMonthlyExpense, emergencyCover, goalById, goalChangeInMonth, goalForecast, goalInfo, goalMoves, goalReachedMoveId,
-  goalOfPot, goalValueAt, goalWarnings, goalsNeed, inDaysText, investType, isoInMonths, maturingPots, maturityDays, monthlyYield, moneyByAvailability, movesFor,
-  potAvailability, potById, potStats, potWarnings, potYields, potsOfGoal, savedInMonth, savingHistory, savingPace, totalSavings
+  INVEST_TYPES, avgMonthlyExpense, defaultPillar, emergencyCover, goalById, goalChangeInMonth, goalForecast, goalInfo, goalMoves, goalReachedMoveId,
+  goalOfPot, goalValueAt, goalWarnings, goalsNeed, inDaysText, investSummary, investType, isoInMonths, maturingPots, maturityDays, monthlyYield, movesFor,
+  pillarTotals, potAvailability, potById, potStats, potWarnings, potYields, potsOfGoal, potsOfPillar, savedInMonth, savingPace
 } from '../core/savings.js';
 import { divergingColumnsHtml, goalPathHtml, wireTips } from '../ui/viz.js';
 import { paceBarHtml } from './budget.js';
@@ -197,6 +196,9 @@ export function openPot(id) {
 }
 
 /* ======================= Futuro ======================= */
+/* Os três pilares, cada um com a sua pergunta (pela intenção do dinheiro, potPillar em core/savings.js):
+   "Quanto tens no Futuro?" (o total, dividido) → Reserva "Estás protegido?" → Poupança "Vais a tempo das metas?"
+   → Investimento "Quanto rendeu?". Em cada um, as suas aplicações e o que vence em breve. */
 
 export function renderFuture(main) {
   if (UI.goalId) {
@@ -212,210 +214,199 @@ export function renderFuture(main) {
   const wrap = el('<div class="stack an"></div>');
   main.appendChild(wrap);
   if (!STATE.goals.length && !STATE.savings.length) { renderEmpty(wrap); return; }
-  [totalCard(), enoughCard(), goalsCard(), moneyCard()].filter(Boolean).forEach((c) => wrap.appendChild(c));
+  [heroCard(), reserveCard(), savingCard(), investCard()].filter(Boolean).forEach((c) => wrap.appendChild(c));
   qsa('[data-viz]', wrap).forEach(wireTips);
 }
 
-/* Quanto tens guardado? — o total, o que entrou este mês e o total no fim de cada um dos últimos 6 meses. */
-function totalCard() {
-  const total = totalSavings();
-  const cur = currentMonthKey();
-  const year = todayISO().slice(0, 4);
-  const yearGain = STATE.savingMoves.reduce((s, m) => (m.kind === 'value' && m.date.startsWith(year) ? s + m.amount : s), 0);
-  const saved = savedInMonth(cur);
-  const rows = monthsBack(6, cur).map((k) => {
-    const v = k === cur ? total : totalSavings(`${k}-31`);
-    return { key: k, label: mon3(k), value: v, current: k === cur, tip: `${monthName(k)}${k === cur ? ' (hoje)' : ''}: ${formatKz(v)}` };
-  });
-  const first = rows.find((r) => r.value > 0 && !r.current);
-  const bits = [
-    saved ? `<span><b class="${saved > 0 ? 't-pos' : 't-neg'}">${saved > 0 ? '+' : '−'}${formatNum(Math.abs(saved))}</b> este mês</span>` : '<span>Ainda nada guardado este mês</span>',
-    yearGain ? `<span>rendeu <b class="${yearGain > 0 ? 't-pos' : 't-neg'}">${yearGain > 0 ? '+' : '−'}${formatNum(Math.abs(yearGain))}</b> em ${year}</span>` : ''
-  ].filter(Boolean).join(' · ');
-  let text = '';
-  if (first) {
-    const gain = STATE.savingMoves.reduce((s, m) => (m.kind === 'value' && m.date > `${first.key}-31` ? s + m.amount : s), 0);
-    text = `Desde o fim de ${low(first.key)} passou de <b>${short(first.value)}</b> para <b>${short(total)}</b>.`;
-    if (gain > 0) text += ` ${formatKz(gain)} disso foi rendimento; o resto juntaste tu.`;
-    else if (gain < 0) text += ` Perdeu ${formatKz(-gain)} em desvalorizações.`;
-  } else text = yearGain ? `Rendeu ${formatKz(yearGain)} em ${year}.` : 'Guarda um pouco todos os meses e vês aqui o total a crescer.';
+const PILLARS = [['reserve', 'Reserva', 'an-seg--reserve'], ['saving', 'Poupança', 'an-seg--saving'], ['invest', 'Investimento', 'an-seg--invest']];
+
+/** O que vence nos próximos 30 dias, só destas aplicações. */
+function dueHtml(pots) {
+  const ids = new Set(pots.map((p) => p.id));
+  return maturingPots(30).filter(({ p }) => ids.has(p.id)).map(({ p, days, value }) => `
+    <button type="button" class="sv-due" data-action="open-pot" data-id="${p.id}">
+      <span class="sv-due__ic">${iconCalendar}</span>
+      <span class="sv-due__body"><b>${escapeHtml(p.name)} ${days < 0 ? 'já venceu' : `vence ${inDaysText(days)}`}</b><small>${formatNum(value)} · decide o que fazer</small></span>
+      ${iconChevronRight}
+    </button>`).join('');
+}
+const potsHtml = (pots) => (pots.length ? `<div class="sv-pots">${pots.sort((x, y) => potStats(y.id).value - potStats(x.id).value).map((p) => potRowHtml(p, false)).join('')}</div>` : '');
+
+/* Quanto tens no Futuro? — o total, dividido pelos três pilares, e o que guardaste este mês. */
+function heroCard() {
+  const t = pillarTotals();
+  const saved = savedInMonth(currentMonthKey());
+  const parts = PILLARS.filter(([k]) => t[k] > 0);
+  const pct = (v) => (t.total > 0 ? Math.round((v / t.total) * 100) : 0);
+  const text = saved > 0 ? `Este mês guardaste <b>${formatKz(saved)}</b>.` : saved < 0 ? `Este mês tiraste <b>${formatKz(-saved)}</b>.` : 'Este mês ainda não guardaste nada.';
   return el(`
-    <section class="card" aria-label="Quanto tens guardado">
-      ${head('Quanto tens guardado?', 'Tudo o que está nas metas e aplicações')}
-      <p class="an-big an-big--kz"><span>Kz</span> ${formatNum(total)}</p>
-      <p class="sv-bits">${bits}</p>
-      ${first ? `<div class="sv-chart">${divergingColumnsHtml(rows, short)}</div>` : ''}
+    <section class="card" aria-label="Quanto tens no Futuro">
+      ${head('Quanto tens no Futuro?', 'Reserva, poupança e investimento')}
+      <p class="an-big an-big--kz"><span>Kz</span> ${formatNum(t.total)}</p>
+      ${parts.length ? `
+      <div class="an-bar" role="img" aria-label="${parts.map(([k, n]) => `${n} ${pct(t[k])}%`).join(', ')}">${parts.map(([k, , cls]) => `<i class="an-seg ${cls}" style="flex:${t[k]} 1 0"></i>`).join('')}</div>
+      <div class="an-lg">${PILLARS.map(([k, n, cls]) => `
+        <div class="an-lg__row"><i class="an-seg ${cls}"></i><span class="an-lg__name"><b>${n}</b></span><b class="an-lg__v">${formatKz(t[k])}</b><span class="an-lg__p">${pct(t[k])}%</span></div>`).join('')}
+      </div>` : ''}
       ${answer(text)}
     </section>`);
 }
 
-/* Estás a guardar o suficiente? — o que guardas por mês, o que as metas pedem e o que o plano deixa livre. */
-function enoughCard() {
-  const need = goalsNeed();
-  const hist = savingHistory(6);
-  if (!need.rows.length && !hist.some((h) => h.saved)) return null;
-  const cur = currentMonthKey();
-  const pace = savingPace();
-  const avg = pace ? Math.round(pace.avg) : 0;
+/* Reserva — Estás protegido? O fundo de emergência em meses de despesas, e se está à mão. */
+function emergencyStart() {
+  const avg = avgMonthlyExpense();
   const room = planRoom();
-  const cap = room == null ? null : Math.max(0, room);
-  const rows = hist.map((h) => ({ label: mon3(h.key), value: h.saved, current: h.key === cur, tip: `${monthName(h.key)}${h.key === cur ? ' (até hoje)' : ''}: ${formatKz(h.saved)}` }));
-  const lines = [{ value: need.total, cls: 'viz-ref viz-ref--warn' }, { value: cap || 0, cls: 'viz-plan' }];
-  const legend = [
-    need.total ? '<span><i class="rc-key sv-key sv-key--need"></i>as metas pedem</span>' : '',
-    cap ? '<span><i class="rc-key sv-key sv-key--room"></i>o plano deixa livre</span>' : ''
-  ].filter(Boolean).join('');
-  const row = (label, value, cls = '') => `<div class="bd-room__row${cls}"><span>${label}</span><b>${value}</b></div>`;
-
-  let text, tone = '', act = '';
-  const avgTxt = pace ? `Guardas em média <b>${formatKz(avg)}</b>` : 'Ainda não tens um mês completo a guardar';
-  if (!need.rows.length) {
-    text = `${avgTxt}${pace ? ' por mês' : ''}. As tuas metas não têm prazo: dá um prazo a uma para saberes quanto guardar.`;
-  } else if (pace && avg >= need.total) {
-    text = `<b>Sim.</b> Guardas em média ${formatKz(avg)} e as metas pedem ${formatKz(need.total)} por mês.`;
-  } else if (cap != null && cap >= need.total) {
-    tone = 'warn';
-    text = `<b>Ainda não.</b> ${avgTxt} e as metas pedem ${formatKz(need.total)} por mês. O plano deixa ${formatKz(cap)} livres: guarda <b>${formatKz(need.total - avg)} a mais por mês</b> e chegas a todas.`;
-  } else if (cap != null) {
-    tone = 'warn';
-    const big = need.rows[0];
-    const m = cap - (need.total - big.monthly);
-    text = `<b>Não chega.</b> Mesmo guardando tudo o que o plano deixa, faltam <b>${formatKz(need.total - cap)} por mês</b>.`;
-    text += m > 0
-      ? ` Dá mais tempo a <b>${escapeHtml(big.goal.name)}</b> (com ${formatKz(m)} por mês chegas em <b>${monthYear(shiftMonth(cur, Math.ceil(big.remaining / m)))}</b>) ou baixa o valor.`
-      : ' Dá mais tempo às metas ou baixa os valores.';
-    act = `<button type="button" class="btn btn-block rc-soft" data-action="edit-goal" data-id="${big.goal.id}">Ajustar ${escapeHtml(big.goal.name)}</button>`;
-  } else {
-    tone = 'warn';
-    text = `<b>Ainda não.</b> ${avgTxt} e as metas pedem ${formatKz(need.total)} por mês.${pace ? ` Faltam <b>${formatKz(need.total - avg)} por mês</b>.` : ''}`;
-    if (!budgetOverview(cur).hasPlan) {
-      text += ' Faz um plano no Orçamento para saberes quanto te sobra.';
-      act = '<button type="button" class="btn btn-block rc-soft" data-action="nav" data-tab="orcamento">Ir ao Orçamento</button>';
-    }
-  }
-  const card = el(`
-    <section class="card" aria-label="Estás a guardar o suficiente">
-      ${head('Estás a guardar o suficiente?', 'O que guardaste por mês, das tuas contas, contra o que as metas pedem')}
-      ${divergingColumnsHtml(rows, short, { lines })}
-      ${legend ? `<div class="rc-legend">${legend}</div>` : ''}
-      <div class="bd-room sv-room">
-        ${row(`Guardas em média${pace ? ` (${pace.months === 1 ? '1 mês' : `${pace.months} meses`})` : ''}`, pace ? formatNum(avg) : '—')}
-        ${cap != null ? row('O plano deixa livre', formatNum(cap)) : ''}
-        ${need.rows.length ? row('As metas pedem', `<span class="${tone ? 't-warn' : ''}">${formatNum(need.total)}</span>`, ' bd-room__row--sum') : ''}
-        ${need.rows.map((r) => row(`${escapeHtml(r.goal.name)} · até ${shortMonth(r.goal.deadline.slice(0, 7))}`, formatNum(r.monthly), ' sv-room__sub')).join('')}
-      </div>
-      ${answer(text, tone)}
-      ${act}
-    </section>`);
-  return card;
+  const target = avg > 0 ? Math.ceil((avg * 3) / 1000) * 1000 : 0;
+  const months = target && room > 0 ? Math.ceil(target / room) : 0;
+  return { target, html: target ? `
+    <div class="bd-room">
+      <div class="bd-room__row"><span>Gastas por mês, em média</span><b>${formatNum(avg)}</b></div>
+      <div class="bd-room__row"><span>× 3 meses</span><b>${formatNum(target)}</b></div>
+      ${room != null ? `<div class="bd-room__row bd-room__row--sum"><span>O plano deixa livre por mês</span><b class="${room > 0 ? 'rc-pos' : 'rc-neg'}">${formatNum(room)}</b></div>` : ''}
+    </div>
+    ${answer(months ? `Guardando o que o plano deixa, tens a reserva completa em <b>${months} ${months === 1 ? 'mês' : 'meses'}</b>, em ${monthYear(shiftMonth(currentMonthKey(), months))}.` : room != null ? 'O plano não deixa nada livre: baixa-o um pouco no Orçamento para começares a guardar.' : 'Faz um plano no Orçamento para saberes quanto podes guardar por mês.')}` : '' };
 }
 
-/* Vais chegar lá a tempo? — cada meta com o traço de "hoje"; o fundo de emergência em meses de despesas. */
-function goalsCard() {
-  if (!STATE.goals.length) {
+function reserveCard() {
+  const em = STATE.goals.find((goal) => goal.emergency);
+  if (!em) {
+    const s = emergencyStart();
     return el(`
-      <section class="card" aria-label="Para que estás a guardar">
-        ${head('Para que estás a guardar?', 'O dinheiro está guardado, mas ainda sem destino')}
-        ${answer('Uma meta diz para quê, quanto e até quando. Dizemos quanto guardar por mês e avisamos se não chegar a tempo.')}
-        <button type="button" class="btn btn-block rc-soft" data-action="new-goal">Criar meta</button>
+      <section class="card" aria-label="Reserva">
+        ${head('Estás protegido?', 'A reserva para imprevistos: 3 a 6 meses das tuas despesas')}
+        ${s.html || answer('Ainda não tens reserva. Uma reserva de 3 meses das tuas despesas protege-te de um imprevisto.', 'warn')}
+        <button type="button" class="btn btn-block btn-accent" data-action="new-emergency" data-amount="${s.target}">Criar a reserva</button>
       </section>`);
   }
-  const goals = goalsInOrder();
-  const by = (s) => goals.filter((goal) => goalInfo(goal).status === s && !(goal.emergency && s === 'open'));
+  const g = goalInfo(em);
+  const c = emergencyCover(em);
+  const pots = potsOfPillar('reserve');
+  const locked = pots.filter((p) => potAvailability(p) !== 'hand').reduce((s, p) => s + potStats(p.id).value, 0);
+  let text, tone = '';
+  if (!c) text = 'Regista os teus gastos durante um mês para saberes quantos meses a reserva cobre.';
+  else if (c.months < 3) {
+    tone = 'warn';
+    const miss = Math.max(0, Math.round(c.avg * 3 - g.value));
+    text = `Cobre <b>${dec(c.months)} ${c.months === 1 ? 'mês' : 'meses'}</b> das tuas despesas: o ideal são 3 a 6.${miss ? ` Faltam ${formatKz(miss)} para 3 meses.` : ''}`;
+  } else text = `<b>Sim.</b> Cobre ${dec(c.months)} meses das tuas despesas${c.months >= 6 ? ': já estás no ideal.' : ', dentro do ideal de 3 a 6.'}`;
+  if (locked > 0) { tone = tone || 'warn'; text += ` ${formatKz(locked)} está preso ou a oscilar: no dia do imprevisto pode não estar à mão.`; }
+  return el(`
+    <section class="card" aria-label="Reserva">
+      ${head('Estás protegido?', 'Reserva · o fundo de emergência')}
+      <div class="bd-cats">${goalRowHtml(em)}</div>
+      ${dueHtml(pots)}
+      ${potsHtml(pots)}
+      ${answer(text, tone)}
+      <button type="button" class="btn btn-block rc-soft" data-action="goal-save" data-id="${em.id}">${iconPlus} Guardar na reserva</button>
+    </section>`);
+}
+
+/* Poupança — Vais a tempo das metas? Cada meta, e o que guardas contra o que pedem. */
+function savingCard() {
+  const goals = goalsInOrder().filter((goal) => !goal.emergency);
+  const loose = potsOfPillar('saving').filter((p) => !goalOfPot(p));
+  if (!goals.length && !loose.length) {
+    return el(`
+      <section class="card" aria-label="Poupança">
+        ${head('Vais a tempo das metas?', 'Poupança · dinheiro com destino')}
+        ${answer('Uma meta diz para quê, quanto e até quando. Dizemos quanto guardar por mês e avisamos se não chegar a tempo.')}
+        <button type="button" class="btn btn-block rc-soft" data-action="new-goal">${iconPlus} Criar meta</button>
+      </section>`);
+  }
+  const by = (s) => goals.filter((goal) => goalInfo(goal).status === s);
   const names = (xs) => listText(xs.map((goal) => `<b>${escapeHtml(goal.name)}</b>`));
-  const parts = [];
   const late = by('late'), behind = by('behind'), ok = by('ontrack'), done = by('done');
+  const parts = [];
   if (behind.length) parts.push(`${names(behind)} ${behind.length === 1 ? 'está atrasada' : 'estão atrasadas'}.`);
   if (late.length) parts.push(`O prazo de ${names(late)} já passou.`);
   if (ok.length) parts.push(`${names(ok)} ${ok.length === 1 ? 'vai' : 'vão'} a tempo.`);
   if (done.length) parts.push(`Já chegaste a ${names(done)}.`);
-  const em = STATE.goals.find((goal) => goal.emergency && goalInfo(goal).status !== 'done');
-  const c = em ? emergencyCover(em) : null;
-  if (c) parts.push(c.months < 3 ? `O fundo de emergência cobre <b>${dec(c.months)} ${c.months === 1 ? 'mês' : 'meses'}</b> das tuas despesas: o ideal são 3 a 6.` : `O fundo de emergência já cobre ${dec(c.months)} meses das tuas despesas.`);
-  const withTick = goals.some((goal) => { const s = goalInfo(goal).status; return s === 'ontrack' || s === 'behind'; });
-  const card = el(`
-    <section class="card" aria-label="Vais chegar lá a tempo">
-      ${head('Vais chegar lá a tempo?', withTick ? 'Cada meta; o traço é onde devias estar hoje' : 'Cada meta e quanto já tens')}
-      <div class="bd-cats">${goals.map(goalRowHtml).join('')}</div>
-      ${parts.length ? answer(parts.join(' '), behind.length || late.length ? 'warn' : '') : ''}
-    </section>`);
-  return card;
-}
-
-/* Onde está o dinheiro? — à mão, preso ou a oscilar; o que vence em breve; cada aplicação. */
-function moneyCard() {
-  if (!STATE.savings.length) return null;
-  const a = moneyByAvailability();
-  const pots = [...STATE.savings].sort((x, y) => potStats(y.id).value - potStats(x.id).value);
-  const kinds = (k) => [...new Set(pots.filter((p) => potAvailability(p) === k && potStats(p.id).value > 0).map((p) => investType(p.invest).label.toLowerCase()))].join(', ');
-  const seg = (v, cls) => (v > 0 ? `<i class="rc-seg ${cls}" style="flex:${v} 1 0"></i>` : '');
-  const row = (k, cls, label, v) => (v > 0 ? `<div class="bd-room__row"><span><i class="rc-key ${cls}"></i>${label} · ${kinds(k)}</span><b>${formatNum(v)}</b></div>` : '');
-  const due = maturingPots(30).map(({ p, days, value }) => {
-    const goal = goalOfPot(p);
-    return `
-      <button type="button" class="sv-due" data-action="open-pot" data-id="${p.id}">
-        <span class="sv-due__ic">${iconCalendar}</span>
-        <span class="sv-due__body"><b>${escapeHtml(p.name)} ${days < 0 ? 'já venceu' : `vence ${inDaysText(days)}`}</b><small>${formatNum(value)} · ${goal ? escapeHtml(goal.name) : 'sem meta'} · decide o que fazer</small></span>
-        ${iconChevronRight}
-      </button>`;
-  }).join('');
-  const loose = pots.filter((p) => !goalOfPot(p) && potStats(p.id).value > 0);
-  const looseSum = loose.reduce((s, p) => s + potStats(p.id).value, 0);
-  let text = a.total > 0 ? `<b>${Math.round((a.hand / a.total) * 100)}%</b> está à mão${a.hand ? ` (${formatKz(a.hand)})` : ''}.` : 'Ainda sem dinheiro nas aplicações.';
-  if (loose.length) {
-    text += ` <b>${formatKz(looseSum)}</b> ${loose.length === 1 ? 'não tem' : 'não têm'} meta.`;
-    const em = STATE.goals.find((goal) => goal.emergency && goalInfo(goal).status !== 'done');
-    if (em) {
-      const rem = goalInfo(em).remaining;
-      const fit = loose.find((p) => potStats(p.id).value >= rem);
-      text += fit ? ` ${escapeHtml(fit.name)} chegava para <b>completar o fundo de emergência</b>.` : ' Podia ir para o fundo de emergência.';
+  // O que as metas pedem por mês contra o que guardas nelas (uma só resposta).
+  const need = goalsNeed();
+  const rows = need.rows.filter((r) => !r.goal.emergency);
+  const needTotal = rows.reduce((s, r) => s + r.monthly, 0);
+  const pace = savingPace(new Set(potsOfPillar('saving').map((p) => p.id)));
+  const avg = pace ? Math.round(pace.avg / 1000) * 1000 : 0;
+  let tone = behind.length || late.length ? 'warn' : '';
+  let act = '';
+  if (needTotal > 0) {
+    if (pace && avg >= needTotal) parts.push(`As metas pedem ${formatKz(needTotal)} por mês e guardas em média ${formatKz(avg)}: chega.`);
+    else {
+      tone = 'warn';
+      const big = rows.slice().sort((a, b) => b.monthly - a.monthly)[0];
+      parts.push(`As metas pedem <b>${formatKz(needTotal)} por mês</b>${pace ? `; guardas em média ${formatKz(avg)}. Faltam ${formatKz(needTotal - avg)} por mês, ou dá mais tempo a ${escapeHtml(big.goal.name)}` : ''}.`);
+      act = `<button type="button" class="btn btn-block rc-soft" data-action="edit-goal" data-id="${big.goal.id}">Ajustar ${escapeHtml(big.goal.name)}</button>`;
     }
   }
+  const looseSum = loose.reduce((s, p) => s + potStats(p.id).value, 0);
+  if (looseSum > 0) parts.push(`${formatKz(looseSum)} está guardado sem destino.`);
+  const withTick = goals.some((goal) => { const s = goalInfo(goal).status; return s === 'ontrack' || s === 'behind'; });
   return el(`
-    <section class="card" aria-label="Onde está o dinheiro">
-      ${head('Onde está o dinheiro?', 'Se precisares dele amanhã, quanto consegues usar?')}
-      ${a.total > 0 ? `
-      <div class="rc-bar rc-bar--tall" role="img" aria-label="À mão ${formatKz(a.hand)}; preso ${formatKz(a.locked)}; pode oscilar ${formatKz(a.swing)}">${seg(a.hand, 'rc-seg--out')}${seg(a.locked, 'rc-seg--out3')}${seg(a.swing, 'sv-seg--swing')}</div>
-      <div class="bd-room">
-        ${row('hand', 'rc-seg--out', 'À mão', a.hand)}
-        ${row('locked', 'rc-seg--out3', 'Preso', a.locked)}
-        ${row('swing', 'sv-seg--swing', 'Pode oscilar', a.swing)}
-      </div>` : ''}
-      ${due}
-      <div class="sv-pots">${pots.map((p) => potRowHtml(p, true)).join('')}</div>
-      ${answer(text)}
+    <section class="card" aria-label="Poupança">
+      ${head('Vais a tempo das metas?', withTick ? 'Poupança · o traço é onde devias estar hoje' : 'Poupança · cada meta e quanto já tens')}
+      ${goals.length ? `<div class="bd-cats">${goals.map(goalRowHtml).join('')}</div>` : ''}
+      ${dueHtml(potsOfPillar('saving'))}
+      ${loose.length ? `<p class="sv-sub">Sem destino</p>${potsHtml(loose)}` : ''}
+      ${parts.length ? answer(parts.join(' '), tone) : ''}
+      ${act || `<button type="button" class="btn btn-block rc-soft" data-action="new-goal">${iconPlus} Nova meta</button>`}
+    </section>`);
+}
+
+/* Investimento — Quanto rendeu? O que puseste, o que rendeu (ao todo e este ano) e o que pode oscilar. */
+function investCard() {
+  const s = investSummary();
+  if (!s.pots.length) {
+    return el(`
+      <section class="card" aria-label="Investimento">
+        ${head('Quanto rendeu?', 'Investimento · dinheiro posto a render, sem meta')}
+        ${answer('Ainda não tens investimentos. Um depósito a prazo, obrigações, um fundo ou ações sem meta aparecem aqui.')}
+        <button type="button" class="btn btn-block rc-soft" data-action="new-pot">${iconPlus} Nova aplicação</button>
+      </section>`);
+  }
+  const year = todayISO().slice(0, 4);
+  const sign = (v) => `${v >= 0 ? '+' : '−'}${formatNum(Math.abs(v))}`;
+  const risky = s.pots.filter((p) => investType(p.invest).risky && potStats(p.id).value > 0);
+  const locked = s.pots.filter((p) => potAvailability(p) === 'locked').reduce((t, p) => t + potStats(p.id).value, 0);
+  const bits = [];
+  bits.push(s.gain > 0 ? `Rendeu <b>${formatKz(s.gain)}</b>${s.gainPct !== null ? ` (${pctText(s.gainPct)})` : ''} sobre os ${formatKz(s.contributed)} que puseste.`
+    : s.gain < 0 ? `Perdeu <b>${formatKz(-s.gain)}</b> sobre os ${formatKz(s.contributed)} que puseste.` : 'Ainda sem rendimento registado: atualiza o valor das aplicações de vez em quando.');
+  if (locked > 0) bits.push(`${formatKz(locked)} está preso até ao vencimento.`);
+  if (risky.length) bits.push(`${listText(risky.map((p) => escapeHtml(p.name)))} ${risky.length === 1 ? 'pode' : 'podem'} cair de um mês para o outro.`);
+  return el(`
+    <section class="card" aria-label="Investimento">
+      ${head('Quanto rendeu?', 'Investimento · dinheiro posto a render, sem meta')}
+      <div class="mv-tiles an-tiles an-tiles--3">
+        <div><span>Vale hoje</span><b>${formatNum(s.value)}</b></div>
+        <div><span>Rendeu</span><b class="${s.gain > 0 ? 't-pos' : s.gain < 0 ? 't-neg' : ''}">${sign(s.gain)}</b></div>
+        <div><span>Em ${year}</span><b class="${s.yearGain > 0 ? 't-pos' : s.yearGain < 0 ? 't-neg' : ''}">${sign(s.yearGain)}</b></div>
+      </div>
+      ${dueHtml(s.pots)}
+      ${potsHtml(s.pots)}
+      ${answer(bits.join(' '), risky.length ? 'warn' : '')}
       <button type="button" class="btn btn-block rc-soft" data-action="new-pot">${iconPlus} Nova aplicação</button>
     </section>`);
 }
 
 /* Sem metas nem aplicações: por onde começar (o fundo de emergência, com as contas feitas). */
 function renderEmpty(wrap) {
-  const avg = avgMonthlyExpense();
-  const room = planRoom();
-  const target = avg > 0 ? Math.ceil((avg * 3) / 1000) * 1000 : 0;
+  const st = emergencyStart();
   wrap.appendChild(el(`
     <section class="card bd-intro">
-      <h2>Para que estás a guardar?</h2>
-      <p>Uma meta diz para quê, quanto e até quando. Dizemos quanto guardar por mês e avisamos se não chegar a tempo.</p>
+      <h2>Reserva, poupança e investimento</h2>
+      <p>A reserva protege-te de um imprevisto, a poupança leva-te às metas e o investimento põe dinheiro a render. Começa pela reserva.</p>
     </section>`));
-  if (target) {
-    const months = room > 0 ? Math.ceil(target / room) : 0;
+  if (st.target) {
     wrap.appendChild(el(`
       <section class="card" aria-label="Por onde começar">
-        ${head('Por onde começar?', 'Uma almofada para imprevistos: 3 meses das tuas despesas')}
-        <div class="bd-room">
-          <div class="bd-room__row"><span>Gastas por mês, em média</span><b>${formatNum(avg)}</b></div>
-          <div class="bd-room__row"><span>× 3 meses</span><b>${formatNum(target)}</b></div>
-          ${room != null ? `<div class="bd-room__row bd-room__row--sum"><span>O plano deixa livre por mês</span><b class="${room > 0 ? 'rc-pos' : 'rc-neg'}">${formatNum(room)}</b></div>` : ''}
-        </div>
-        ${answer(months ? `Guardando o que o plano deixa, tens o fundo completo em <b>${months} ${months === 1 ? 'mês' : 'meses'}</b>, em ${monthYear(shiftMonth(currentMonthKey(), months))}.` : room != null ? 'O plano não deixa nada livre: baixa-o um pouco no Orçamento para começares a guardar.' : 'Faz um plano no Orçamento para saberes quanto podes guardar por mês.')}
+        ${head('Por onde começar?', 'Uma reserva para imprevistos: 3 meses das tuas despesas')}
+        ${st.html}
       </section>`));
   }
   wrap.appendChild(el(`
     <div class="stack an-acts">
-      ${target ? `<button type="button" class="btn btn-accent btn-block" data-action="new-emergency" data-amount="${target}">Criar fundo de emergência</button>` : ''}
-      <button type="button" class="btn btn-block${target ? '' : ' btn-accent'}" data-action="new-goal">${target ? 'Outra meta' : 'Criar meta'}</button>
-      <p class="bd-foot">Já tens dinheiro num depósito ou noutro sítio? Junta-o depois de criar a meta.</p>
+      <button type="button" class="btn btn-accent btn-block" data-action="new-emergency" data-amount="${st.target || ''}">Criar a reserva</button>
+      <button type="button" class="btn btn-block" data-action="new-goal">Criar uma meta</button>
+      <button type="button" class="btn btn-block" data-action="new-pot">Já tenho um investimento</button>
     </div>`));
 }
 
@@ -848,6 +839,14 @@ export function openPotSheet(potId, presetGoal) {
         <label>Para que meta?</label>
         <div class="hscroll" id="svGoal">${goalChipsHtml(goalId0)}</div>
       </div>` : ''}
+      <div class="field" id="svPillarF">
+        <label>Para quê?</label>
+        <div class="chip-group" id="svPillar">
+          <button type="button" class="chip" data-pillar="saving">Guardar (Poupança)</button>
+          <button type="button" class="chip" data-pillar="invest">Pôr a render (Investimento)</button>
+        </div>
+        <span id="svPillarHint"></span>
+      </div>
       ${existing ? '' : `
       <div class="field">
         <label>Já tens algum valor aqui? <span class="opt">(opcional)</span></label>
@@ -893,8 +892,19 @@ export function openPotSheet(potId, presetGoal) {
     sync();
   }));
   qsa('.icon-grid__btn', grid).forEach((b) => b.addEventListener('click', () => { icon = b.dataset.icon; sync(); }));
-  singleChoice(form, '#svType .chip', 'type', (v) => { type = v; sync(); });
-  const getGoal = fromGoal ? () => presetGoal : STATE.goals.length ? singleChoice(form, '#svGoal .chip', 'goal') : () => '';
+  // Para quê? Só sem meta (com meta, a meta decide: Reserva ou Poupança). Sem escolha tua, segue o produto.
+  let pillar = existing && existing.pillar ? existing.pillar : '';
+  const syncPillar = () => {
+    const free = !getGoal();
+    qs('#svPillarF', form).classList.toggle('hidden', !free);
+    const k = pillar || defaultPillar(type);
+    qsa('#svPillar .chip', form).forEach((c) => c.classList.toggle('active', c.dataset.pillar === k));
+    qs('#svPillarHint', form).textContent = k === 'invest' ? 'Conta no Investimento: quanto puseste e quanto rendeu.' : 'Conta na Poupança, como dinheiro guardado sem destino.';
+  };
+  qsa('#svPillar .chip', form).forEach((c) => c.addEventListener('click', () => { pillar = c.dataset.pillar; syncPillar(); }));
+  singleChoice(form, '#svType .chip', 'type', (v) => { type = v; sync(); syncPillar(); });
+  const getGoal = fromGoal ? () => presetGoal : STATE.goals.length ? singleChoice(form, '#svGoal .chip', 'goal', () => syncPillar()) : () => '';
+  syncPillar();
   let getAcc = () => '';
   if (!existing) {
     getAcc = singleChoice(form, '#svAcc .chip', 'acc');
@@ -914,6 +924,7 @@ export function openPotSheet(potId, presetGoal) {
       rate: yields ? parseFloat(form.rate.value) || null : null,
       maturity: yields ? form.maturity.value || null : null,
       goalId: getGoal() || null,
+      pillar: getGoal() ? null : pillar || null,
       createdAt: existing ? existing.createdAt : todayISO()
     };
     await DB.put('savings', record);

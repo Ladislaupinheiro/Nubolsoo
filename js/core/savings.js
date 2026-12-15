@@ -10,6 +10,8 @@
      value — rendimento/atualização de valor (com sinal; não mexe nas contas)
    Poupança do mês = o que saiu das contas da app para guardar (um valor que já existia não conta).
    Ritmo = a média dos meses completos (até 3); daí a previsão de cada meta e o que as metas pedem por mês.
+   Pilares (pela intenção, potPillar): Reserva = o fundo de emergência; Poupança = uma meta, ou sem meta se escolhes
+   "guardar"; Investimento = sem meta, para render. Sem escolha, o produto decide (cofre/conta poupança → Poupança).
    ========================================================= */
 
 import { currentMonthKey, localISO, shortDate, shiftMonth, todayISO } from './format.js';
@@ -47,6 +49,43 @@ export function goalById(id) { return STATE.goals.find((g) => g.id === id) || nu
 export function potsOfGoal(goalId) { return STATE.savings.filter((p) => p.goalId === goalId); }
 /** Meta de uma aplicação (ou null). */
 export function goalOfPot(p) { return p && p.goalId ? goalById(p.goalId) : null; }
+
+/* ----------------------- Pilares ----------------------- */
+/** Produtos que, sem meta nem escolha, contam como Poupança (os outros, como Investimento). */
+const SAVING_PRODUCTS = new Set(['cash', 'poupanca']);
+/** O pilar que uma aplicação sem meta teria sem escolha tua (pelo produto). */
+export const defaultPillar = (invest) => (SAVING_PRODUCTS.has(invest || 'cash') ? 'saving' : 'invest');
+
+/**
+ * A intenção do dinheiro de uma aplicação: 'reserve' (o fundo de emergência), 'saving' (uma meta, ou sem meta e
+ * "guardar") ou 'invest' (sem meta, para render). O produto (cofre, DP, fundo…) só diz onde o dinheiro está.
+ */
+export function potPillar(p) {
+  const goal = goalOfPot(p);
+  if (goal && goal.emergency) return 'reserve';
+  if (goal) return 'saving';
+  return p && (p.pillar === 'saving' || p.pillar === 'invest') ? p.pillar : defaultPillar(p && p.invest);
+}
+
+/** Aplicações de um pilar. */
+export const potsOfPillar = (k) => STATE.savings.filter((p) => potPillar(p) === k);
+
+/** Quanto há hoje em cada pilar e no total. */
+export function pillarTotals() {
+  const out = { reserve: 0, saving: 0, invest: 0 };
+  STATE.savings.forEach((p) => { out[potPillar(p)] += potValue(p.id); });
+  Object.keys(out).forEach((k) => { out[k] = round2(out[k]); });
+  return { ...out, total: round2(out.reserve + out.saving + out.invest) };
+}
+
+/** O Investimento: quanto vale, quanto puseste, quanto rendeu (ao todo, em % e este ano). */
+export function investSummary() {
+  const pots = potsOfPillar('invest');
+  const st = pots.map((p) => potStats(p.id));
+  const sum = (f) => round2(st.reduce((s, x) => s + f(x), 0));
+  const contributed = sum((x) => x.contributed), gain = sum((x) => x.gain);
+  return { pots, value: sum((x) => x.value), contributed, gain, yearGain: sum((x) => x.yearGain), gainPct: contributed > 0 ? (gain / contributed) * 100 : null };
+}
 
 /* ----------------------- Aplicações ----------------------- */
 
@@ -216,12 +255,6 @@ export function savedInMonth(mKey, potIds) {
   return round2(STATE.savingMoves.reduce((s, m) => (m.date.slice(0, 7) === mKey && isSaving(m) && (!potIds || potIds.has(m.potId)) ? s + MOVE_SIGN[m.kind] * m.amount : s), 0));
 }
 
-/** Os últimos n meses, o atual no fim: [{ key, saved }]. */
-export function savingHistory(n = 6, potIds) {
-  const cur = currentMonthKey();
-  return Array.from({ length: n }, (_, i) => shiftMonth(cur, i - n + 1)).map((key) => ({ key, saved: savedInMonth(key, potIds) }));
-}
-
 /** Primeiro mês com movimentos (de algumas aplicações), ou null. */
 function firstMoveMonth(potIds) {
   let first = null;
@@ -294,19 +327,6 @@ export function potAvailability(p) {
   const k = AVAIL[p.invest || 'cash'] || 'hand';
   const days = maturityDays(p);
   return k === 'locked' && days !== null && days < 0 ? 'hand' : k;
-}
-
-/** Total por disponibilidade: { hand, locked, swing, total }. */
-export function moneyByAvailability() {
-  const out = { hand: 0, locked: 0, swing: 0, total: 0 };
-  STATE.savings.forEach((p) => {
-    const v = potValue(p.id);
-    if (v <= 0) return;
-    out[potAvailability(p)] += v;
-    out.total += v;
-  });
-  Object.keys(out).forEach((k) => { out[k] = round2(out[k]); });
-  return out;
 }
 
 /** Aplicações com valor que vencem nos próximos `days` dias ou já venceram (a mais próxima primeiro). */
