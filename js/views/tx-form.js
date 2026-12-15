@@ -5,6 +5,9 @@
      valor primeiro, grande; a categoria é escolhida pela descrição (tu só corriges).
      A subcategoria ("Qual?") é opcional e só aparece se a categoria tiver; também é sugerida pela descrição.
      Mais opções: nota, etiquetas, para alguém (apoio, fica em Pessoas) e repetir todos os meses.
+     Recorrentes inteligentes (rec-match.js): se o movimento é uma recorrente por marcar, aparece "É o Salário de
+     dezembro" já marcado (guardar liga-o, sem duplicar); se não é mas parece repetir-se, o "Repete-se todos os meses"
+     aparece à vista como recomendação (desligado: a decisão é tua).
    Editar: o que se repete (e quando), quanto já gastaste nessa categoria no mês, e as ações
      Repetir hoje · Dividir · Ver todos.
    Conferir: dizes quanto o banco mostra; a app compara, explica a diferença e deixa registar o que falta
@@ -19,6 +22,8 @@ import { iconAlert, iconCheck, iconChevronRight, iconCopy, iconHeart, iconRepeat
 import { balanceOn, habits } from '../core/ledger.js';
 import { personById, shortName } from '../core/people.js';
 import { nextOccurrence, ruleRhythm } from '../core/recurring.js';
+import { looksRecurring, matchOccurrence } from '../core/rec-match.js';
+import { ruleName } from '../core/rec-insights.js';
 import { STATE, UI, loadState } from '../core/state.js';
 import { budgetAlert, variableSpend } from '../core/budget.js';
 import { render } from '../router.js';
@@ -119,7 +124,7 @@ export function openTransactionSheet(existing, forcedType, draft) {
         </div>
       </details>`}
 
-      ${existing ? actionsBlock(existing) : ''}
+      ${existing ? actionsBlock(existing) : '<div id="txSmart" aria-live="polite"></div>'}
 
       <div class="sheet-actions">
         <button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : 'Guardar'}</button>
@@ -156,6 +161,35 @@ export function openTransactionSheet(existing, forcedType, draft) {
   let forId = '';
   let catBefore = '';
   let syncMore = () => {};
+  // Recorrentes inteligentes (só ao registar): a ocorrência que corresponde e, se a desmarcaste, qual foi.
+  let match = null, linkOff = '';
+  const occName = (m) => `${escapeHtml(ruleName(m.rule))} de ${m.rule.frequency === 'weekly' ? short(m.date) : MONTH_NAMES[Number(m.date.slice(5, 7)) - 1].toLowerCase()}`;
+  function refreshSmart() {
+    const box = qs('#txSmart', body);
+    if (!box) return;
+    const draftNow = { type, amount: parseFloat(form.amount.value) || 0, category: activeCatName(), sub, description: form.description.value, date: form.date.value || todayISO() };
+    match = forId ? null : matchOccurrence(draftNow);
+    if (match) {
+      const key = match.rule.id + '|' + match.date;
+      box.innerHTML = `
+        <label class="rc-smart">
+          <span class="rc-smart__ic">${iconRepeat}</span>
+          <span class="rc-smart__t"><b>Corresponde a ${occName(match)}</b><small>Prevista a ${short(match.date)}. Fica marcada como ${type === 'income' ? 'recebida' : 'paga'}, sem contar a dobrar.</small></span>
+          <input type="checkbox" id="txLink" ${linkOff === key ? '' : 'checked'} aria-label="Ligar a esta recorrente">
+        </label>`;
+      qs('#txLink', box).addEventListener('change', (e) => { linkOff = e.target.checked ? '' : key; });
+      return;
+    }
+    const rec = form.repeat ? looksRecurring(draftNow) : null;
+    if (!rec) { box.innerHTML = ''; return; }
+    box.innerHTML = `
+      <label class="rc-smart rc-smart--sug">
+        <span class="rc-smart__ic">${iconRepeat}</span>
+        <span class="rc-smart__t"><b>${rec.signal === 'history' ? 'Registaste o mesmo há um mês.' : 'Costuma repetir-se.'}</b><small>Lembrar todos os meses, dia ${rec.day}? Fica nas Recorrentes e só regista quando confirmares.</small></span>
+        <input type="checkbox" id="txRepeatSug" ${form.repeat.checked ? 'checked' : ''} role="switch" aria-label="Repete-se todos os meses">
+      </label>`;
+    qs('#txRepeatSug', box).addEventListener('change', (e) => { form.repeat.checked = e.target.checked; form.repeat.dispatchEvent(new Event('change')); });
+  }
   const tagCtl = wireTags(body, d.tags || (existing && existing.tags) || [], () => syncMore());
 
   // Subcategoria: só as da categoria escolhida; tocar outra vez tira. Ao mudar de categoria, a que não existe lá cai.
@@ -167,6 +201,7 @@ export function openTransactionSheet(existing, forcedType, draft) {
     if (!subs.includes(sub)) sub = '';
     qs('#txSubRow', body).classList.toggle('hidden', !subs.length);
     qs('#txSubChips', body).innerHTML = subs.map((s) => `<button type="button" class="chip chip--sub${s === sub ? ' active' : ''}" data-sub="${escapeHtml(s)}" aria-pressed="${s === sub}">${escapeHtml(s)}</button>`).join('');
+    refreshSmart();
   }
   qs('#txSubChips', body).addEventListener('click', (e) => {
     const b = e.target.closest('[data-sub]');
@@ -225,6 +260,9 @@ export function openTransactionSheet(existing, forcedType, draft) {
     qsa('.mv-hab', body).forEach((x) => x.classList.toggle('is-on', x === b));
   }));
 
+  ['amount', 'description', 'date'].forEach((n) => form[n].addEventListener('input', refreshSmart));
+  qsa('[data-quickdate]', body).forEach((c) => c.addEventListener('click', refreshSmart));
+
   // O resumo de "Mais opções" diz o que já está escolhido lá dentro, para se ver com a secção fechada.
   const repeat = form.repeat;
   if (repeat) {
@@ -240,7 +278,7 @@ export function openTransactionSheet(existing, forcedType, draft) {
     };
     form.date.addEventListener('input', syncMore);
     qsa('[data-quickdate]', body).forEach((c) => c.addEventListener('click', syncMore));
-    repeat.addEventListener('change', syncMore);
+    repeat.addEventListener('change', () => { syncMore(); const sg = qs('#txRepeatSug', body); if (sg) sg.checked = repeat.checked; });
     form.note.addEventListener('input', syncMore);
     syncMore();
   }
@@ -268,8 +306,11 @@ export function openTransactionSheet(existing, forcedType, draft) {
     if (sub && catSubs(record.category, type).includes(sub)) record.sub = sub; else delete record.sub;
     const tags = tagCtl.get();
     if (tags.length) record.tags = tags; else delete record.tags;
+    // É uma recorrente por marcar: liga-se a ela (fica paga/recebida, sem segundo movimento).
+    const link = !existing && match && qs('#txLink', body) && qs('#txLink', body).checked ? match : null;
+    if (link) { record.recurringId = link.rule.id; record.recurringDate = link.date; }
     // Repete-se: cria a regra (eu confirmo) e este movimento conta como a primeira vez.
-    if (repeat && repeat.checked) {
+    if (!link && repeat && repeat.checked) {
       const ruleId = DB.uid();
       await DB.put('recurring', {
         id: ruleId, type, category: record.category, amount: record.amount, description: record.description,
@@ -290,7 +331,7 @@ export function openTransactionSheet(existing, forcedType, draft) {
     UI.txMonth = mKey;
     render();
     if (alert) showToast(alert, 'warn');
-    else showToast(existing ? 'Movimento atualizado' : record.recurringId ? 'Guardado. Repete-se todos os meses' : forId ? 'Apoio guardado' : (type === 'income' ? 'Receita guardada' : 'Despesa guardada'));
+    else showToast(existing ? 'Movimento atualizado' : link ? `Guardado e ligado a ${ruleName(link.rule)}` : record.recurringId ? 'Guardado. Repete-se todos os meses' : forId ? 'Apoio guardado' : (type === 'income' ? 'Receita guardada' : 'Despesa guardada'));
   });
 
   openSheet(existing ? 'Um movimento' : 'Novo movimento', body);
@@ -308,7 +349,8 @@ function ruleBlock(t) {
       ${iconRepeat}
       <span class="mv-rule__t"><b>Repete-se ${ruleRhythm(rule)}</b><small>${sub}</small></span>
       <button type="button" class="mv-rule__btn" data-action="open-recurring-form" data-id="${rule.id}">Mudar</button>
-    </div>`;
+    </div>
+    <button type="button" class="pp-link mv-unlink" data-action="tx-unlink" data-id="${t.id}">Não é desta recorrente</button>`;
 }
 
 /** Movimento ligado a uma pessoa (apoio): atalho para a página dela. */

@@ -6,9 +6,10 @@
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { MONTH_NAMES } from '../core/constants.js';
 import { catList, suggestCategory } from '../core/finance-selectors.js';
-import { todayISO } from '../core/format.js';
+import { formatNum, todayISO } from '../core/format.js';
 import { FREQUENCY_LABELS, autoPostedText, firstIndexAfter, isAuto, processRecurring, settleOccurrence } from '../core/recurring.js';
 import { STATE, loadState } from '../core/state.js';
+import { linkTx } from '../core/rec-match.js';
 import { render } from '../router.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
@@ -228,4 +229,40 @@ export function openSettleOccurrenceSheet(rule, date) {
   });
   openSheet(income ? 'Quanto recebeste?' : 'Quanto pagaste?', body);
   setTimeout(() => { body.amount.focus(); body.amount.select(); }, 60);
+}
+
+/**
+ * Antes de marcar uma ocorrência: já registaste esse movimento à mão (candidateTx)? "Sim, é este" liga-o
+ * (nada conta a dobrar); "Não" segue o caminho normal (`settle`).
+ */
+export function openLinkSheet(rule, date, tx, settle) {
+  const income = rule.type === 'income';
+  const d = `${Number(tx.date.slice(8, 10))} ${MONTH_NAMES[Number(tx.date.slice(5, 7)) - 1].slice(0, 3).toLowerCase()}`;
+  const body = el(`
+    <div class="stack">
+      <p class="pp-sum__txt">Já registaste um movimento que parece ser este. Se for, ligo-o à recorrente em vez de registar outro.</p>
+      <div class="rc-found">
+        ${catDotHtml(tx.category, tx.type)}
+        <span class="rc-found__t"><b>${escapeHtml(tx.description || tx.category)}</b><small>${escapeHtml(tx.category)} · ${d}</small></span>
+        <b class="rc-found__v">${income ? '+' : '−'}${formatNum(tx.amount)}</b>
+      </div>
+      <div class="sheet-actions">
+        <button type="button" class="btn btn-accent btn-block" data-link="yes">Sim, é este</button>
+        <button type="button" class="btn btn-block" data-link="no">Não, ${income ? 'recebi' : 'paguei'} outro</button>
+      </div>
+    </div>`);
+  body.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-link]');
+    if (!b) return;
+    if (b.dataset.link === 'yes') {
+      await linkTx(tx, rule, date);
+      closeSheet();
+      render();
+      showToast(`Ligado: ${rule.description || rule.category} ${income ? 'recebido' : 'pago'}`);
+      return;
+    }
+    closeSheet();
+    settle();
+  });
+  openSheet('Já registaste isto?', body);
 }

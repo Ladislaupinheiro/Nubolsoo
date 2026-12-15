@@ -36,7 +36,8 @@ import {
 import { loadState } from './core/state.js';
 import { subKey } from './core/ledger.js';
 import { openAccountsSheet, openAccountSheet, openAdjustInfoSheet } from './views/accounts.js';
-import { openRecurringFormSheet, openSettleOccurrenceSheet } from './views/recurring.js';
+import { openLinkSheet, openRecurringFormSheet, openSettleOccurrenceSheet } from './views/recurring.js';
+import { candidateTx, unlinkTx } from './core/rec-match.js';
 import { isOccurrencePaid, settleOccurrence, unsettleOccurrence } from './core/recurring.js';
 import { suggestionStart, suggestions } from './core/rec-insights.js';
 
@@ -99,6 +100,15 @@ document.addEventListener('click', async (e) => {
     window.scrollTo(0, 0);
     return;
   }
+  if (action === 'tx-unlink') {
+    const tx = STATE.transactions.find((x) => x.id === t.dataset.id);
+    if (!tx) return;
+    await unlinkTx(tx);
+    closeSheet();
+    render();
+    showToast('Desligado: a recorrente volta a ficar por marcar', 'info');
+    return;
+  }
   if (action === 'tx-repeat') { const tx = STATE.transactions.find((x) => x.id === t.dataset.id); if (tx) repeatTransaction(tx); return; }
   if (action === 'tx-split') { const tx = STATE.transactions.find((x) => x.id === t.dataset.id); if (tx) openSplitSheet(tx); return; }
   if (action === 'tx-check') { openCheckSheet(t.dataset.id, { from: t.dataset.from }); return; }
@@ -128,14 +138,19 @@ document.addEventListener('click', async (e) => {
     if (isOccurrencePaid(rule, date)) {
       await unsettleOccurrence(id, date);
       showToast('Desfeito', 'info');
-    } else if (rule.variable) {
-      openSettleOccurrenceSheet(rule, date);
+      render();
       return;
-    } else {
+    }
+    const settle = async () => {
+      if (rule.variable) { openSettleOccurrenceSheet(rule, date); return; }
       await settleOccurrence(id, date);
       showToast(rule.type === 'income' ? 'Entrou — receita registada' : 'Pago — despesa registada');
-    }
-    render();
+      render();
+    };
+    // Já registado à mão? Liga em vez de criar outro (nada conta a dobrar).
+    const found = candidateTx(rule, date);
+    if (found) { openLinkSheet(rule, date, found, settle); return; }
+    await settle();
     return;
   }
   if (action === 'bills-month-prev') { UI.billsMonth = shiftMonth(UI.billsMonth, -1); render(); return; }

@@ -10,6 +10,7 @@
 import { MONTH_NAMES } from './constants.js';
 import { daysInMonth, formatKz, localISO, todayISO } from './format.js';
 import { STATE, loadState } from './state.js';
+import { candidateTx } from './rec-match.js';
 
 export const FREQUENCY_LABELS = { monthly: 'Mensal', weekly: 'Semanal', yearly: 'Anual' };
 
@@ -86,10 +87,14 @@ export async function unsettleOccurrence(ruleId, date) {
   await loadState();
 }
 
-/** Gera os movimentos das regras automáticas cujas datas já chegaram. Devolve os movimentos criados. */
+/**
+ * Gera os movimentos das regras automáticas cujas datas já chegaram. Se já registaste esse movimento à mão
+ * (candidateTx), liga-o em vez de criar outro. Devolve os movimentos criados.
+ */
 export async function processRecurring() {
   const today = todayISO();
   const created = [];
+  const used = new Set();
   let changed = false;
   for (const rule of STATE.recurring) {
     if (rule.active === false || !isAuto(rule)) continue;
@@ -98,7 +103,12 @@ export async function processRecurring() {
     while (i - start < 500) {
       const date = occurrenceDate(rule, i);
       if (date > today || (rule.endDate && date > rule.endDate)) break;
-      if (!occurrenceTx(rule, date)) {
+      const mine = !occurrenceTx(rule, date) ? candidateTx(rule, date) : null;
+      if (mine && !used.has(mine.id)) {
+        used.add(mine.id);
+        await DB.put('transactions', { ...mine, recurringId: rule.id, recurringDate: date });
+        changed = true;
+      } else if (!occurrenceTx(rule, date)) {
         const tx = {
           id: DB.uid(), type: rule.type, category: rule.category, amount: rule.amount,
           description: rule.description || '', date, accountId: rule.accountId,
