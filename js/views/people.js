@@ -34,9 +34,9 @@ import { showToast } from '../ui/toast.js';
 import { divergingColumnsHtml, pctLabel, wireTips } from '../ui/viz.js';
 import { emptyArtHtml, fitAmountInput } from '../ui/widgets.js';
 import { accountChipsHtml, dateFieldHtml, photoPickerHtml, singleChoice, wireDate, wirePhoto } from './form-parts.js';
+import { plural } from '../ui/text.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const r2 = (v) => Math.round(v * 100) / 100;
 const MONTHS_1 = ['j', 'f', 'm', 'a', 'm', 'j', 'j', 'a', 's', 'o', 'n', 'd'];
 

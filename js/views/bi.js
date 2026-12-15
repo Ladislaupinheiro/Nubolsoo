@@ -8,12 +8,12 @@
    Cada título é a pergunta que o cartão responde; a frase no fim de cada cartão é a resposta.
    ========================================================= */
 
-import { ADJUST_CAT, MONTH_NAMES } from '../core/constants.js';
+import { ADJUST_CAT } from '../core/constants.js';
 import { colorVar } from '../core/colors.js';
 import { el, escapeHtml, qsa } from '../core/dom.js';
 import { catColor } from '../core/finance-selectors.js';
 import { daysInMonth, formatKz, formatKzCompact, formatNum, shiftMonth, todayISO } from '../core/format.js';
-import { iconChevronLeft, iconChevronRight, iconOver } from '../core/icons.js';
+import { iconChevronLeft, iconChevronRight } from '../core/icons.js';
 import {
   categoryMonths, categorySubs, categoryWhat, compareToNormal, costOfLiving, firstMonth, monthEntries, monthLine,
   peopleNet, totalBalanceOn, yearByMonth, yearCategories, yearNetWorth
@@ -24,20 +24,13 @@ import { personById, shortName } from '../core/people.js';
 import { potById, totalSavings } from '../core/savings.js';
 import { UI } from '../core/state.js';
 import { divergingColumnsHtml, lineChartHtml, stackedColumnsHtml, wireTips } from '../ui/viz.js';
+import { plural, listText, head, answer, monthName, monthLow as low, mon3, compact as short } from '../ui/text.js';
 
-const monthName = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1];
-const low = (k) => monthName(k).toLowerCase();
-const mon3 = (k) => low(k).slice(0, 3);
 /** "março" ou "março de 2025" (quando não é deste ano). */
 const lowY = (k) => `${low(k)}${k.slice(0, 4) !== todayISO().slice(0, 4) ? ` de ${k.slice(0, 4)}` : ''}`;
-const short = (v) => formatKzCompact(v).replace('Kz ', '');
 const signed = (v) => formatKzCompact(v, true).replace('Kz ', '');
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
 /** "A e B", "A, B e C". */
-const listText = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`);
-const answer = (html, bad = false) => `<p class="flow__answer${bad ? ' flow__answer--bad' : ''}">${bad ? iconOver : ''}<span>${html}</span></p>`;
-const head = (q, sub = '') => `<div class="card-head card-head--stack"><h2>${q}</h2>${sub ? `<p class="card-head__sub">${sub}</p>` : ''}</div>`;
 
 export function renderBI(main) {
   if (UI.biCat) { renderCategory(main); return; }
@@ -207,7 +200,7 @@ function soonCard(first, all, today) {
   const left = Math.round((new Date(mEnd) - new Date(today)) / 864e5);
   const items = [
     [shiftMonth(today.slice(0, 7), 1), 'O que está diferente do normal?', 'Compara cada mês com os anteriores, categoria a categoria.'],
-    [shiftMonth(firstFull, 1), 'Quanto tempo aguentas sem receitas?', 'Precisa de saber quanto custa um mês teu.'],
+    [shiftMonth(firstFull, 1), 'Quanto custa o teu mês?', 'Precisa de um mês completo de registos.'],
     [shiftMonth(firstFull, 6), 'O teu custo de vida está a subir?', 'Com 6 meses já se vê para onde vai.']
   ];
   return el(`

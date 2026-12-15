@@ -13,8 +13,8 @@ import { monthBalanceSeries } from '../core/finance-selectors.js';
 import { monthForecast, monthLine, monthTotals, totalBalanceOn } from '../core/analysis.js';
 import { balanceOn } from '../core/ledger.js';
 import { goalInfo, goalWarnings, maturityDays, potValue } from '../core/savings.js';
-import { currentMonthKey, daysInMonth, formatKz, formatKzCompact, formatNum, localISO, shiftMonth } from '../core/format.js';
-import { iconAlert, iconCheck, iconChevronRight, iconOver, iconShield } from '../core/icons.js';
+import { currentMonthKey, daysInMonth, formatKz, formatNum, localISO, shiftMonth } from '../core/format.js';
+import { iconAlert, iconCheck, iconChevronRight, iconShield } from '../core/icons.js';
 import { monthItems } from '../core/recurring.js';
 import { cashPlan, ruleName } from '../core/rec-insights.js';
 import { backupReminderDue } from '../data-io.js';
@@ -26,14 +26,10 @@ import { accountDotHtml } from './accounts.js';
 import { personAvatarHtml } from './people.js';
 import { tileHtml } from './savings.js';
 import { budgetOverview } from '../core/budget.js';
+import { plural, head, answer, compact as short } from '../ui/text.js';
 
 const monthShort = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1].slice(0, 3).toLowerCase();
 const monthLow = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1].toLowerCase();
-const short = (v) => formatKzCompact(v).replace('Kz ', '');
-const head = (q, sub = '') => `<div class="card-head card-head--stack"><h2>${q}</h2>${sub ? `<p class="card-head__sub">${sub}</p>` : ''}</div>`;
-const TONE = { bad: ' flow__answer--bad', warn: ' flow__answer--warn' };
-const answer = (html, tone = '') => `<p class="flow__answer${TONE[tone] || ''}">${tone === 'bad' ? iconOver : tone === 'warn' ? iconAlert : ''}<span>${html}</span></p>`;
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 /** Último saldo mostrado no herói — o próximo render anima a partir daqui. */
 let lastHeroBalance = null;

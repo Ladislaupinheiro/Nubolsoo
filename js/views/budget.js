@@ -9,11 +9,11 @@
    ========================================================= */
 
 import { budgetOverview, categoryHistory, limitsFor, monthPace, planFor, planHistory, planTotal, savePlan, suggestedLimits } from '../core/budget.js';
-import { ADJUST_CAT, MONTH_NAMES } from '../core/constants.js';
+import { ADJUST_CAT } from '../core/constants.js';
 import { colorVar } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { catColor, catList, txForMonth } from '../core/finance-selectors.js';
-import { currentMonthKey, daysInMonth, formatKz, formatKzCompact, formatNum, todayISO } from '../core/format.js';
+import { currentMonthKey, daysInMonth, formatKz, formatNum, todayISO } from '../core/format.js';
 import { iconAlert, iconCheck, iconChevronLeft, iconChevronRight, iconOver } from '../core/icons.js';
 import { recurringSplit } from '../core/rec-insights.js';
 import { UI, loadState } from '../core/state.js';
@@ -23,21 +23,12 @@ import { showToast } from '../ui/toast.js';
 import { catDotHtml } from '../ui/widgets.js';
 import { burnupHtml, divergingColumnsHtml, planColumnsHtml, wireTips } from '../ui/viz.js';
 import { transactionRow } from './transactions.js';
+import { plural, listText, head, answer, monthName, monthLow as low, mon3, compact as short } from '../ui/text.js';
 
-const monthName = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1];
-const low = (k) => monthName(k).toLowerCase();
-const mon3 = (k) => low(k).slice(0, 3);
-const short = (v) => formatKzCompact(v).replace('Kz ', '');
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const pct = (a, b) => (b > 0 ? Math.max(0, Math.min(100, (a / b) * 100)) : 0);
 const r100 = (v) => Math.floor(v / 100) * 100;
 const r1000 = (v) => Math.round(v / 1000) * 1000;
-const listText = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`);
 const STATUS_COLOR = { over: 'var(--neg)', ahead: 'var(--warn)' };
-const head = (q, sub = '') => `<div class="card-head card-head--stack"><h2>${q}</h2>${sub ? `<p class="card-head__sub">${sub}</p>` : ''}</div>`;
-/** A resposta no fim de cada cartão; um problema leva ícone e cor (nunca só a cor). */
-const TONE = { bad: ' flow__answer--bad', warn: ' flow__answer--warn' };
-const answer = (html, tone = '') => `<p class="flow__answer${TONE[tone] || ''}">${tone === 'bad' ? iconOver : tone === 'warn' ? iconAlert : ''}<span>${html}</span></p>`;
 
 /** Barra de ritmo: preenchimento = gasto/limite (cor pelo estado); o traço = onde o mês vai ("hoje"). */
 export function paceBarHtml(spent, limit, progress, status, big) {

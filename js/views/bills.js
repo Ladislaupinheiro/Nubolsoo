@@ -11,7 +11,7 @@
 import { MONTH_NAMES, SUPPORT_CAT } from '../core/constants.js';
 import { el, escapeHtml } from '../core/dom.js';
 import { accountById } from '../core/finance-selectors.js';
-import { formatKz, formatKzCompact, formatNum, shiftMonth, todayISO } from '../core/format.js';
+import { formatKz, formatNum, shiftMonth, todayISO } from '../core/format.js';
 import { iconCheck, iconChevronLeft, iconChevronRight, iconOver } from '../core/icons.js';
 import {
   isIncome, isLive, monthBalance, monthlyValue, nextMonths, recItems, recurringSplit, ruleHistory, ruleName, ruleYearTotal, suggestions, usualAmount, valueChanges
@@ -21,19 +21,12 @@ import { STATE, UI } from '../core/state.js';
 import { openSheet } from '../ui/sheet.js';
 import { catDotHtml } from '../ui/widgets.js';
 import { divergingColumnsHtml, inOutColumnsHtml, wireTips } from '../ui/viz.js';
+import { plural, listText, head, answer, monthName, monthLow as low, mon3, compact as short } from '../ui/text.js';
 
-const monthName = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1];
-const low = (k) => monthName(k).toLowerCase();
-const mon3 = (k) => low(k).slice(0, 3);
 const day = (iso) => Number(iso.slice(8, 10));
 const dateText = (iso) => `${day(iso)} de ${low(iso.slice(0, 7))}`;
-const short = (v) => formatKzCompact(v).replace('Kz ', '');
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
-const listText = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`);
 const signedKz = (v, income) => `${income ? '+' : '−'}${formatNum(v)}`;
-const answer = (html, bad = false) => `<p class="flow__answer${bad ? ' flow__answer--bad' : ''}">${bad ? iconOver : ''}<span>${html}</span></p>`;
-const head = (q, sub = '') => `<div class="card-head card-head--stack"><h2>${q}</h2>${sub ? `<p class="card-head__sub">${sub}</p>` : ''}</div>`;
 const nameHtml = (rule) => escapeHtml(ruleName(rule));
 
 /** "dia 25", "às sextas", "a 15 de março" — quando cai, numa linha curta. */

@@ -8,7 +8,6 @@
    Transferências, poupanças, kilapes e acertos aparecem a cinzento: mexem nas contas, mas não são gasto nem receita.
    ========================================================= */
 
-import { MONTH_NAMES } from '../core/constants.js';
 import { catIconSvg } from '../core/cat-icons.js';
 import { tintStyle } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
@@ -28,11 +27,9 @@ import { catDotHtml, emptyArtHtml } from '../ui/widgets.js';
 import { monthLineSvg, wireTips } from '../ui/viz.js';
 import { accountDotHtml } from './accounts.js';
 import { personAvatarHtml } from './people.js';
+import { plural, monthName, mon3 } from '../ui/text.js';
 
-const monthName = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1];
-const mon3 = (k) => monthName(k).slice(0, 3).toLowerCase();
 const short = (iso) => `${Number(iso.slice(8, 10))} ${mon3(iso)}`;
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const pad = (n) => String(n).padStart(2, '0');
 const WEEKDAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 

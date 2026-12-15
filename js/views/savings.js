@@ -12,9 +12,8 @@ import { CAT_ICON_ORDER, catIconSvg, guessCatIcon } from '../core/cat-icons.js';
 import { CATEGORY_PALETTE } from '../core/constants.js';
 import { colorVar, nextColor, tintStyle } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
-import { MONTH_NAMES } from '../core/constants.js';
 import { budgetOverview } from '../core/budget.js';
-import { currentMonthKey, formatKz, formatKzCompact, formatNum, monthsBack, shiftMonth, shortDate, todayISO } from '../core/format.js';
+import { currentMonthKey, formatKz, formatNum, monthsBack, shiftMonth, shortDate, todayISO } from '../core/format.js';
 import { iconAlert, iconArrowIn, iconArrowOut, iconCalendar, iconCheck, iconChevronRight, iconOver, iconPlus, iconTrend } from '../core/icons.js';
 import { recurringSplit } from '../core/rec-insights.js';
 import {
@@ -30,22 +29,14 @@ import { askConfirm, closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { fitAmountInput } from '../ui/widgets.js';
 import { accountChipsHtml, dateFieldHtml, moreFieldsHtml, noteFieldHtml, singleChoice, wireDate } from './form-parts.js';
+import { listText, head, answer, monthName, monthLow as low, mon3, compact as short } from '../ui/text.js';
 
 const signed = (v) => `${v >= 0 ? '+' : '−'}${formatKz(Math.abs(v))}`;
 const pctText = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1).replace('.', ',')}%`;
 const rateText = (r) => `${String(r).replace('.', ',')}%`;
-const monthName = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1];
-const low = (k) => monthName(k).toLowerCase();
-const mon3 = (k) => low(k).slice(0, 3);
 const monthYear = (k) => `${low(k)} de ${k.slice(0, 4)}`;
 const shortMonth = (k) => `${mon3(k)} ${k.slice(0, 4)}`;
-const short = (v) => formatKzCompact(v).replace('Kz ', '');
 const dec = (v) => String(v).replace('.', ',');
-const listText = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`);
-const head = (q, sub = '') => `<div class="card-head card-head--stack"><h2>${q}</h2>${sub ? `<p class="card-head__sub">${sub}</p>` : ''}</div>`;
-/** A resposta no fim de cada cartão; um problema leva ícone e cor (nunca só a cor). */
-const TONE = { bad: ' flow__answer--bad', warn: ' flow__answer--warn' };
-const answer = (html, tone = '') => `<p class="flow__answer${TONE[tone] || ''}">${tone === 'bad' ? iconOver : tone === 'warn' ? iconAlert : ''}<span>${html}</span></p>`;
 
 /* ======================= Aparência (metas e aplicações) ======================= */
 

@@ -13,8 +13,8 @@ import { STATE, loadState } from '../core/state.js';
 import { render } from '../router.js';
 import { askConfirm, closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
+import { plural } from '../ui/text.js';
 
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const usage = (g) => [plural(g.count, 'movimento', 'movimentos'), g.spend ? `gastaste ${formatKz(g.spend)}` : '', g.income ? `entrou ${formatKz(g.income)}` : ''].filter(Boolean).join(' · ');
 
 export function openTagsSheet() {

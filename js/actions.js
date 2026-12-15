@@ -129,8 +129,6 @@ document.addEventListener('click', async (e) => {
 
   // Início
   if (action === 'todo-all') { openTodoSheet(); return; }
-  if (action === 'in-account') { UI.txAccount = t.dataset.id; UI.txLimit = 80; setTab('transacoes'); return; }
-  if (action === 'in-budget-cat') { setTab('orcamento'); UI.budgetCat = t.dataset.cat; render(); return; }
 
   if (action === 'pay-occurrence') {
     const { id, date } = t.dataset;
