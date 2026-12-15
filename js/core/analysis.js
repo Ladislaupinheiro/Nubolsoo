@@ -34,10 +34,10 @@ export function monthEntries(mKey, today = todayISO(), all = ledger()) {
   return all.filter((e) => e.date.slice(0, 7) === mKey && (mKey < cur || e.date <= today));
 }
 
-/** O que entrou e o que gastaste num mês, até hoje. */
+/** O que entrou e o que saiu num mês, até hoje (a linha financeira, com pessoas). left = entrou − saiu. */
 export function monthTotals(mKey, today = todayISO(), all = ledger()) {
   const t = totals(monthEntries(mKey, today, all));
-  return { income: t.income, spend: t.spend };
+  return { in: t.in, out: t.out, left: r2(t.in - t.out) };
 }
 
 /** Dinheiro nas contas no fim do dia `iso`, sem o que está registado para depois. */
@@ -62,48 +62,56 @@ export function firstMonth(all = ledger()) {
   return d ? d.slice(0, 7) : null;
 }
 
-/* ----------------------- Para onde foi o que entrou? ----------------------- */
-
-/** Grupo de uma despesa: apoio a pessoas, conta fixa (vem de uma recorrente) ou dia a dia. */
-const spendGroup = (t) => (t.category === SUPPORT_CAT ? 'support' : t.recurringId ? 'fixed' : 'daily');
+/* ----------------------- A linha do mês ----------------------- */
 
 /**
- * O que entrou num mês (até hoje) e para onde foi: contas fixas, dia a dia, apoio a pessoas, guardado no Futuro,
- * kilapes (o que emprestaste ou pagaste, menos o que te pagaram) e o que ficou nas contas.
- * Tirar do Futuro ou receber de pessoas também traz dinheiro: entra em `inflow`, ao lado das receitas.
- * `kept` < 0: saiu mais do que entrou (veio do que já tinhas).
+ * A conta do mês, a mesma em todo o app (até hoje): o que entrou e saiu por grupo (classify, em ledger.js),
+ * o que sobrou, o que foi para a reserva, a poupança e o investimento (já descontado o que tiraste)
+ * e o que ficou nas contas.
+ *   in:  { total, fixed, other, people }
+ *   out: { total, fixed, daily, support, people, spend (= fixed + daily + support: o consumo) }
+ *   left = in.total − out.total · saved: { reserve, saving, invest, total } · kept = left − saved.total
  */
-export function monthFlow(mKey, today = todayISO(), all = ledger()) {
+export function monthLine(mKey, today = todayISO(), all = ledger()) {
   const es = monthEntries(mKey, today, all);
-  const g = { fixed: 0, daily: 0, support: 0 };
-  let income = 0, saved = 0, kil = 0;
-  const names = { fixed: new Set(), daily: {}, support: new Set(), pots: new Set(), people: new Set() };
+  const inG = { fixed: 0, other: 0, people: 0 };
+  const outG = { fixed: 0, daily: 0, support: 0, people: 0 };
+  const saved = { reserve: 0, saving: 0, invest: 0 };
+  const names = { inFixed: new Set(), fixed: new Set(), daily: {}, support: new Set(), outPeople: new Set(), inPeople: new Set(), pots: { reserve: new Set(), saving: new Set(), invest: new Set() } };
   es.forEach((e) => {
     const r = e.rec;
-    if (e.src === 'tx') {
-      income += e.income;
-      if (!e.spend) return;
-      const k = spendGroup(r);
-      g[k] += e.spend;
-      if (k === 'fixed') names.fixed.add(r.description || r.category);
-      else if (k === 'daily') names.daily[r.category] = (names.daily[r.category] || 0) + e.spend;
-      else if (r.personId) names.support.add(r.personId);
-    } else if (e.src === 'move') { saved -= e.cash; names.pots.add(r.potId); }
-    else if (e.src === 'kilape') { kil -= e.cash; names.people.add(r.personId); }
+    if (e.pillar === 'in') {
+      inG[e.group] += e.value;
+      if (e.group === 'fixed') names.inFixed.add(r.description || r.category);
+      if (e.group === 'people') names.inPeople.add(r.personId);
+    } else if (e.pillar === 'out') {
+      outG[e.group] += e.value;
+      if (e.group === 'fixed') names.fixed.add(r.description || r.category);
+      else if (e.group === 'daily') names.daily[r.category] = (names.daily[r.category] || 0) + e.value;
+      else if (e.group === 'support') { if (r.personId) names.support.add(r.personId); }
+      else names.outPeople.add(r.personId);
+    } else if (e.pillar) {
+      saved[e.pillar] += e.value;
+      names.pots[e.pillar].add(r.potId);
+    }
   });
-  const spend = r2(g.fixed + g.daily + g.support);
-  const fromSaved = saved < 0 ? r2(-saved) : 0, fromPeople = kil < 0 ? r2(-kil) : 0;
-  const out = {
-    income: r2(income), fromSaved, fromPeople, inflow: r2(income + fromSaved + fromPeople),
-    fixed: r2(g.fixed), daily: r2(g.daily), support: r2(g.support), spend,
-    saved: saved > 0 ? r2(saved) : 0, kilapes: kil > 0 ? r2(kil) : 0,
-    count: es.length,
-    fixedNames: [...names.fixed],
-    dailyCats: Object.entries(names.daily).sort((a, b) => b[1] - a[1]).map(([c]) => c),
-    supportPeople: [...names.support], pots: [...names.pots], kilapePeople: [...names.people]
+  const round = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, r2(v)]));
+  const inR = round(inG), outR = round(outG), savedR = round(saved);
+  const inTotal = r2(inR.fixed + inR.other + inR.people);
+  const spend = r2(outR.fixed + outR.daily + outR.support);
+  const outTotal = r2(spend + outR.people);
+  const savedTotal = r2(savedR.reserve + savedR.saving + savedR.invest);
+  const left = r2(inTotal - outTotal);
+  return {
+    in: { ...inR, total: inTotal }, out: { ...outR, spend, total: outTotal }, left,
+    saved: { ...savedR, total: savedTotal }, kept: r2(left - savedTotal), count: es.length,
+    names: {
+      inFixed: [...names.inFixed], fixed: [...names.fixed], support: [...names.support],
+      dailyCats: Object.entries(names.daily).sort((a, b) => b[1] - a[1]).map(([c]) => c),
+      outPeople: [...names.outPeople], inPeople: [...names.inPeople],
+      pots: { reserve: [...names.pots.reserve], saving: [...names.pots.saving], invest: [...names.pots.invest] }
+    }
   };
-  out.kept = r2(out.inflow - spend - out.saved - out.kilapes);
-  return out;
 }
 
 /* ----------------------- Como vais acabar o mês? ----------------------- */
@@ -242,11 +250,11 @@ function yearMonths(year, today = todayISO()) {
   return Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`).filter((k) => k <= cur);
 }
 
-/** Cada mês do ano: o que entrou, o que gastaste (por grupo) e quanto sobrou. */
+/** Cada mês do ano pela linha do mês: entrou, saiu, o consumo por grupo, o que guardaste e o que sobrou. */
 export function yearByMonth(year, today = todayISO(), all = ledger()) {
   return yearMonths(year, today).map((key) => {
-    const f = monthFlow(key, today, all);
-    return { key, income: f.income, spend: f.spend, fixed: f.fixed, daily: f.daily, support: f.support, saved: r2(f.saved - f.fromSaved), left: r2(f.income - f.spend), count: f.count };
+    const f = monthLine(key, today, all);
+    return { key, in: f.in.total, out: f.out.total, spend: f.out.spend, fixed: f.out.fixed, daily: f.out.daily, support: f.out.support, people: f.out.people, saved: f.saved.total, left: f.left, count: f.count };
   });
 }
 
@@ -274,7 +282,8 @@ function completeMonths(today = todayISO(), all = ledger()) {
 export function costOfLiving(today = todayISO(), all = ledger()) {
   const done = completeMonths(today, all);
   if (!done.length) return null;
-  const flows = done.map((k) => ({ key: k, ...monthFlow(k, today, all) }));
+  // O custo de vida é o consumo (contas fixas, dia a dia e apoio): o que emprestas volta.
+  const flows = done.map((k) => { const f = monthLine(k, today, all); return { key: k, spend: f.out.spend, fixed: f.out.fixed, daily: f.out.daily, support: f.out.support }; });
   const avg = (list, f) => list.reduce((s, x) => s + f(x), 0) / list.length;
   const last = flows.slice(-3);
   const out = { avg: Math.round(avg(last, (x) => x.spend) / 1000) * 1000, months: last.map((x) => x.key), trend: null };

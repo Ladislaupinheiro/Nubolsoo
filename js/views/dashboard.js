@@ -68,7 +68,7 @@ function monthAhead(mKey) {
 
 function heroEl(mKey) {
   const bal = totalBalanceOn();
-  const { income: inc, spend: exp } = monthTotals(mKey);
+  const { in: inc, out: exp } = monthTotals(mKey);
   const nAcc = STATE.accounts.length;
   const ahead = monthAhead(mKey);
   const quiet = !STATE.transactions.length && !STATE.recurring.length;
@@ -301,17 +301,17 @@ function spendCard(mKey, withSteps) {
 function leftoverCard(mKey) {
   const months = [5, 4, 3, 2, 1, 0].map((i) => shiftMonth(mKey, -i));
   const tot = months.map((k) => monthTotals(k));
-  if (!tot.some((x) => x.income || x.spend)) return null;
+  if (!tot.some((x) => x.in || x.out)) return null;
   const f = monthForecast();
   const today = Number(localISO().slice(8, 10));
   const last = today >= daysInMonth(mKey);
-  const sofar = tot[5].income - tot[5].spend;
+  const sofar = tot[5].left;
   const proj = last ? sofar : Math.round(sofar + (f.forecast - f.balance));
-  const past = tot.slice(0, 5).filter((x) => x.income || x.spend).map((x) => x.income - x.spend);
+  const past = tot.slice(0, 5).filter((x) => x.in || x.out).map((x) => x.left);
   const avg = past.length ? Math.round(past.reduce((s, v) => s + v, 0) / past.length) : null;
   const rows = months.map((k, i) => {
     const cur = i === 5;
-    const v = cur ? proj : tot[i].income - tot[i].spend;
+    const v = cur ? proj : tot[i].left;
     const name = MONTH_NAMES[Number(k.slice(5, 7)) - 1];
     return {
       label: monthShort(k), value: v, current: cur, proj: cur && !last,

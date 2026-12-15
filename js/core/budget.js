@@ -2,15 +2,14 @@
    core/budget.js — Orçamento como plano do mês.
    • Um plano (store 'budgetPlans', chave = mês 'YYYY-MM') guarda um limite por categoria.
      Vale a partir desse mês até haver outro mais recente: mudar o plano não reescreve meses passados.
-   • O plano é para o DIA A DIA: as despesas que não são recorrentes, sem acertos de saldo e sem o apoio
-     de antes de usar a app. As recorrentes (renda, internet…) estão na aba Recorrentes.
+   • O plano é para o DIA A DIA: os gastos (isSpend, a regra única) que não são contas fixas — conta fixa é um
+     gasto ligado a uma recorrente — sem o apoio de antes de usar a app. Os kilapes não entram (não têm categoria).
    • O ritmo compara o gasto com a fração do mês já passada; monthPace diz para onde se vai a este ritmo.
    ========================================================= */
 
-import { ADJUST_CAT } from './constants.js';
 import { catList, txForMonth } from './finance-selectors.js';
 import { currentMonthKey, daysInMonth, formatKz, shiftMonth, todayISO } from './format.js';
-import { norm } from './ledger.js';
+import { isSpend } from './ledger.js';
 import { STATE } from './state.js';
 
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -29,19 +28,13 @@ export function limitsFor(mKey) {
 
 export const planTotal = (limits) => Object.values(limits).reduce((s, v) => s + (v > 0 ? v : 0), 0);
 
-/* Uma conta paga antes de haver a regra (mesma categoria e descrição de uma recorrente de saída) também é recorrente:
-   sem isto, a renda dos meses antigos entrava na média do dia a dia e no histórico do plano. */
-const billKey = (cat, desc) => `${cat}|${norm(desc).trim()}`;
-const billKeys = () => new Set(STATE.recurring.filter((r) => r.type === 'expense' && (r.description || '').trim()).map((r) => billKey(r.category, r.description)));
-
-/** Conta para o plano: despesa do dia a dia (não recorrente, não acerto, não apoio de antes da app). */
-const isDaily = (t, bills) => t.type === 'expense' && !t.recurringId && t.kind !== 'adjust' && t.category !== ADJUST_CAT && !t.offBook
-  && !bills.has(billKey(t.category, t.description));
+/** Conta para o plano: um gasto do dia a dia (não ligado a uma recorrente, não apoio de antes da app). */
+const isDaily = (t) => isSpend(t) && !t.recurringId && !t.offBook;
 
 /** Gasto do dia a dia por categoria num mês. */
 export function variableSpend(mKey) {
-  const out = {}, bills = billKeys();
-  txForMonth(mKey).forEach((t) => { if (isDaily(t, bills)) out[t.category] = round2((out[t.category] || 0) + t.amount); });
+  const out = {};
+  txForMonth(mKey).forEach((t) => { if (isDaily(t)) out[t.category] = round2((out[t.category] || 0) + t.amount); });
   return out;
 }
 
@@ -102,8 +95,7 @@ export function monthPace(mKey, total, today = todayISO()) {
   const dim = daysInMonth(mKey);
   const tDay = mKey < cur ? dim : mKey > cur ? 0 : Number(today.slice(8, 10));
   const byDay = new Array(dim).fill(0);
-  const bills = billKeys();
-  txForMonth(mKey).forEach((t) => { if (isDaily(t, bills)) byDay[Math.min(Number(t.date.slice(8, 10)), tDay || 1) - 1] += t.amount; });
+    txForMonth(mKey).forEach((t) => { if (isDaily(t)) byDay[Math.min(Number(t.date.slice(8, 10)), tDay || 1) - 1] += t.amount; });
   const cum = [];
   byDay.slice(0, tDay).forEach((v, i) => cum.push(round2((cum[i - 1] || 0) + v)));
   const spent = cum.length ? cum[cum.length - 1] : 0;

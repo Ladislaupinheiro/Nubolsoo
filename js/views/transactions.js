@@ -156,7 +156,7 @@ export function transactionRow(t) { return el(entryRow(txEntry(t), null)); }
 
 const dayTotals = (items) => {
   const t = totals(items);
-  return [t.income ? `+${formatNum(t.income)}` : '', t.spend ? `gastaste ${formatNum(t.spend)}` : ''].filter(Boolean).join(' · ');
+  return [t.in ? `+${formatNum(t.in)}` : '', t.out ? `saiu ${formatNum(t.out)}` : ''].filter(Boolean).join(' · ');
 };
 
 /** Lista agrupada por dia (ou por mês, na pesquisa). As entradas já vêm da mais recente para a mais antiga. */
@@ -245,21 +245,22 @@ function monthSplit(entries, mKey) {
 
 function laterNote(later, cash) {
   if (!later) return '';
-  const inn = cash ? later.cashIn : later.income, out = cash ? later.cashOut : later.spend;
+  const inn = cash ? later.cashIn : later.in, out = cash ? later.cashOut : later.out;
   const bits = [inn ? `+${formatKz(inn)} a entrar` : '', out ? `${formatKz(out)} a sair` : ''].filter(Boolean);
   return bits.length ? `<p class="mv-later">Já registado para depois de hoje: ${bits.join(' · ')}.</p>` : '';
 }
 
 function summaryCard(entries, mKey) {
   const { t, later } = monthSplit(entries, mKey);
-  const net = t.income - t.spend;
+  // A linha do mês (com pessoas): entrou − saiu = sobrou. O gráfico de baixo continua a ser o gasto por dia.
+  const net = t.in - t.out;
   return `
     <section class="card mv-sum" aria-label="Resumo do mês">
       ${monthNav(mKey)}
       <div class="mv-cols">
-        <div><span>Entrou</span><b class="pos">${formatNum(t.income)}</b></div>
-        <div><span>Gastaste</span><b>${formatNum(t.spend)}</b></div>
-        <div><span>${net >= 0 ? 'Sobra' : 'Em falta'}</span><b class="${net < 0 ? 'neg' : ''}">${formatNum(Math.abs(net))}</b></div>
+        <div><span>Entrou</span><b class="pos">${formatNum(t.in)}</b></div>
+        <div><span>Saiu</span><b>${formatNum(t.out)}</b></div>
+        <div><span>${net >= 0 ? 'Sobrou' : 'Em falta'}</span><b class="${net < 0 ? 'neg' : ''}">${formatNum(Math.abs(net))}</b></div>
       </div>
       ${laterNote(later, false)}
       ${t.spend > 0 ? dailyBars(entries, mKey) : ''}
@@ -338,7 +339,7 @@ function periodLabel(f, mKey) {
 
 function resultsBar(list, f, mKey) {
   const t = totals(list);
-  const bits = [plural(t.count, 'movimento', 'movimentos'), t.spend ? `gastaste <b>${formatKz(t.spend)}</b>` : '', t.income ? `entrou <b>${formatKz(t.income)}</b>` : ''].filter(Boolean);
+  const bits = [plural(t.count, 'movimento', 'movimentos'), t.out ? `saiu <b>${formatKz(t.out)}</b>` : '', t.in ? `entrou <b>${formatKz(t.in)}</b>` : ''].filter(Boolean);
   return `
     <div class="mv-res" aria-live="polite">
       <p><b>${periodLabel(f, mKey)}</b> · ${bits.join(' · ')}</p>
@@ -529,7 +530,7 @@ export function openFilterSheet() {
     const r = periodRange(d, UI.txMonth);
     const list = (acc ? ledger(acc) : ledger()).filter((e) => e.date >= r.from && e.date <= r.to && matchFilter(e, d));
     const t = totals(list);
-    qs('#fsCount', body).innerHTML = `${plural(list.length, 'movimento', 'movimentos')}${t.spend ? ` · gastaste <b>${formatKz(t.spend)}</b>` : ''}`;
+    qs('#fsCount', body).innerHTML = `${plural(list.length, 'movimento', 'movimentos')}${t.out ? ` · saiu <b>${formatKz(t.out)}</b>` : ''}`;
     qs('#fsApply', body).textContent = list.length ? `Ver ${plural(list.length, 'movimento', 'movimentos')}` : 'Ver';
     qs('#fsCatN', body).textContent = d.cats.length ? `· ${plural(d.cats.length, 'escolhida', 'escolhidas')}` : '';
   };

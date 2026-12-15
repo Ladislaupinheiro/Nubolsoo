@@ -15,7 +15,7 @@ import { catColor } from '../core/finance-selectors.js';
 import { daysInMonth, formatKz, formatKzCompact, formatNum, shiftMonth, todayISO } from '../core/format.js';
 import { iconChevronLeft, iconChevronRight, iconOver } from '../core/icons.js';
 import {
-  SMALL_SPEND, categoryMonths, categorySubs, categoryWhat, compareToNormal, costOfLiving, firstMonth, monthEntries, monthFlow,
+  SMALL_SPEND, categoryMonths, categorySubs, categoryWhat, compareToNormal, costOfLiving, firstMonth, monthEntries, monthLine,
   monthForecast, peopleNet, runway, smallSpends, totalBalanceOn, yearByMonth, yearCategories, yearNetWorth
 } from '../core/analysis.js';
 import { limitsFor, variableSpend } from '../core/budget.js';
@@ -75,7 +75,7 @@ function renderMonth(wrap) {
   const first = firstMonth(all);
   wrap.appendChild(el(periodNav(`${monthName(mKey)}${mKey.slice(0, 4) !== cur.slice(0, 4) ? ` ${mKey.slice(0, 4)}` : ''}`,
     partial ? `até dia ${Number(today.slice(8, 10))}` : 'o mês inteiro', 'bi-month-prev', 'bi-month-next', !partial, !!first && mKey > first)));
-  const flow = monthFlow(mKey, today, all);
+  const flow = monthLine(mKey, today, all);
   if (!flow.count) {
     wrap.appendChild(el(`<section class="card"><p class="card-note">Ainda não há movimentos em ${lowY(mKey)}.</p></section>`));
     return;
@@ -91,46 +91,60 @@ function renderMonth(wrap) {
 }
 
 /* ----------------------- Para onde foi o que entrou? ----------------------- */
+/* A linha do mês (monthLine): entrou → saiu (contas fixas, dia a dia, apoio, pessoas) → reserva, poupança e
+   investimento → ficou nas contas. Tirar de um pilar não é entrada: aparece no texto como "tiraste de". */
 const names = (ids, f) => ids.map(f).filter(Boolean);
+const PILLAR_TO = { reserve: 'para a Reserva', saving: 'para a Poupança', invest: 'para o Investimento' };
+const PILLAR_FROM = { reserve: 'da Reserva', saving: 'da Poupança', invest: 'do Investimento' };
 function flowCard(mKey, f, partial) {
   const person = (id) => { const p = personById(id); return p ? shortName(p.name) : ''; };
+  const pots = (k) => names(f.names.pots[k], (id) => (potById(id) || {}).name).slice(0, 2).join(', ');
   const due = partial ? billsDue(mKey) : { count: 0 };
-  const fixedNote = [f.fixedNames.slice(0, 2).join(', '), due.count ? `${due.count === 1 ? 'falta 1' : `faltam ${due.count}`} por pagar` : ''].filter(Boolean).join('; ');
+  const fixedNote = [f.names.fixed.slice(0, 2).join(', '), due.count ? `${due.count === 1 ? 'falta 1' : `faltam ${due.count}`} por pagar` : ''].filter(Boolean).join('; ');
   // As classes ficam escritas por inteiro (an-seg--fixed, …) para se encontrarem ao procurar no código.
   const segs = [
-    { k: 'an-seg--fixed', name: 'Contas fixas', v: f.fixed, note: fixedNote },
-    { k: 'an-seg--daily', name: 'Dia a dia', v: f.daily, note: f.dailyCats.slice(0, 3).join(', ') },
-    { k: 'an-seg--support', name: 'Apoio a pessoas', v: f.support, note: names(f.supportPeople, person).join(', ') },
-    { k: 'an-seg--saved', name: 'Guardado', v: f.saved, note: `No Futuro${f.pots.length ? `: ${names(f.pots, (id) => (potById(id) || {}).name).slice(0, 2).join(', ')}` : ''}` },
-    { k: 'an-seg--kilapes', name: 'Kilapes', v: f.kilapes, note: `${names(f.kilapePeople, person).slice(0, 2).join(', ')}${f.kilapePeople.length ? ' · ' : ''}vai voltar ou já devias` },
-    { k: 'an-seg--kept', name: partial ? 'Ficou nas contas' : 'Sobrou', v: Math.max(0, f.kept), note: partial ? 'Sobra, por agora' : 'Ficou nas contas' }
-  ].filter((s) => s.v > 0);
+    { k: 'an-seg--fixed', name: 'Contas fixas', v: f.out.fixed, note: fixedNote },
+    { k: 'an-seg--daily', name: 'Dia a dia', v: f.out.daily, note: f.names.dailyCats.slice(0, 3).join(', ') },
+    { k: 'an-seg--support', name: 'Apoio a pessoas', v: f.out.support, note: names(f.names.support, person).join(', ') },
+    { k: 'an-seg--kilapes', name: 'Pessoas', v: f.out.people, note: `Kilapes${f.names.outPeople.length ? `: ${names(f.names.outPeople, person).slice(0, 2).join(', ')}` : ''}` },
+    { k: 'an-seg--reserve', name: 'Reserva', v: f.saved.reserve, note: pots('reserve') },
+    { k: 'an-seg--saving', name: 'Poupança', v: f.saved.saving, note: pots('saving') },
+    { k: 'an-seg--invest', name: 'Investimento', v: f.saved.invest, note: pots('invest') },
+    { k: 'an-seg--kept', name: partial ? 'Ficou nas contas' : 'Sobrou', v: Math.max(0, f.kept), note: partial ? 'Por agora' : 'Ficou nas contas' }
+  ].filter((x) => x.v > 0);
   const over = f.kept < 0;
-  const base = over ? f.spend + f.saved + f.kilapes : f.inflow;
-  const extra = [f.fromSaved ? `tiraste <b>${formatKz(f.fromSaved)}</b> do Futuro` : '', f.fromPeople ? `recebeste <b>${formatKz(f.fromPeople)}</b> de pessoas` : ''].filter(Boolean);
-  const sub = f.income
-    ? `Entraram <b class="pos">${formatKz(f.income)}</b> ${partial ? 'até hoje' : `em ${low(mKey)}`}${extra.length ? `; e ${listText(extra)}` : ''}`
-    : `Ainda não entrou dinheiro em ${low(mKey)}${extra.length ? `; ${listText(extra)}` : ''}`;
-  const spentPct = pct(f.spend, base);
-  const rest = [f.saved ? `guardaste <b>${formatKz(f.saved)}</b>` : '', f.kilapes ? `foram <b>${formatKz(f.kilapes)}</b> em kilapes` : '',
-    f.kept > 0 ? `${partial ? 'ficam' : 'ficaram'} <b>${formatKz(f.kept)}</b> nas contas` : ''].filter(Boolean);
+  const took = ['reserve', 'saving', 'invest'].filter((k) => f.saved[k] < 0);
+  const putAway = ['reserve', 'saving', 'invest'].reduce((s, k) => s + Math.max(0, f.saved[k]), 0);
+  const base = over ? f.out.total + putAway : f.in.total + took.reduce((s, k) => s - f.saved[k], 0);
+  const from = [f.in.people ? `<b>${formatKz(f.in.people)}</b> de pessoas` : ''].filter(Boolean);
+  const tookTxt = took.map((k) => `tiraste <b>${formatKz(-f.saved[k])}</b> ${PILLAR_FROM[k]}`);
+  const sub = f.in.total
+    ? `Entraram <b class="pos">${formatKz(f.in.total)}</b> ${partial ? 'até hoje' : `em ${low(mKey)}`}${from.length ? `, ${listText(from)}` : ''}${tookTxt.length ? `; e ${listText(tookTxt)}` : ''}`
+    : `Ainda não entrou dinheiro em ${low(mKey)}${tookTxt.length ? `; ${listText(tookTxt)}` : ''}`;
+  const outPct = pct(f.out.total, base);
+  // "foram Kz 40.000 para a Reserva, Kz 50.000 para o Investimento e ficam Kz 258.800 nas contas"
+  const toPillars = ['reserve', 'saving', 'invest'].filter((k) => f.saved[k] > 0).map((k) => `<b>${formatKz(f.saved[k])}</b> ${PILLAR_TO[k]}`);
+  const rest = [
+    toPillars.length ? `foram ${toPillars.join(', ')}` : '',
+    f.kept > 0 ? `${partial ? 'ficam' : 'ficaram'} <b>${formatKz(f.kept)}</b> nas contas` : ''
+  ].filter(Boolean);
   const ans = over
-    ? answer(`Saiu mais <b>${formatKz(-f.kept)}</b> do que entrou: veio do que já tinhas.`, true)
-    : answer(`Gastaste <b>${formatKz(f.spend)}</b>, ${spentPct}% do que entrou.${rest.length ? ` Do resto, ${listText(rest)}.` : ''}`);
+    ? answer(`Saiu e guardaste mais <b>${formatKz(-f.kept)}</b> do que entrou: veio do que já tinhas.`, true)
+    : answer(`Saíram <b>${formatKz(f.out.total)}</b>, ${outPct}% do que entrou${f.out.people ? ` (${formatKz(f.out.people)} para pessoas)` : ''}.${rest.length ? ` Do resto, ${listText(rest)}.` : ''}`);
   return el(`
     <section class="card" aria-label="Para onde foi o que entrou">
       ${head('Para onde foi o que entrou?', sub)}
-      <div class="an-bar" role="img" aria-label="${segs.map((s) => `${s.name} ${pct(s.v, base)}%`).join(', ')}">
-        ${segs.map((s) => `<i class="an-seg ${s.k}" style="flex:${s.v} 1 0"></i>`).join('')}
+      <div class="an-bar" role="img" aria-label="${segs.map((x) => `${x.name} ${pct(x.v, base)}%`).join(', ')}">
+        ${segs.map((x) => `<i class="an-seg ${x.k}" style="flex:${x.v} 1 0"></i>`).join('')}
       </div>
-      ${!over && f.inflow ? `<div class="an-bar__key"><span>gastaste ${spentPct}%</span><span>não é gasto ${100 - spentPct}%</span></div>` : ''}
+      ${!over && base ? `<div class="an-bar__key"><span>saiu ${outPct}%</span><span>guardado e nas contas ${100 - outPct}%</span></div>` : ''}
       <div class="an-lg">
-        ${segs.map((s) => `
+        ${segs.map((x) => `
           <div class="an-lg__row">
-            <i class="an-seg ${s.k}"></i>
-            <span class="an-lg__name"><b>${s.name}</b>${s.note ? `<small>${escapeHtml(s.note)}</small>` : ''}</span>
-            <b class="an-lg__v">${formatKz(s.v)}</b>
-            <span class="an-lg__p">${pct(s.v, base)}%</span>
+            <i class="an-seg ${x.k}"></i>
+            <span class="an-lg__name"><b>${x.name}</b>${x.note ? `<small>${escapeHtml(x.note)}</small>` : ''}</span>
+            <b class="an-lg__v">${formatKz(x.v)}</b>
+            <span class="an-lg__p">${pct(x.v, base)}%</span>
           </div>`).join('')}
       </div>
       ${ans}
@@ -316,7 +330,7 @@ function renderYear(wrap) {
   const label = (k) => mon3(k);
   const tipName = (k) => `${monthName(k)}${k === cur ? ' (até hoje)' : ''}`;
   const sum = (f) => months.reduce((s, m) => s + f(m), 0);
-  const inc = sum((m) => m.income), spend = sum((m) => m.spend), saved = sum((m) => m.saved), support = sum((m) => m.support);
+  const inc = sum((m) => m.in), out = sum((m) => m.out), saved = sum((m) => m.saved), support = sum((m) => m.support);
   const nw = yearNetWorth(year, today, all);
   const points = nw.points.filter((p) => !first || p.key >= first);
 
@@ -326,11 +340,11 @@ function renderYear(wrap) {
       ${head(isNow ? `Como está a correr ${year}?` : `Como correu ${year}?`)}
       <div class="mv-tiles an-tiles">
         <div><span>Entrou</span><b class="pos">${short(inc)}</b></div>
-        <div><span>Gastaste</span><b>${short(spend)}</b></div>
+        <div><span>Saiu</span><b>${short(out)}</b></div>
         <div><span>${saved >= 0 ? 'Guardaste' : 'Tiraste do Futuro'}</span><b>${short(Math.abs(saved))}</b></div>
         <div><span>Apoiaste pessoas</span><b class="an-sup">${short(support)}</b></div>
       </div>
-      ${inc > 0 ? answer(`Gastaste <b>${pct(spend, inc)}%</b> do que entrou${saved > 0 ? ` e guardaste ${pct(saved, inc)}%` : ''}.`) : ''}
+      ${inc > 0 ? answer(`Saiu <b>${pct(out, inc)}%</b> do que entrou${saved > 0 ? ` e guardaste ${pct(saved, inc)}%` : ''}.`) : ''}
     </section>`));
 
   // 2. Quanto sobrou por mês?
@@ -338,10 +352,10 @@ function renderYear(wrap) {
   const neg = past.filter((m) => m.left < 0);
   const avgLeft = past.length ? Math.round(past.reduce((s, m) => s + m.left, 0) / past.length / 1000) * 1000 : null;
   const negText = !past.length ? '' : !neg.length ? ' Em todos os meses sobrou dinheiro.'
-    : neg.length <= 3 ? ` Só em ${listText(neg.map((m) => low(m.key)))} gastaste mais do que entrou.` : ` Em ${neg.length} meses gastaste mais do que entrou.`;
+    : neg.length <= 3 ? ` Só em ${listText(neg.map((m) => low(m.key)))} saiu mais do que entrou.` : ` Em ${neg.length} meses saiu mais do que entrou.`;
   wrap.appendChild(el(`
     <section class="card" aria-label="Quanto sobrou por mês">
-      ${head('Quanto sobrou por mês?', 'O que entrou menos o que gastaste. Toca num mês para ver o valor.')}
+      ${head('Quanto sobrou por mês?', 'O que entrou menos o que saiu. Toca num mês para ver o valor.')}
       ${divergingColumnsHtml(months.map((m) => ({
         label: label(m.key), value: m.left, current: m.key === cur,
         tip: `${tipName(m.key)}: ${m.left >= 0 ? 'sobrou' : 'faltou'} ${formatKz(Math.abs(m.left))}`

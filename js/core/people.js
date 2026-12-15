@@ -11,6 +11,7 @@ import {
   personBalance, personDue
 } from './kilapes.js';
 import { STATE } from './state.js';
+import { isSpend } from './ledger.js';
 
 const TITLES = /^(sr|sra|srª|dr|dra|drª|eng|prof|dona|dom|tio|tia|mano|mana|mamã|mama|papá|papa|avó|avô|kota|madrinha|padrinho)\.?$/i;
 
@@ -75,11 +76,14 @@ export function supportTx(personId) {
   return STATE.transactions.filter((t) => isSupport(t) && (personId === undefined || t.personId === personId));
 }
 
-/** Apoio do ano: total, pessoas apoiadas e o peso nos gastos do ano. */
+/** O apoio que conta nos totais: sem o de um kilape perdoado (esse dinheiro já saiu quando emprestaste). */
+const countedSupport = (personId) => supportTx(personId).filter((t) => !t.forgiveId);
+
+/** Apoio do ano: total, pessoas apoiadas e o peso nos gastos do ano (pela regra única, isSpend). */
 export function supportYear(year = currentYear()) {
-  const txs = supportTx().filter((t) => t.date.startsWith(year));
+  const txs = countedSupport().filter((t) => t.date.startsWith(year));
   const total = txs.reduce((s, t) => s + t.amount, 0);
-  const spent = STATE.transactions.filter((t) => t.type === 'expense' && t.kind !== 'adjust' && t.date.startsWith(year)).reduce((s, t) => s + t.amount, 0);
+  const spent = STATE.transactions.filter((t) => isSpend(t) && t.date.startsWith(year)).reduce((s, t) => s + t.amount, 0);
   const people = new Set(txs.filter((t) => t.personId).map((t) => t.personId)).size;
   return { total, people, pct: spent > 0 ? (total / spent) * 100 : 0, count: txs.length };
 }
@@ -87,7 +91,7 @@ export function supportYear(year = currentYear()) {
 /** Apoio por mês do ano (12 valores; os meses que ainda não chegaram ficam a 0). */
 export function supportByMonth(year = currentYear()) {
   const out = Array(12).fill(0);
-  supportTx().forEach((t) => { if (t.date.startsWith(year)) out[Number(t.date.slice(5, 7)) - 1] += t.amount; });
+  countedSupport().forEach((t) => { if (t.date.startsWith(year)) out[Number(t.date.slice(5, 7)) - 1] += t.amount; });
   return out;
 }
 
@@ -104,7 +108,7 @@ export function supportPurposes(mKey, n = 2) {
 /** Quem mais apoiaste no ano: as `n` primeiras pessoas e o resto junto ("Outras 2 pessoas"). */
 export function topSupported(year = currentYear(), n = 4) {
   const by = new Map();
-  supportTx().filter((t) => t.date.startsWith(year)).forEach((t) => {
+  countedSupport().filter((t) => t.date.startsWith(year)).forEach((t) => {
     const k = t.personId && personById(t.personId) ? t.personId : '';
     by.set(k, (by.get(k) || 0) + t.amount);
   });
@@ -121,7 +125,7 @@ export function topSupported(year = currentYear(), n = 4) {
 
 /** Apoio a uma pessoa: total do ano, vezes no ano e total de sempre. */
 export function personSupport(personId, year = currentYear()) {
-  const all = supportTx(personId);
+  const all = countedSupport(personId);
   const inYear = all.filter((t) => t.date.startsWith(year));
   return {
     year: inYear.reduce((s, t) => s + t.amount, 0), yearCount: inYear.length,

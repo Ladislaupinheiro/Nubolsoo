@@ -5,15 +5,22 @@
      transfer — dinheiro entre as tuas contas (store 'transfers')
      move     — guardar/retirar numa aplicação do Futuro (store 'savingMoves', só os que passam por uma conta)
      kilape   — emprestar, pedir, receber e pagar a pessoas (store 'kilapes', só os que passam por uma conta)
-   Cada entrada diz quanto mexe no saldo (`cash`, com sinal) e quanto conta como gasto (`spend`) ou
-   receita (`income`). Transferências, poupanças e kilapes mexem no saldo mas não são gasto nem receita.
+   Cada entrada diz quanto mexe no saldo (`cash`, com sinal) e, pela regra única dos 5 pilares (classify),
+   onde conta na linha financeira:
+     pillar 'in'  (entrada) — group fixed (de uma recorrente) | other | people (pedir emprestado, receber de volta)
+     pillar 'out' (saída)   — group fixed (de uma recorrente) | daily | support (apoio a pessoas) | people (emprestar, devolver)
+     pillar 'reserve' | 'saving' | 'invest' — guardar (+) ou tirar (−), pela intenção da aplicação (potPillar)
+     pillar null — fora da linha: entre contas, acertos, o apoio de um kilape perdoado (o dinheiro já saiu ao emprestar)
+   `value`: o valor na linha (positivo nas entradas/saídas; com sinal nos pilares de guardar).
+   `spend`/`income`: o gasto e a receita do consumo (sem pessoas), para categorias, orçamento e pesquisa.
    ========================================================= */
 
 import { KIND_SIGN, addDays } from './kilapes.js';
 import { daysInMonth, shiftMonth, todayISO } from './format.js';
 import { accountBalance, accountById } from './finance-selectors.js';
 import { monthItems } from './recurring.js';
-import { potById } from './savings.js';
+import { goalById, potById } from './savings.js';
+import { SUPPORT_CAT } from './constants.js';
 import { personById } from './people.js';
 import { STATE } from './state.js';
 
@@ -22,23 +29,51 @@ const sum = (list, f) => r2(list.reduce((s, x) => s + f(x), 0));
 /** Minúsculas e sem acentos, para a pesquisa não depender de "ç", "ã", etc. */
 export const norm = (v) => String(v == null ? '' : v).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
+/** Um gasto que conta (despesa, sem acertos e sem o apoio de um kilape perdoado). */
+export const isSpend = (t) => t.type === 'expense' && t.kind !== 'adjust' && !t.forgiveId;
+/** Uma receita que conta (sem acertos). */
+const isEarning = (t) => t.type === 'income' && t.kind !== 'adjust';
+
+/**
+ * A intenção do dinheiro de uma aplicação: reserva (o fundo de emergência), poupança (uma meta, ou um cofre sem meta)
+ * ou investimento (aplicado sem meta: depósito a prazo, fundo, ações). O produto só diz onde o dinheiro está.
+ */
+function potPillar(pot) {
+  const goal = pot && pot.goalId ? goalById(pot.goalId) : null;
+  if (goal && goal.emergency) return 'reserve';
+  if (goal) return 'saving';
+  return pot && pot.invest && pot.invest !== 'cash' ? 'invest' : 'saving';
+}
+
+/** Pilar e grupo de uma receita/despesa (ver o cabeçalho). */
+function txLine(t) {
+  if (t.type === 'income') return isEarning(t) ? { pillar: 'in', group: t.recurringId ? 'fixed' : 'other' } : { pillar: null, group: '' };
+  if (!isSpend(t)) return { pillar: null, group: '' };
+  return { pillar: 'out', group: t.category === SUPPORT_CAT ? 'support' : t.recurringId ? 'fixed' : 'daily' };
+}
+
 /**
  * Uma receita ou despesa como entrada do extrato. O apoio de antes da app e o kilape perdoado não mexem no saldo.
- * Um acerto mexe no saldo mas não é gasto nem receita (spend e income a 0).
+ * Um acerto mexe no saldo mas não é gasto nem receita.
  */
 export function txEntry(t) {
   const sign = t.type === 'income' ? 1 : -1;
-  const adjust = t.kind === 'adjust';
+  const line = txLine(t);
   return {
     src: 'tx', id: t.id, date: t.date, order: t.createdAt || t.id, rec: t, amount: t.amount,
     kind: t.kind === 'adjust' ? 'adjust' : t.type,
     cash: t.offBook || t.forgiveId ? 0 : sign * t.amount,
-    spend: !adjust && t.type === 'expense' ? t.amount : 0,
-    income: !adjust && t.type === 'income' ? t.amount : 0
+    ...line, value: line.pillar ? t.amount : 0,
+    spend: line.pillar === 'out' ? t.amount : 0,
+    income: line.pillar === 'in' ? t.amount : 0
   };
 }
 
-const plain = (src, rec, kind, cash) => ({ src, id: rec.id, date: rec.date, order: rec.createdAt || rec.id, rec, amount: rec.amount, kind, cash, spend: 0, income: 0 });
+const plain = (src, rec, kind, cash, line = { pillar: null, group: '' }, value = 0) => ({
+  src, id: rec.id, date: rec.date, order: rec.createdAt || rec.id, rec, amount: rec.amount, kind, cash, ...line, value, spend: 0, income: 0
+});
+/** Kilapes: emprestar e devolver saem; pedir emprestado e receber de volta entram (grupo Pessoas). */
+const KILAPE_PILLAR = { lend: 'out', pay: 'out', borrow: 'in', receive: 'in' };
 
 /**
  * Todas as entradas, da mais recente para a mais antiga. Com `accountId`, só as que mexem nessa conta
@@ -54,12 +89,13 @@ export function ledger(accountId = null) {
   });
   STATE.savingMoves.forEach((m) => {
     if (!m.accountId || m.kind === 'value' || !inScope(m.accountId)) return;
-    out.push(plain('move', m, m.kind === 'in' ? 'save' : 'withdraw', m.kind === 'in' ? -m.amount : m.amount));
+    out.push(plain('move', m, m.kind === 'in' ? 'save' : 'withdraw', m.kind === 'in' ? -m.amount : m.amount,
+      { pillar: potPillar(potById(m.potId)), group: '' }, m.kind === 'in' ? m.amount : -m.amount));
   });
   // O perdão fica de fora: o apoio ligado (txEntry com forgiveId) já o mostra, sem mexer no saldo.
   STATE.kilapes.forEach((k) => {
     if (!k.accountId || k.kind === 'forgive' || !inScope(k.accountId)) return;
-    out.push(plain('kilape', k, k.kind, -KIND_SIGN[k.kind] * k.amount));
+    out.push(plain('kilape', k, k.kind, -KIND_SIGN[k.kind] * k.amount, { pillar: KILAPE_PILLAR[k.kind], group: 'people' }, k.amount));
   });
   return out.sort((a, b) => (b.date + b.order).localeCompare(a.date + a.order));
 }
@@ -136,10 +172,15 @@ export function filterCount(f) {
 
 
 /* ----------------------- Resumos ----------------------- */
-/** Totais de uma lista: o que entrou e o que gastaste (receitas/despesas) e o que entrou/saiu do saldo. */
+/**
+ * Totais de uma lista: o que entrou e saiu na linha financeira (in/out, com pessoas), o consumo
+ * (income/spend, sem pessoas) e o que entrou/saiu do saldo.
+ */
 export function totals(entries) {
   return {
     count: entries.length,
+    in: sum(entries, (e) => (e.pillar === 'in' ? e.value : 0)),
+    out: sum(entries, (e) => (e.pillar === 'out' ? e.value : 0)),
     income: sum(entries, (e) => e.income),
     spend: sum(entries, (e) => e.spend),
     cashIn: sum(entries, (e) => (e.cash > 0 ? e.cash : 0)),

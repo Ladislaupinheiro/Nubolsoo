@@ -14,6 +14,7 @@
 
 import { currentMonthKey, localISO, shortDate, shiftMonth, todayISO } from './format.js';
 import { STATE } from './state.js';
+import { isSpend } from './ledger.js';
 
 /**
  * Tipos de aplicação, com o ícone do azulejo.
@@ -154,10 +155,11 @@ export function goalReachedMoveId(goal) {
 /** Despesa média por mês nos últimos 3 meses completos com despesas (para sugerir o fundo de emergência). */
 export function avgMonthlyExpense() {
   const cur = currentMonthKey();
-  const totals = [1, 2, 3].map((n) => shiftMonth(cur, -n)).map((k) => STATE.transactions
-    .filter((t) => t.type === 'expense' && t.kind !== 'adjust' && t.date.slice(0, 7) === k).reduce((s, t) => s + t.amount, 0)).filter((v) => v > 0);
+  // O consumo do mês pela regra única (isSpend): sem acertos, sem kilapes e sem o apoio de um kilape perdoado.
+  const spentIn = (k) => STATE.transactions.filter((t) => isSpend(t) && t.date.slice(0, 7) === k).reduce((s, t) => s + t.amount, 0);
+  const totals = [1, 2, 3].map((n) => shiftMonth(cur, -n)).map(spentIn).filter((v) => v > 0);
   if (totals.length) return Math.round(totals.reduce((s, v) => s + v, 0) / totals.length);
-  return Math.round(STATE.transactions.filter((t) => t.type === 'expense' && t.kind !== 'adjust' && t.date.slice(0, 7) === cur).reduce((s, t) => s + t.amount, 0));
+  return Math.round(spentIn(cur));
 }
 
 /* ----------------------- Avisos: o prazo da meta escolhe o veículo ----------------------- */
