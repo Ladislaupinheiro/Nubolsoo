@@ -1,8 +1,8 @@
 /* =========================================================
    views/budget.js — Orçamento: o plano para o dia a dia, dentro do que sobra das recorrentes.
    O mês: "Quanto podes gastar por dia?" → "Vais chegar ao fim do mês?" (o ritmo, dia a dia) →
-   "Onde estás a gastar mais depressa?" (cada categoria) → "E o que não está no plano?" →
-   "O plano cabe no que entra?" (o que entra − recorrentes − plano) → "Costumas cumprir o plano?".
+   "Onde estás a gastar mais depressa?" (cada categoria; no fim, as que não têm limite) → "Costumas cumprir o plano?".
+   Se o plano cabe no que entra vê-se ao editá-lo (folha do plano), que é onde se decide.
    Uma categoria (UI.budgetCat): como vai, se é normal gastar isto, o limite certo e onde foi.
    Sem plano: quanto tens livre, o que costumas gastar e criar o plano com a média.
    Cada título é a pergunta que o cartão responde; a frase no fim é a resposta.
@@ -49,20 +49,6 @@ export function paceBarHtml(spent, limit, progress, status, big) {
     </div>`;
 }
 
-/** Uma linha "nome · quanto falta / aviso" + barra. Usada no Início. */
-export function meterHtml(name, r, progress, attrs = '') {
-  const fig = r.status === 'over'
-    ? `<span class="meter__fig meter__fig--bad">${iconOver}passou ${formatKz(-r.left)}</span>`
-    : r.status === 'ahead'
-      ? `<span class="meter__fig meter__fig--warn">${iconAlert}acima do ritmo</span>`
-      : `<span class="meter__fig">${formatKz(r.left)} livres</span>`;
-  return `
-    <div class="meter"${attrs}>
-      <div class="meter__top"><span class="meter__name">${name}</span>${fig}</div>
-      ${paceBarHtml(r.spent, r.limit, progress, r.status)}
-    </div>`;
-}
-
 /** Estado do plano: sempre com ícone e palavra (nunca só a cor). */
 function statusBadge(status, closed) {
   if (status === 'over') return `<b class="badge badge--bad">${iconOver}${closed ? 'passaste' : 'passaste o plano'}</b>`;
@@ -106,9 +92,8 @@ export function renderBudget(main) {
     const pace = monthPace(mKey, o.total, today);
     add(dayCard(o, mKey, today, pace));
     if (mKey <= cur) add(paceCard(o, mKey, today, pace));
-    add(catsCard(o, mKey, today));
-    add(outsideCard(o, mKey, today));
-    if (mKey >= cur) add(roomCard(o.total, today));
+    // As categorias sem limite entram no fim das categorias (ou sozinhas, se nenhuma tem limite).
+    add(catsCard(o, mKey, today) || outsideCard(o, mKey, today));
     if (mKey <= cur) add(historyCard(mKey, today, o));
   }
   qsa('[data-viz]', wrap).forEach(wireTips);
@@ -250,17 +235,20 @@ function catsCard(o, mKey, today) {
     tone = overs.length ? 'bad' : aheads.length ? 'warn' : '';
   }
   const title = future ? 'Quanto para cada categoria?' : past ? 'Como correu cada categoria?' : 'Onde estás a gastar mais depressa?';
+  const out = future ? null : outsideParts(o, mKey, today);
   return el(`
     <section class="card" aria-label="${title}">
       ${head(title, live ? 'Cada categoria do plano; o traço é hoje' : '')}
       <div class="bd-cats">${list}</div>
-      ${answer(text, tone)}
+      ${out ? `<p class="bd-sub">Sem limite</p><div class="bd-cats">${out.list}</div>` : ''}
+      ${answer(`${text}${out ? ` ${out.text}` : ''}`, tone)}
     </section>`);
 }
 
 /* ======================= E o que não está no plano? ======================= */
 
-function outsideCard(o, mKey, today) {
+/** As categorias com gasto e sem limite: a lista e a frase. null se não há. */
+function outsideParts(o, mKey, today) {
   const rows = o.rows.filter((r) => !r.limit && r.spent > 0).sort((a, b) => b.spent - a.spent);
   if (!rows.length) return null;
   const hasPlan = o.hasPlan && o.total > 0;
@@ -280,51 +268,20 @@ function outsideCard(o, mKey, today) {
       ${editable && hasPlan ? `<button type="button" class="rc-use" data-action="budget-cat" data-cat="${escapeHtml(r.name)}">Pôr limite</button>` : `<b class="bd-cat__fig">${formatNum(r.spent)}</b>`}
     </div>`).join('');
   const odd = rows.find((r) => avg[r.name] && r.spent > avg[r.name] * 1.5);
-  let text = hasPlan ? `Estes ${formatKz(total)} também contam nos ${formatKz(o.total)} do plano.` : `No total, ${formatKz(total)}.`;
+  let text = hasPlan ? `Sem limite: ${formatKz(total)}, que também contam nos ${formatKz(o.total)} do plano.` : `No total, ${formatKz(total)}.`;
   if (odd && mKey === today.slice(0, 7)) text += ` Em ${escapeHtml(odd.name)} já vais acima do costume (${formatKz(odd.spent)} contra ${formatKz(avg[odd.name])}).`;
+  return { list, text, hasPlan };
+}
+
+function outsideCard(o, mKey, today) {
+  const x = outsideParts(o, mKey, today);
+  if (!x) return null;
+  const { list, text, hasPlan } = x;
   return el(`
     <section class="card" aria-label="Fora do plano">
       ${head(hasPlan ? 'E o que não está no plano?' : `Onde gastaste em ${low(mKey)}?`, hasPlan ? 'Categorias sem limite: também contam no plano' : '')}
       <div class="bd-cats">${list}</div>
       ${answer(text)}
-    </section>`);
-}
-
-/* ======================= O plano cabe no que entra? ======================= */
-
-function roomCard(total, today) {
-  const sp = recurringSplit(today);
-  if (!sp.inTotal) {
-    return el(`
-      <section class="card" aria-label="O plano cabe no que entra">
-        ${head('O plano cabe no que entra?')}
-        ${answer('Junta nas Recorrentes o que recebes todos os meses (o salário, por exemplo) para saberes se o plano cabe.')}
-        <button type="button" class="btn btn-block rc-soft" data-action="nav-more" data-tab="contas">Ir às Recorrentes</button>
-      </section>`);
-  }
-  const save = sp.free - total;
-  const planIn = Math.max(0, Math.min(total, sp.free));
-  const segs = [
-    sp.outTotal ? `<i class="rc-seg rc-seg--out" style="flex:${sp.outTotal} 1 0"></i>` : '',
-    planIn ? `<i class="rc-seg rc-seg--out3" style="flex:${planIn} 1 0"></i>` : '',
-    save > 0 ? `<i class="rc-seg rc-seg--free" style="flex:${save} 1 0"></i>` : '',
-    save < 0 ? `<i class="rc-seg rc-seg--late" style="flex:${-save} 1 0"></i>` : ''
-  ].join('');
-  const row = (key, label, value, cls = '') => `<div class="bd-room__row"><span><i class="rc-key ${key}"></i>${label}</span><b class="${cls}">${value}</b></div>`;
-  return el(`
-    <section class="card" aria-label="O plano cabe no que entra">
-      ${head('O plano cabe no que entra?', 'Um mês normal: o que entra, menos as recorrentes, menos o plano')}
-      <div class="bd-used"><span>Entra por mês</span><b>${formatNum(sp.inTotal)}</b></div>
-      <div class="rc-bar rc-bar--tall" role="img" aria-label="Entram ${formatKz(sp.inTotal)}; recorrentes ${formatKz(sp.outTotal)}; plano ${formatKz(total)}; ${save >= 0 ? `sobram ${formatKz(save)}` : `faltam ${formatKz(-save)}`}">${segs}</div>
-      <div class="bd-room">
-        ${row('rc-seg--out', 'recorrentes que saem', formatNum(sp.outTotal))}
-        ${row('rc-seg--out3', 'plano do dia a dia', formatNum(total))}
-        ${save >= 0 ? row('rc-seg--in', 'sobra para guardar', formatNum(save), 'rc-pos') : row('rc-seg--late', 'falta', formatNum(-save), 'rc-neg')}
-      </div>
-      ${save >= 0
-        ? answer(`<b>Sim.</b> Depois das recorrentes ficam ${formatKz(sp.free)}; o plano usa ${formatKz(total)} e <b>sobram ${formatKz(save)}</b> por mês, se o cumprires.`)
-        : answer(`<b>Não.</b> Depois das recorrentes ficam ${formatKz(Math.max(0, sp.free))} e o plano pede ${formatKz(total)}: <b>faltam ${formatKz(-save)}</b> por mês. Baixa o plano ou revê as recorrentes.`, 'bad')}
-      ${save > 0 ? '<button type="button" class="btn btn-block rc-soft" data-action="nav-more" data-tab="futuro">Escolher onde guardar</button>' : ''}
     </section>`);
 }
 

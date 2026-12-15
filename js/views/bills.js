@@ -1,7 +1,8 @@
 /* =========================================================
    views/bills.js — Recorrentes: o equilíbrio entre o que entra e o que sai todos os meses.
-   O mês: "Entra mais do que sai?" → Para marcar (Recebi/Paguei) → "Chega até o salário entrar?" →
-   "Quanto entra e quanto sai por mês?" → "O que vem aí?" → "O que mudou de valor?" → "Isto parece recorrente" → Pausadas.
+   O mês: "Entra mais do que sai?" (com a linha de um mês normal, que abre todas as recorrentes) → Para marcar
+   (Recebi/Paguei) → "O que vem aí?" → "Isto parece recorrente" → Pausadas. Se o dinheiro chega é no Início;
+   o que mudou de valor está na página de cada recorrente.
    Uma recorrente (UI.recRule): estado e Recebi/Paguei, "entra/pagas a tempo?", os valores e, numa entrada,
    quanto dela já tem destino. Sem recorrentes: o que encontrei nos movimentos e ideias para começar.
    Os cálculos vivem em core/rec-insights.js.
@@ -13,13 +14,13 @@ import { accountById } from '../core/finance-selectors.js';
 import { formatKz, formatKzCompact, formatNum, shiftMonth, todayISO } from '../core/format.js';
 import { iconCheck, iconChevronLeft, iconChevronRight, iconOver } from '../core/icons.js';
 import {
-  cashPlan, isIncome, isLive, monthBalance, monthlyValue, nextMonths, recItems, recurringSplit, ruleHistory, ruleName,
-  ruleYearTotal, suggestions, usualAmount, valueChanges
+  isIncome, isLive, monthBalance, monthlyValue, nextMonths, recItems, recurringSplit, ruleHistory, ruleName, ruleYearTotal, suggestions, usualAmount, valueChanges
 } from '../core/rec-insights.js';
 import { isAuto, ruleRhythm } from '../core/recurring.js';
 import { STATE, UI } from '../core/state.js';
+import { openSheet } from '../ui/sheet.js';
 import { catDotHtml } from '../ui/widgets.js';
-import { divergingColumnsHtml, inOutColumnsHtml, stepLineHtml, wireTips } from '../ui/viz.js';
+import { divergingColumnsHtml, inOutColumnsHtml, wireTips } from '../ui/viz.js';
 
 const monthName = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1];
 const low = (k) => monthName(k).toLowerCase();
@@ -133,8 +134,17 @@ function balanceCard(mKey, items, today) {
         ${future || items.some((i) => !i.paid && !i.late) ? '<span><i class="rc-key rc-seg--out-rest"></i>ainda não</span>' : ''}
       </div>
       ${answer(text, !past && !future && b.net < 0)}
+      ${normalLine(today)}
       ${!b.inTotal ? '<button type="button" class="btn btn-block rc-soft" data-action="rec-idea" data-name="Salário" data-type="income">Juntar o salário</button>' : ''}
     </section>`);
+}
+
+/** Um mês normal, numa linha que abre todas as recorrentes. */
+function normalLine(today) {
+  const sp = recurringSplit(today);
+  const n = sp.ins.length + sp.outs.length;
+  if (!n) return '';
+  return `<button type="button" class="rc-normal" data-action="rec-all"><span>Num mês normal entram <b>${formatNum(sp.inTotal)}</b> e saem <b>${formatNum(sp.outTotal)}</b>${sp.inTotal ? `; ${sp.free >= 0 ? `ficam livres <b>${formatNum(sp.free)}</b>` : `faltam <b>${formatNum(-sp.free)}</b>`}` : ''}.</span><small>Ver as ${n} recorrentes</small>${iconChevronRight}</button>`;
 }
 
 /* ======================= Para marcar / Feitas ======================= */
@@ -190,71 +200,21 @@ function todoSection(items) {
   return frag;
 }
 
-/* ======================= Chega até o salário entrar? ======================= */
+/* ======================= Todas as recorrentes (um mês normal) ======================= */
 
-function cashCard(today) {
-  const plan = cashPlan(today);
-  if (!plan) return null;
-  const a = plan.anchor;
-  const title = a ? `Chega até ${a.name.length <= 18 ? escapeHtml(a.name) : 'a próxima entrada'} entrar?` : 'Chega até ao fim do mês?';
-  const marks = plan.marks.map((m) => ({ ...m, tip: `Dia ${m.day}: ${escapeHtml(m.names.join(', '))}` }));
-  const chart = stepLineHtml(plan.days, marks, short, {
-    today: plan.tDay, low: plan.low,
-    anchor: a ? { day: a.day, label: escapeHtml(a.name.length <= 10 ? a.name.toLowerCase() : 'entrada') } : null,
-    aria: `Total nas contas em ${low(plan.mKey)}: ${formatKz(plan.days[plan.tDay - 1].value)} hoje, ${formatKz(plan.low.value)} no dia ${plan.low.day} e ${formatKz(plan.end)} no fim do mês`
-  });
-  const accRows = plan.accounts.map((x) => {
-    const sub = x.short && x.culprit
-      ? `tens ${formatNum(x.start)}${x.ins ? ` + ${formatNum(x.ins)} a entrar` : ''} · ${nameHtml(x.culprit.rule)} ${formatNum(x.culprit.amount)} no dia ${x.minDay}`
-      : `no mínimo ${formatNum(x.min)}${x.minDay > plan.tDay ? `, a dia ${x.minDay}` : ', hoje'}`;
-    return `
-      <div class="rc-acc">
-        <span><b>${escapeHtml(x.name)}</b><small>${sub}</small></span>
-        <span class="${x.short ? 'rc-acc__bad' : 'rc-acc__ok'}">${x.short ? `faltam ${formatNum(x.short)}` : 'chega'}</span>
-      </div>`;
-  }).join('');
-  const shortAcc = plan.accounts.find((x) => x.short);
-  // De onde pode vir: a conta que, mesmo depois do que lhe sai, ainda tem o que falta.
-  const from = shortAcc ? plan.accounts.filter((x) => x !== shortAcc && x.min >= shortAcc.short).sort((p, q) => q.min - p.min)[0]
-    || STATE.accounts.filter((x) => x.id !== shortAcc.id && !plan.accounts.some((p) => p.id === x.id)).map((x) => ({ id: x.id, name: x.name })).find(Boolean) : null;
-
-  let text;
-  const before = a ? `Até ${escapeHtml(a.name)} entrar (dia ${a.day}) saem <b>${formatKz(a.outBefore)}</b>${a.inBefore ? ` e entram ${formatKz(a.inBefore)}` : ''}.` : `Até ao fim do mês saem <b>${formatKz(plan.outLeft)}</b>.`;
-  if (plan.low.value < 0) text = `${before} <b>No total não chega:</b> no dia ${plan.low.day} faltam ${formatKz(-plan.low.value)}.`;
-  else if (shortAcc) text = `${before} No total chega, mas no <b>${escapeHtml(shortAcc.name)} faltam ${formatKz(shortAcc.short)}</b>${shortAcc.culprit ? ` para ${nameHtml(shortAcc.culprit.rule)}, no dia ${shortAcc.minDay}` : ''}.`;
-  else text = `${before} Chega: o total mais baixo nas contas é <b>${formatKz(plan.low.value)}</b>, no dia ${plan.low.day}.`;
-
-  const card = el(`
-    <section class="card" aria-label="Chega o dinheiro">
-      ${head(title, 'O que tens nas contas, dia a dia, com o que entra e sai')}
-      ${chart}
-      <div class="rc-legend">
-        <span><i class="rc-key rc-key--dot rc-seg--in"></i>entra</span>
-        <span><i class="rc-key rc-key--dot rc-key--out"></i>sai</span>
-        <span><i class="rc-key rc-key--dash"></i>o que vem</span>
-      </div>
-      ${accRows ? `<div class="rc-accs">${accRows}</div>` : ''}
-      ${answer(text, plan.low.value < 0 || !!shortAcc)}
-      ${shortAcc && from ? `<button type="button" class="btn btn-block rc-soft" data-action="rec-transfer" data-from="${from.id}" data-to="${shortAcc.id}" data-amount="${Math.ceil(shortAcc.short / 100) * 100}">Passar ${formatNum(Math.ceil(shortAcc.short / 100) * 100)} do ${escapeHtml(from.name)} para o ${escapeHtml(shortAcc.name)}</button>` : ''}
-    </section>`);
-  wireTips(card.querySelector('[data-viz]'));
-  return card;
-}
-
-/* ======================= Quanto entra e quanto sai por mês? ======================= */
-
-function splitCard(today) {
+/** Folha com todas as recorrentes ativas e quanto pesa cada uma num mês normal (aberta a partir do primeiro cartão). */
+export function openAllRulesSheet() {
+  const today = todayISO();
   const sp = recurringSplit(today);
-  if (!sp.ins.length && !sp.outs.length) return null;
+  if (!sp.ins.length && !sp.outs.length) return;
   const max = Math.max(sp.inTotal, sp.outTotal) || 1;
   const inBar = sp.ins.map((x) => `<i class="rc-seg rc-seg--in" style="flex:${x.value} 1 0"></i>`).join('');
   const outBar = `<i class="rc-seg rc-seg--out" style="flex:${sp.outTotal} 1 0"></i>${sp.free > 0 ? `<i class="rc-seg rc-seg--free" style="flex:${sp.free} 1 0"></i>` : ''}`;
   const row = (x, income) => `
-    <button type="button" class="an-list__row rc-wrow" data-action="rec-open" data-id="${x.rule.id}">
+    <button type="button" class="an-list__row rc-wrow" data-action="rec-open" data-id="${x.rule.id}" data-close-sheet>
       <span><b>${nameHtml(x.rule)}</b><small>${weightNote(x.rule, today)}</small></span>
       <b class="${income ? 'pos' : ''}">${signedKz(x.value, income)}</b>
     </button>`;
-  const cut = sp.outs.length > 7 ? 6 : 7, keep = sp.outs.slice(0, cut), rest = sp.outs.slice(cut);
   let text;
   if (!sp.ins.length) text = `Saem <b>${formatKz(sp.outTotal)}</b> por mês e ainda não tens entradas recorrentes. Junta o salário para veres quanto fica livre.`;
   else if (sp.free < 0) text = `O que sai todos os meses é mais do que o que entra: <b>faltam ${formatKz(-sp.free)} por mês</b>.`;
@@ -263,9 +223,9 @@ function splitCard(today) {
     text = `Do que entra todos os meses, <b>${sp.share}% já tem destino</b>. Ficam livres <b>${formatKz(sp.free)}</b>: é com isso que contas para o dia a dia e para guardar.`;
     if (top && pct(top.value, sp.inTotal) >= 30) text += ` ${nameHtml(top.rule)} sozinha leva ${pct(top.value, sp.inTotal)}%.`;
   }
-  return el(`
-    <section class="card" aria-label="Quanto entra e quanto sai por mês">
-      ${head('Quanto entra e quanto sai por mês?', 'Um mês normal: as semanais vezes 4,3; as anuais a dividir por 12')}
+  openSheet('Um mês normal', el(`
+    <div class="stack">
+      <p class="t-foot">As semanais vezes 4,3; as anuais a dividir por 12.</p>
       <div class="rc-split" role="img" aria-label="Entram ${formatKz(sp.inTotal)} por mês; saem ${formatKz(sp.outTotal)}${sp.free > 0 ? `; ficam livres ${formatKz(sp.free)}` : ''}">
         <span class="rc-split__lab">Entra</span><span class="rc-bar" style="width:${((sp.inTotal / max) * 100).toFixed(1)}%">${inBar || ''}</span>
         <span class="rc-split__lab">Sai</span><span class="rc-bar" style="width:${(((sp.outTotal + Math.max(0, sp.free)) / max) * 100).toFixed(1)}%">${outBar}</span>
@@ -273,11 +233,10 @@ function splitCard(today) {
       ${sp.ins.length && sp.outs.length ? `<div class="rc-split__foot"><span>${sp.share}% já tem destino</span>${sp.free > 0 ? `<span class="rc-pos">livre ${formatNum(sp.free)}</span>` : `<span class="rc-neg">faltam ${formatNum(-sp.free)}</span>`}</div>` : ''}
       <div class="an-list">
         ${sp.ins.length ? `<p class="rc-group">Entra · ${formatNum(sp.inTotal)}</p>${sp.ins.map((x) => row(x, true)).join('')}` : ''}
-        ${sp.outs.length ? `<p class="rc-group">Sai · ${formatNum(sp.outTotal)}</p>${keep.map((x) => row(x, false)).join('')}` : ''}
-        ${rest.length ? `<div class="an-list__row"><span><b>Outras ${rest.length}</b><small>${escapeHtml(listText(rest.map((x) => ruleName(x.rule))))}</small></span><b>−${formatNum(rest.reduce((s, x) => s + x.value, 0))}</b></div>` : ''}
+        ${sp.outs.length ? `<p class="rc-group">Sai · ${formatNum(sp.outTotal)}</p>${sp.outs.map((x) => row(x, false)).join('')}` : ''}
       </div>
       ${answer(text, sp.free < 0)}
-    </section>`);
+    </div>`));
 }
 
 /* ======================= O que vem aí? ======================= */
@@ -320,49 +279,6 @@ function nextCard(today) {
     </section>`);
   wireTips(card.querySelector('[data-viz]'));
   return card;
-}
-
-/* ======================= O que mudou de valor? ======================= */
-
-function changesCard(today) {
-  const list = valueChanges(today).filter((c) => c.kind !== 'stale').slice(0, 5);
-  if (!list.length) return null;
-  const rows = list.map((c) => {
-    const income = isIncome(c.rule);
-    if (c.kind === 'range') {
-      return `
-        <button type="button" class="an-list__row rc-wrow" data-action="rec-open" data-id="${c.rule.id}">
-          <span><b>${nameHtml(c.rule)}</b><small>o valor varia · últimas ${c.n} vezes</small></span>
-          <b>${formatNum(c.min)} a ${formatNum(c.max)}</b>
-        </button>`;
-    }
-    return `
-      <div class="an-list__row rc-wrow">
-        <button type="button" class="rc-chg" data-action="rec-open" data-id="${c.rule.id}">
-          <span><b>${nameHtml(c.rule)}</b><small>${formatNum(c.from)} → <b class="${income && c.to > c.from ? 'pos' : ''}">${formatNum(c.to)}</b>${c.pct != null ? ` · ${c.pct > 0 ? '+' : '−'}${Math.abs(c.pct)}%` : ''} · desde ${low(c.since)}</small></span>
-          ${c.stale ? '' : `<b class="rc-chg__v${income && c.to > c.from ? ' pos' : ''}">${formatNum(c.to)}</b>`}
-        </button>
-        ${c.stale ? `<button type="button" class="rc-use" data-action="rec-use-amount" data-id="${c.rule.id}" data-amount="${c.to}">Usar ${formatNum(c.to)}</button>` : ''}
-      </div>`;
-  }).join('');
-  const ch = list.filter((c) => c.kind === 'change');
-  const inUp = ch.filter((c) => isIncome(c.rule)).reduce((s, c) => s + c.perMonth, 0);
-  const outUp = ch.filter((c) => !isIncome(c.rule)).reduce((s, c) => s + c.perMonth, 0);
-  let text;
-  if (!ch.length) text = 'Nada mudou de valor; só estas variam de mês para mês.';
-  else {
-    const parts = [];
-    if (inUp) parts.push(`o que entra ${inUp > 0 ? 'subiu' : 'desceu'} <b>${formatKz(Math.abs(inUp))} por mês</b>`);
-    if (outUp) parts.push(`o que sai ${outUp > 0 ? 'subiu' : 'desceu'} <b>${formatKz(Math.abs(outUp))}</b>`);
-    const net = inUp - outUp;
-    text = `${parts.join('; ').replace(/^o/, 'O')}. ${net >= 0 ? `Ficam mais ${formatKz(net)} livres por mês.` : `Ficam menos ${formatKz(-net)} livres por mês.`}`;
-  }
-  return el(`
-    <section class="card" aria-label="O que mudou de valor">
-      ${head('O que mudou de valor?', 'Pelo que entrou e saiu de facto nos últimos meses')}
-      <div class="an-list">${rows}</div>
-      ${answer(text)}
-    </section>`);
 }
 
 /* ======================= Isto parece recorrente ======================= */
@@ -469,7 +385,7 @@ export function renderBills(main) {
     wrap.appendChild(el(`<div class="card rc-intro"><h2>Nada em ${low(mKey)}</h2><p>Nenhuma recorrente cai neste mês.</p></div>`));
   }
   if (mKey === cur) {
-    [cashCard(today), splitCard(today), nextCard(today), changesCard(today), suggestCard(today)].forEach((c) => c && wrap.appendChild(c));
+    [nextCard(today), suggestCard(today)].forEach((c) => c && wrap.appendChild(c));
   }
   const paused = pausedSection(today);
   if (paused) wrap.appendChild(paused);

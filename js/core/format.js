@@ -4,18 +4,8 @@
 
 import { MONTH_NAMES } from './constants.js';
 
-/* ----------------------- Modo discreto (esconde valores em público) ----------------------- */
-let hidden = false;
-try { hidden = localStorage.getItem('nubolso-hide') === '1'; } catch (e) { /* sem localStorage */ }
-export function amountsHidden() { return hidden; }
-export function setAmountsHidden(v) {
-  hidden = !!v;
-  try { localStorage.setItem('nubolso-hide', hidden ? '1' : '0'); } catch (e) { /* ignora */ }
-}
-
 /** Valor em Kz. Sem centésimos quando o valor é inteiro (mais curto e legível); `full` força 2 casas. */
 export function formatKz(v, full) {
-  if (hidden) return 'Kz •••••';
   const n = Number.isFinite(v) ? v : 0;
   const sign = n < 0 ? '−' : ''; // sinal de menos tipográfico (não o hífen)
   const abs = Math.abs(n);
@@ -26,7 +16,7 @@ export function formatKz(v, full) {
 }
 
 /** Só o número (sem "Kz"), para quando a moeda é mostrada à parte, mais pequena. */
-export function formatNum(v) { return hidden ? '•••••' : formatKz(v).replace('Kz ', ''); }
+export function formatNum(v) { return formatKz(v).replace('Kz ', ''); }
 
 /** Data local (não UTC) em YYYY-MM-DD — evita erros de dia/mês perto da meia-noite. */
 export function localISO(d = new Date()) {
@@ -125,7 +115,6 @@ export function amountInWords(v) {
 
 /** Valor curto para rótulos e gráficos: "Kz 5,55 M", "Kz 446,7 mil", "Kz 850". `sign` mostra "+" nos positivos. */
 export function formatKzCompact(v, sign) {
-  if (hidden) return 'Kz •••';
   const n = Number.isFinite(v) ? v : 0;
   const abs = Math.abs(n);
   const s = n < 0 ? '−' : sign && n > 0 ? '+' : '';

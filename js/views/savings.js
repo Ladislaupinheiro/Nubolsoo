@@ -118,7 +118,7 @@ function goalNote(goal, g) {
 }
 
 /** Linha de uma meta: barra com o traço de "hoje" (onde devias estar), cor pelo estado. Também no Início. */
-export function goalRowHtml(goal) {
+function goalRowHtml(goal) {
   const g = goalInfo(goal);
   const warn = goalWarnings(goal).length ? `<span class="sv-flag" aria-label="Tem avisos">${iconAlert}</span>` : '';
   const status = g.status === 'late' ? 'over' : g.status === 'behind' ? 'ahead' : 'ok';
@@ -155,7 +155,7 @@ function potRowHtml(p, withGoal) {
 }
 
 /** Metas por ordem de atenção: atrasadas, a tempo, sem prazo, concluídas. */
-export function goalsInOrder() {
+function goalsInOrder() {
   const order = { late: 0, behind: 1, ontrack: 2, open: 3, done: 4 };
   return STATE.goals
     .map((goal) => ({ goal, g: goalInfo(goal) }))

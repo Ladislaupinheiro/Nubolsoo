@@ -1,13 +1,12 @@
 /* =========================================================
    core/analysis.js — Os cálculos das Análises (e o "até hoje" que o Início e Movimentos também usam).
    Tudo conta só até hoje: o que já está registado para depois (um pagamento agendado) ainda não aconteceu.
-     Mês: para onde foi o que entrou, como acaba o mês, o que está diferente do normal, os pequenos gastos.
+     Mês: para onde foi o que entrou, como acaba o mês (o Início usa), o que está diferente do normal.
      Categoria: o mês a mês de uma categoria e em quê.
-     Ano: resumo, sobra por mês, custo de vida, quanto tempo aguentas e quanto tens no total.
+     Ano: resumo, sobra por mês, custo de vida e quanto tens no total.
    O "normal" é a média dos 3 meses anteriores (só os que já têm registos), até ao mesmo dia do mês.
    ========================================================= */
 
-import { ADJUST_CAT, SUPPORT_CAT } from './constants.js';
 import { netWorthAtMonthEnd, totalBalance } from './finance-selectors.js';
 import { daysInMonth, shiftMonth, todayISO } from './format.js';
 import { kilapeTotals } from './kilapes.js';
@@ -211,37 +210,6 @@ export function categorySubs(cat, mKey, today = todayISO(), all = ledger()) {
   return [...rows.filter((r) => r.sub).sort((a, b) => b.value - a.value), ...rows.filter((r) => !r.sub)];
 }
 
-/* ----------------------- Os pequenos gastos ----------------------- */
-export const SMALL_SPEND = 5000;
-
-/**
- * Gastos baixos (até 5.000 Kz) que se repetem no mês: a mesma descrição e categoria pelo menos 2 vezes.
- * Ficam de fora as recorrentes, os acertos e o apoio a pessoas. perMonth: ao ritmo do mês (no mês atual,
- * projetado para o mês inteiro; com menos de 7 dias ainda não se projeta).
- */
-export function smallSpends(mKey, today = todayISO(), all = ledger()) {
-  const groups = new Map();
-  monthEntries(mKey, today, all).forEach((e) => {
-    const t = e.rec;
-    if (e.src !== 'tx' || !e.spend || e.amount > SMALL_SPEND || !t.description || t.recurringId || t.kind === 'adjust' || t.category === SUPPORT_CAT || t.category === ADJUST_CAT) return;
-    const key = norm(t.description).trim() + '|' + t.category;
-    const g = groups.get(key) || { name: t.description.trim(), spell: {}, value: 0, count: 0, amounts: new Set() };
-    addName(g, t.description.trim());
-    g.value = r2(g.value + e.spend);
-    g.count++;
-    g.amounts.add(e.amount);
-    groups.set(key, g);
-  });
-  const items = [...groups.values()].filter((g) => g.count >= 2)
-    .map((g) => ({ name: g.name, value: g.value, count: g.count, same: g.amounts.size === 1 ? [...g.amounts][0] : null }))
-    .sort((a, b) => b.value - a.value);
-  const total = sumOf(items, (g) => g.value);
-  const partial = mKey === today.slice(0, 7);
-  const day = dayOf(today);
-  const perMonth = !partial ? total : day >= 7 ? Math.round(((total / day) * daysInMonth(mKey)) / 1000) * 1000 : null;
-  return { items, total, perMonth };
-}
-
 /* ----------------------- O ano ----------------------- */
 
 /** Meses de um ano até hoje: ['2026-01', …]. Um ano futuro não tem meses. */
@@ -298,13 +266,6 @@ export function costOfLiving(today = todayISO(), all = ledger()) {
   return out;
 }
 
-/** Quanto tempo aguentas sem receitas: o que tens (contas + Futuro) a dividir pelo custo do mês. */
-export function runway(today = todayISO(), all = ledger()) {
-  const cost = costOfLiving(today, all);
-  if (!cost || cost.avg <= 0) return null;
-  const have = netWorthToday(today, all);
-  return { have, cost: cost.avg, months: have > 0 ? Math.floor((have / cost.avg) * 10) / 10 : 0 };
-}
 
 /** Onde gastaste num ano: total por categoria e média por mês (pelos meses do ano com registos). */
 export function yearCategories(year, today = todayISO(), all = ledger()) {

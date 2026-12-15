@@ -1,9 +1,9 @@
 /* =========================================================
    views/bi.js — Análises: perceber o teu dinheiro e decidir. Tudo conta só até hoje, como em Movimentos.
-     Mês: para onde foi o que entrou? como vais acabar o mês? o que está diferente do normal? onde gastaste?
-          os pequenos gastos somam quanto? (no primeiro mês: o que já dá para ver e quando chega o resto)
-     Ano: como está a correr? quanto sobrou por mês? o custo de vida está a subir? quanto tempo aguentas
-          sem receitas? quanto tens no total? onde gastaste?
+     Mês: para onde foi o que entrou? o que está diferente do normal? onde gastaste?
+          (no primeiro mês: o que já dá para ver e quando chega o resto). A previsão do mês vive no Início.
+     Ano: como está a correr? quanto sobrou por mês? o custo de vida está a subir? quanto tens no total?
+          onde gastaste? (quanto tempo estás protegido é a Reserva, no Futuro).
      Categoria (tocar numa categoria): este mês face ao normal e ao plano, 12 meses e em quê.
    Cada título é a pergunta que o cartão responde; a frase no fim de cada cartão é a resposta.
    ========================================================= */
@@ -15,15 +15,15 @@ import { catColor } from '../core/finance-selectors.js';
 import { daysInMonth, formatKz, formatKzCompact, formatNum, shiftMonth, todayISO } from '../core/format.js';
 import { iconChevronLeft, iconChevronRight, iconOver } from '../core/icons.js';
 import {
-  SMALL_SPEND, categoryMonths, categorySubs, categoryWhat, compareToNormal, costOfLiving, firstMonth, monthEntries, monthLine,
-  monthForecast, peopleNet, runway, smallSpends, totalBalanceOn, yearByMonth, yearCategories, yearNetWorth
+  categoryMonths, categorySubs, categoryWhat, compareToNormal, costOfLiving, firstMonth, monthEntries, monthLine,
+  peopleNet, totalBalanceOn, yearByMonth, yearCategories, yearNetWorth
 } from '../core/analysis.js';
 import { limitsFor, variableSpend } from '../core/budget.js';
 import { billsDue, ledger } from '../core/ledger.js';
 import { personById, shortName } from '../core/people.js';
-import { maturityDays, potById, totalSavings } from '../core/savings.js';
-import { STATE, UI } from '../core/state.js';
-import { divergingColumnsHtml, lineChartHtml, stackedColumnsHtml, waterfallHtml, wireTips } from '../ui/viz.js';
+import { potById, totalSavings } from '../core/savings.js';
+import { UI } from '../core/state.js';
+import { divergingColumnsHtml, lineChartHtml, stackedColumnsHtml, wireTips } from '../ui/viz.js';
 
 const monthName = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1];
 const low = (k) => monthName(k).toLowerCase();
@@ -82,12 +82,9 @@ function renderMonth(wrap) {
   }
   const cmp = compareToNormal(mKey, today, all);
   wrap.appendChild(flowCard(mKey, flow, partial));
-  if (partial) wrap.appendChild(forecastCard(mKey, today, all));
   if (cmp) wrap.appendChild(diffCard(mKey, cmp));
   else if (partial) wrap.appendChild(soonCard(first, all, today));
   wrap.appendChild(whereCard(mKey, cmp, today, all));
-  const small = smallSpends(mKey, today, all);
-  if (small.items.length) wrap.appendChild(smallCard(mKey, small, partial));
 }
 
 /* ----------------------- Para onde foi o que entrou? ----------------------- */
@@ -148,29 +145,6 @@ function flowCard(mKey, f, partial) {
           </div>`).join('')}
       </div>
       ${ans}
-    </section>`);
-}
-
-/* ----------------------- Como vais acabar o mês? ----------------------- */
-function forecastCard(mKey, today, all) {
-  const f = monthForecast(today, all);
-  const steps = [{ label: 'Tens agora', value: f.balance, kind: 'start' }];
-  if (f.later) steps.push({ label: 'Já registado para depois de hoje', value: f.later });
-  if (f.pendingIn > 0) steps.push({ label: 'Receitas fixas por receber', value: f.pendingIn });
-  if (f.pendingOut > 0) steps.push({ label: 'Contas fixas por pagar', value: -f.pendingOut });
-  if (f.remaining > 0 && f.projVar > 0) steps.push({ label: `Dia a dia · próximos ${plural(f.remaining, 'dia', 'dias')}`, value: -f.projVar });
-  steps.push({ label: `No fim de ${low(mKey)}`, value: f.forecast, kind: 'end' });
-  const end = Math.round(f.forecast / 1000) * 1000;
-  const diff = f.forecast - f.balance;
-  const vsToday = Math.abs(diff) < Math.max(1000, Math.abs(f.balance) * 0.02) ? ', quase o mesmo que tens hoje'
-    : diff > 0 ? `, mais ${formatKz(Math.round(diff / 1000) * 1000)} do que hoje` : `, menos ${formatKz(Math.round(-diff / 1000) * 1000)} do que hoje`;
-  return el(`
-    <section class="card" aria-label="Como vais acabar o mês">
-      ${head('Como vais acabar o mês?', 'Ao ritmo de agora, nas tuas contas')}
-      ${waterfallHtml(steps, formatKz)}
-      ${f.forecast >= 0
-        ? answer(`Acabas ${low(mKey)} com cerca de <b>${formatKz(end)}</b>${vsToday}.`)
-        : answer(`Ao ritmo de agora, o dinheiro <b>não chega</b>: faltam cerca de ${formatKz(-end)}.`, true)}
     </section>`);
 }
 
@@ -293,22 +267,6 @@ function whereCard(mKey, cmp, today, all) {
     </section>`);
 }
 
-/* ----------------------- Os pequenos gastos somam quanto? ----------------------- */
-function smallCard(mKey, s, partial) {
-  const top = s.items.slice(0, 4);
-  const each = (g) => (g.same ? `${g.count} vezes · ${formatNum(g.same)} cada` : `${g.count} vezes · cerca de ${formatNum(Math.round(g.value / g.count / 100) * 100)}`);
-  const proj = s.perMonth == null ? ''
-    : partial ? ` Ao ritmo de ${low(mKey)} são cerca de <b>${formatKz(s.perMonth)} por mês</b>, ${formatKz(s.perMonth * 12)} num ano.`
-      : ` Num ano seriam cerca de ${formatKz(Math.round((s.perMonth * 12) / 1000) * 1000)}.`;
-  return el(`
-    <section class="card" aria-label="Pequenos gastos">
-      ${head('Os pequenos gastos somam quanto?', `O que repetes muitas vezes, até ${formatKz(SMALL_SPEND)} de cada vez`)}
-      <div class="an-list">
-        ${top.map((g) => `<div class="an-list__row"><span><b>${escapeHtml(g.name)}</b><small>${each(g)}</small></span><b>${formatNum(g.value)}</b></div>`).join('')}
-      </div>
-      ${answer(`${partial ? 'Até hoje' : `Em ${low(mKey)}`} <b>${formatKz(s.total)}</b>.${proj}`)}
-    </section>`);
-}
 
 /* ======================= O ano ======================= */
 
@@ -387,28 +345,6 @@ function renderYear(wrap) {
       })), ['Contas fixas', 'Dia a dia', 'Apoio a pessoas'])}
       ${answer(costAns)}
     </section>`));
-
-  // 4. Quanto tempo aguentas sem receitas?
-  const run = isNow ? runway(today, all) : null;
-  if (run) {
-    const m = run.months;
-    const scale = m > 12 ? 24 : 12;
-    const whole = Math.floor(m);
-    const big = m < 1 ? 'menos de 1' : m > 24 ? 'mais de 24' : String(whole);
-    const tone = m >= 6 ? 'is-ok' : m >= 1 ? 'is-warn' : 'is-bad';
-    const locked = STATE.savings.some((p) => (maturityDays(p) || 0) > 0);
-    wrap.appendChild(el(`
-      <section class="card" aria-label="Quanto tempo aguentas">
-        ${head('Quanto tempo aguentas sem receitas?', 'O que tens, a dividir pelo que custa o teu mês')}
-        <p class="an-big">${big} <span>${whole === 1 && m < 2 ? 'mês' : 'meses'}</span></p>
-        <div class="an-run" role="img" aria-label="${big} meses, numa escala até ${scale}; o recomendado são 6 meses">
-          <span class="an-meter ${tone}"><i style="width:${Math.min(100, (m / scale) * 100).toFixed(1)}%"></i></span>
-          <i class="an-run__mark" style="left:${((6 / scale) * 100).toFixed(1)}%"></i>
-          <span class="an-run__label" style="left:${((6 / scale) * 100).toFixed(1)}%">6 meses · o recomendado</span>
-        </div>
-        ${answer(`Com <b>${formatKz(run.have)}</b> (contas e Futuro) e um mês a custar ${formatKz(run.cost)}.${locked ? ' Parte do Futuro está a prazo: não o podes tirar todo de uma vez.' : ''}`, m < 1)}
-      </section>`));
-  }
 
   // 5. Quanto tens no total?
   const change = points.length ? points[points.length - 1].value - nw.start : 0;

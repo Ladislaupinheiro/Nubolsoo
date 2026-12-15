@@ -6,8 +6,7 @@
 
 import { MENU_TABS, PAGE_META } from '../core/constants.js';
 import { escapeHtml } from '../core/dom.js';
-import { amountsHidden } from '../core/format.js';
-import { iconChevronLeft, iconEye, iconEyeOff, iconMenu, iconSearch } from '../core/icons.js';
+import { iconChevronLeft, iconMenu, iconSearch } from '../core/icons.js';
 import { STATE, UI } from '../core/state.js';
 import { personById } from '../core/people.js';
 import { goalById, potById } from '../core/savings.js';
@@ -67,7 +66,6 @@ export function renderTopbar() {
         </div>
       </div>
       <div class="topbar__actions">
-        ${isHome ? `<button type="button" class="topbar__eye" data-action="toggle-privacy" aria-label="${amountsHidden() ? 'Mostrar valores' : 'Esconder valores'}">${amountsHidden() ? iconEyeOff : iconEye}</button>` : ''}
         ${UI.tab === 'transacoes' && !searching ? `<button type="button" class="topbar__eye" data-action="tx-search" aria-label="Pesquisar movimentos">${iconSearch}</button>` : ''}
         ${isHome ? `<button type="button" class="topbar__menu" data-action="toggle-menu" aria-label="Menu" aria-haspopup="menu" aria-expanded="false">${iconMenu}</button>` : ''}
       </div>

@@ -9,7 +9,7 @@
      dezembro" já marcado (guardar liga-o, sem duplicar); se não é mas parece repetir-se, o "Repete-se todos os meses"
      aparece à vista como recomendação (desligado: a decisão é tua).
    Editar: o que se repete (e quando), quanto já gastaste nessa categoria no mês, e as ações
-     Repetir hoje · Dividir · Ver todos.
+     Repetir hoje · Ver todos.
    Conferir: dizes quanto o banco mostra; a app compara, explica a diferença e deixa registar o que falta
      ou acertar o saldo. A conta fica marcada como conferida nesse dia (checkedAt).
    ========================================================= */
@@ -18,7 +18,7 @@ import { MONTH_NAMES, SUPPORT_CAT, UNRECORDED, adjustTx } from '../core/constant
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { accountBalance, accountById, catList, catSubs, lastUsedCategory, suggestCategory, suggestSub, txForMonth } from '../core/finance-selectors.js';
 import { formatKz, formatNum, localISO, todayISO } from '../core/format.js';
-import { iconAlert, iconCheck, iconChevronRight, iconCopy, iconHeart, iconRepeat, iconSearch, iconUsers } from '../core/icons.js';
+import { iconAlert, iconCheck, iconChevronRight, iconCopy, iconHeart, iconRepeat, iconSearch } from '../core/icons.js';
 import { balanceOn, habits } from '../core/ledger.js';
 import { personById, shortName } from '../core/people.js';
 import { nextOccurrence, ruleRhythm } from '../core/recurring.js';
@@ -365,23 +365,21 @@ function personBlock(t) {
     </button>`;
 }
 
-/** Quanto já foi nessa categoria no mês, e as ações: Repetir hoje · Dividir · Ver todos. */
+/** Quanto já foi nessa categoria no mês, e as ações: Repetir hoje · Ver todos. */
 function actionsBlock(t) {
   const month = t.date.slice(0, 7);
   const same = txForMonth(month).filter((x) => x.type === t.type && x.category === t.category);
   const total = same.reduce((s, x) => s + x.amount, 0);
   const mName = MONTH_NAMES[Number(month.slice(5, 7)) - 1].toLowerCase();
   const context = t.kind === 'adjust' ? '' : `<p class="mv-ctx">Em ${escapeHtml(t.category)} ${t.type === 'income' ? 'recebeste' : 'gastaste'} <b>${formatKz(total)}</b> em ${mName}${same.length > 1 ? `, em ${same.length} movimentos` : ''}.</p>`;
-  const canSplit = t.type === 'expense' && t.category !== SUPPORT_CAT && !t.personId && !t.recurringId && t.kind !== 'adjust';
   const q = t.description || t.category;
   return `
     ${context}
     <div class="mv-acts">
       <button type="button" class="mv-act" data-action="tx-repeat" data-id="${t.id}"><i>${iconCopy}</i>Repetir hoje</button>
-      ${canSplit ? `<button type="button" class="mv-act" data-action="tx-split" data-id="${t.id}"><i class="mv-act__sup">${iconUsers}</i>Dividir</button>` : ''}
       <button type="button" class="mv-act" data-action="tx-find" data-q="${escapeHtml(q)}"><i>${iconSearch}</i>Ver todos</button>
     </div>
-    <p class="t-foot">${canSplit ? '<b>Dividir</b> põe a parte dos outros em Pessoas, como dinheiro que vai voltar. ' : ''}<b>Ver todos</b> mostra todas as vezes de “${escapeHtml(q)}”.</p>`;
+    <p class="t-foot"><b>Ver todos</b> mostra todas as vezes de “${escapeHtml(q)}”.</p>`;
 }
 
 /* ======================= Entre contas ======================= */

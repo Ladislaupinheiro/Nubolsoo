@@ -1,32 +1,31 @@
 /* =========================================================
-   views/dashboard.js — Início. Cada cartão é uma pergunta do dia a dia, com uma frase de resposta:
-   quanto tens e se chega até ao fim do mês (herói) → o que tens de tratar → quanto podes gastar →
-   vai sobrar dinheiro este mês → como vão as metas → quanto há em cada conta → as pessoas.
-   O detalhe fica nas abas; aqui só o que pede atenção, com um toque para resolver.
+   views/dashboard.js — Início: o essencial, cada coisa num só sítio do app.
+   Quanto tens e se chega até ao fim do mês (herói: o único sítio desta previsão; "em N contas" abre as contas)
+   → o que tens de tratar (recorrentes, kilapes, aplicações a vencer, metas, saldos negativos)
+   → como vai o teu mês (a linha: entrou, saiu, sobrou, reserva, poupança, investimento e quanto podes gastar por dia).
+   O detalhe fica nas abas; cada linha abre a sua.
    ========================================================= */
 
 import { MONTH_NAMES } from '../core/constants.js';
-import { kilapeTotals } from '../core/kilapes.js';
-import { currentYear, duePeople, supportYear } from '../core/people.js';
+import { duePeople } from '../core/people.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { monthBalanceSeries } from '../core/finance-selectors.js';
-import { monthForecast, monthTotals, totalBalanceOn } from '../core/analysis.js';
+import { monthForecast, monthLine, monthTotals, totalBalanceOn } from '../core/analysis.js';
 import { balanceOn } from '../core/ledger.js';
-import { emergencyCover, goalInfo, goalWarnings, maturityDays, potValue, totalSavings } from '../core/savings.js';
-import { amountsHidden, currentMonthKey, daysInMonth, formatKz, formatKzCompact, formatNum, localISO, shiftMonth } from '../core/format.js';
+import { goalInfo, goalWarnings, maturityDays, potValue } from '../core/savings.js';
+import { currentMonthKey, daysInMonth, formatKz, formatKzCompact, formatNum, localISO, shiftMonth } from '../core/format.js';
 import { iconAlert, iconCheck, iconChevronRight, iconOver, iconShield } from '../core/icons.js';
 import { monthItems } from '../core/recurring.js';
-import { cashPlan } from '../core/rec-insights.js';
+import { cashPlan, ruleName } from '../core/rec-insights.js';
 import { backupReminderDue } from '../data-io.js';
 import { STATE } from '../core/state.js';
 import { catDotHtml, countUp } from '../ui/widgets.js';
-import { divergingColumnsHtml, heroMonthHtml, wireTips } from '../ui/viz.js';
+import { heroMonthHtml, wireTips } from '../ui/viz.js';
 import { openSheet } from '../ui/sheet.js';
 import { accountDotHtml } from './accounts.js';
 import { personAvatarHtml } from './people.js';
-import { goalRowHtml, goalsInOrder, tileHtml } from './savings.js';
+import { tileHtml } from './savings.js';
 import { budgetOverview } from '../core/budget.js';
-import { meterHtml } from './budget.js';
 
 const monthShort = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1].slice(0, 3).toLowerCase();
 const monthLow = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1].toLowerCase();
@@ -87,7 +86,7 @@ function heroEl(mKey) {
         <span>1 ${monthShort(mKey)}</span>
         ${ahead.today < dayLast ? `<span class="hero__axis-today" style="left:${((ahead.today / dayLast) * 100).toFixed(1)}%">hoje</span><span>${dayLast} ${monthShort(mKey)}</span>` : '<span>hoje</span>'}
       </div>`;
-    const fixed = ahead.bills.length ? `Ainda saem ${formatKz(ahead.billsSum)} em ${plural(ahead.bills.length, 'conta fixa', 'contas fixas')} (os pontos)` : '';
+    const fixed = ahead.bills.length ? `Ainda saem ${formatKz(ahead.billsSum)} em ${plural(ahead.bills.length, 'recorrente por pagar', 'recorrentes por pagar')} (os pontos)` : '';
     const short1 = ahead.cp && ahead.cp.accounts.find((a) => a.short > 0);
     if (ahead.today >= dayLast) {
       text = `<b>Último dia do mês.</b> Amanhã começa ${monthLow(shiftMonth(mKey, 1))}.`;
@@ -103,13 +102,13 @@ function heroEl(mKey) {
       if (ahead.anchor && ahead.low.day < ahead.anchor.day && ahead.low.value < ahead.end * 0.85) text += ` O mais baixo é dia ${ahead.low.day} (${short(ahead.low.value)}), antes de entrar ${escapeHtml(ahead.anchor.name)}.`;
     }
   } else {
-    text = 'Ainda não sabemos se chega até ao fim do mês. Regista o que gastas e as contas fixas, e esta linha passa a dizer-te.';
+    text = 'Ainda não sabemos se chega até ao fim do mês. Regista o que gastas e junta as recorrentes (salário, renda), e esta linha passa a dizer-te.';
     icon = '';
   }
 
   const hero = el(`
     <section class="hero hero--accent" aria-label="Quanto tens">
-      <div class="hero__top"><span>Quanto tens</span><span>em ${plural(nAcc, 'conta', 'contas')}</span></div>
+      <div class="hero__top"><span>Quanto tens</span><button type="button" class="hero__accs" data-action="open-accounts-sheet">em ${plural(nAcc, 'conta', 'contas')}${iconChevronRight}</button></div>
       <div class="hero__value"><span class="cur">Kz</span><span data-hero-value>${bal < 0 ? '−' : ''}${formatNum(Math.abs(bal))}</span></div>
       ${inc || exp ? `<p class="hero__sub">Este mês entrou <b>${formatNum(inc)}</b> e saiu <b>${formatNum(exp)}</b></p>` : ''}
       ${chart}
@@ -117,10 +116,8 @@ function heroEl(mKey) {
     </section>`);
 
   // O saldo "conta" até ao valor novo (na primeira abertura parte de 0; depois, do último valor mostrado).
-  if (!amountsHidden()) {
-    const from = lastHeroBalance === null ? 0 : lastHeroBalance;
-    if (from !== bal) countUp(qs('[data-hero-value]', hero), from, bal, (v) => `${v < 0 ? '−' : ''}${formatNum(Math.abs(Math.round(v)))}`);
-  }
+  const from = lastHeroBalance === null ? 0 : lastHeroBalance;
+  if (from !== bal) countUp(qs('[data-hero-value]', hero), from, bal, (v) => `${v < 0 ? '−' : ''}${formatNum(Math.abs(Math.round(v)))}`);
   lastHeroBalance = bal;
   return hero;
 }
@@ -171,6 +168,40 @@ function todoItems(mKey) {
       tone: days < 0 ? 'bad' : days <= 1 ? 'warn' : '',
       value: formatNum(due.plan ? due.plan.nextAmount : Math.abs(balance)),
       button: `<button type="button" class="btn btn-accent btn-sm" data-action="pp-settle" data-id="${p.id}" data-close-sheet>${owesMe ? 'Recebi' : 'Paguei'}</button>`
+    });
+  });
+  // Dinheiro vivo e carteiras não ficam abaixo de zero: falta registar algo. Conferir resolve.
+  STATE.accounts.forEach((a) => {
+    const bal = balanceOn(a.id);
+    if (bal >= 0 || (a.type !== 'cash' && a.type !== 'wallet')) return;
+    items.push({
+      rank: 1, days: null, kind: 'account',
+      tile: accountDotHtml(a),
+      title: escapeHtml(a.name),
+      when: 'saldo negativo: falta registar algo?',
+      tone: 'warn',
+      value: `−${formatNum(-bal)}`,
+      button: `<button type="button" class="btn btn-sm rc-soft" data-action="tx-check" data-id="${a.id}" data-close-sheet>Conferir</button>`
+    });
+  });
+  // Uma conta que fica sem dinheiro antes do fim do mês (pelas recorrentes por marcar): passar de outra que chega.
+  const cp = cashPlan();
+  if (cp) cp.accounts.filter((x) => x.short).forEach((x) => {
+    const acc = STATE.accounts.find((a) => a.id === x.id);
+    if (!acc) return;
+    const from = cp.accounts.filter((o) => o !== x && o.min >= x.short).sort((a, b) => b.min - a.min)[0]
+      || STATE.accounts.find((a) => a.id !== x.id && !cp.accounts.some((o) => o.id === a.id) && balanceOn(a.id) >= x.short);
+    const amount = Math.ceil(x.short / 100) * 100;
+    items.push({
+      rank: 1, days: x.minDay - today, kind: 'short',
+      tile: accountDotHtml(acc),
+      title: escapeHtml(acc.name),
+      when: `vão faltar ${formatNum(x.short)} a dia ${x.minDay}${x.culprit ? ` · ${escapeHtml(ruleName(x.culprit.rule))}` : ''}`,
+      tone: 'bad',
+      value: '',
+      button: from
+        ? `<button type="button" class="btn btn-accent btn-sm" data-action="rec-transfer" data-from="${from.id}" data-to="${x.id}" data-amount="${amount}" data-close-sheet>Passar</button>`
+        : `<button type="button" class="btn btn-sm rc-soft" data-action="nav-more" data-tab="contas" data-close-sheet>Ver</button>`
     });
   });
   // Aplicações a vencer (7 dias) ou vencidas há pouco
@@ -254,167 +285,36 @@ export function openTodoSheet() {
     </div>`));
 }
 
-/* ----------------------- Quanto podes gastar? ----------------------- */
-function spendCard(mKey, withSteps) {
+/* ----------------------- Como vai o teu mês? ----------------------- */
+/* A linha do mês (a mesma das Análises): entrou → saiu → sobrou → reserva, poupança e investimento, e o que
+   o plano deixa gastar por dia. Cada linha abre o ecrã onde está o detalhe. */
+const PILLAR_ROWS = [['reserve', 'Reserva'], ['saving', 'Poupança'], ['invest', 'Investimento']];
+function monthCard(mKey, withSteps) {
+  const l = monthLine(mKey);
   const o = budgetOverview(mKey);
-  if (!(o.hasPlan && o.total > 0)) {
-    if (withSteps || !STATE.transactions.length) return null; // os primeiros passos já pedem o plano
-    return el(`
-      <section class="card" aria-label="Quanto podes gastar">
-        ${head('Quanto podes gastar?', 'Faz um plano do dia a dia e dizemos quanto podes gastar por dia')}
-        <button type="button" class="btn btn-block rc-soft" data-action="nav" data-tab="orcamento">Fazer o plano</button>
-      </section>`);
-  }
-  const rank = { over: 0, ahead: 1 };
-  const risky = o.rows.filter((r) => r.limit > 0 && (r.status === 'over' || r.status === 'ahead'))
-    .sort((a, b) => rank[a.status] - rank[b.status] || (b.pct || 0) - (a.pct || 0)).slice(0, 3);
-  const total = { left: o.left, spent: o.spentAll, limit: o.total, status: o.status };
-  const pct = Math.round((o.spentAll / o.total) * 100), mPct = Math.round(o.progress * 100);
-  const over = risky.filter((r) => r.status === 'over');
-  const overTxt = over.length ? ` ${over.map((r) => escapeHtml(r.name)).join(' e ')} já ${over.length === 1 ? 'passou' : 'passaram'}.` : '';
-  let text, tone = '';
-  if (o.left < 0) {
-    tone = 'bad';
-    text = `<b>Passaste o plano</b> em ${formatKz(-o.left)}. A partir daqui, cada gasto sai do que querias guardar.`;
-  } else if (o.status === 'ahead') {
-    tone = 'warn';
-    text = `<b>Vais acima do ritmo.</b> Já gastaste ${pct}% do plano e o mês vai em ${mPct}%. Mantendo <b>${formatKz(o.perDay)} por dia</b>, acabas dentro.${overTxt}`;
-  } else {
-    tone = over.length ? 'warn' : '';
-    text = `<b>Vais bem.</b> Gastaste ${pct}% do plano e o mês vai em ${mPct}%.${overTxt}`;
-  }
+  const plan = o.hasPlan && o.total > 0;
+  if (!l.count && !plan) return null;
+  const row = (label, value, attrs, cls = '') => `
+    <button type="button" class="in-line${cls}" ${attrs}><span>${label}</span><b>${value}</b>${iconChevronRight}</button>`;
+  const signed = (v) => `${v >= 0 ? '+' : '−'}${formatNum(Math.abs(v))}`;
+  const saved = PILLAR_ROWS.filter(([k]) => l.saved[k] !== 0);
+  // Um mês normal: a média do que sobrou nos 5 meses anteriores com movimentos.
+  const past = [5, 4, 3, 2, 1].map((i) => monthTotals(shiftMonth(mKey, -i))).filter((x) => x.in || x.out).map((x) => x.left);
+  const avg = past.length ? Math.round(past.reduce((t, v) => t + v, 0) / past.length / 1000) * 1000 : null;
+  const so = l.left >= 0 ? `Até hoje sobraram <b>${formatKz(l.left)}</b>` : `Até hoje saiu mais <b>${formatKz(-l.left)}</b> do que entrou`;
+  const text = `${so}${avg != null ? `; num mês normal ${avg >= 0 ? `sobram ${formatKz(avg)}` : `faltam ${formatKz(-avg)}`}` : ''}.`;
   return el(`
-    <section class="card" aria-label="Quanto podes gastar">
-      ${head('Quanto podes gastar?', 'No dia a dia, até ao fim do mês')}
-      <p class="an-big an-big--kz${o.left < 0 ? ' rc-neg' : ''}"><span>Kz</span> ${formatNum(o.left < 0 ? 0 : o.perDay)} <small>por dia</small></p>
-      <p class="in-big-sub">${o.left < 0 ? `Passaste o plano em <b>${formatNum(-o.left)}</b>` : `Sobram <b>${formatNum(o.left)}</b> do plano para ${plural(o.daysLeft, 'dia', 'dias')}`}</p>
-      <div class="meters">
-        ${meterHtml('<b>No total</b>', total, o.progress)}
-        ${risky.map((r) => meterHtml(escapeHtml(r.name), r, o.progress, ` data-action="in-budget-cat" data-cat="${escapeHtml(r.name)}" role="button"`)).join('')}
+    <section class="card" aria-label="Como vai o teu mês">
+      ${head('Como vai o teu mês?', `Até hoje, em ${monthLow(mKey)}`)}
+      <div class="in-lines">
+        ${row('Entrou', `<span class="t-pos">+${formatNum(l.in.total)}</span>`, 'data-action="nav" data-tab="transacoes"')}
+        ${row('Saiu', `−${formatNum(l.out.total)}`, 'data-action="nav-more" data-tab="bi"')}
+        ${row('Sobrou', signed(l.left), 'data-action="nav-more" data-tab="bi"', ' in-line--sum')}
+        ${saved.map(([k, n]) => row(n, signed(l.saved[k]), 'data-action="nav" data-tab="futuro"')).join('')}
+        ${plan ? row('Podes gastar', `${formatNum(o.left < 0 ? 0 : o.perDay)} <small>por dia</small>`, 'data-action="nav" data-tab="orcamento"', o.left < 0 || o.status === 'ahead' ? ' in-line--warn' : '')
+          : !withSteps && l.count ? row('Quanto podes gastar?', '<small>faz o plano</small>', 'data-action="nav" data-tab="orcamento"') : ''}
       </div>
-      ${answer(text, tone)}
-      <button type="button" class="btn btn-block rc-soft" data-action="nav" data-tab="orcamento">Ver orçamento</button>
-    </section>`);
-}
-
-/* ----------------------- Vai sobrar dinheiro este mês? ----------------------- */
-function leftoverCard(mKey) {
-  const months = [5, 4, 3, 2, 1, 0].map((i) => shiftMonth(mKey, -i));
-  const tot = months.map((k) => monthTotals(k));
-  if (!tot.some((x) => x.in || x.out)) return null;
-  const f = monthForecast();
-  const today = Number(localISO().slice(8, 10));
-  const last = today >= daysInMonth(mKey);
-  const sofar = tot[5].left;
-  const proj = last ? sofar : Math.round(sofar + (f.forecast - f.balance));
-  const past = tot.slice(0, 5).filter((x) => x.in || x.out).map((x) => x.left);
-  const avg = past.length ? Math.round(past.reduce((s, v) => s + v, 0) / past.length) : null;
-  const rows = months.map((k, i) => {
-    const cur = i === 5;
-    const v = cur ? proj : tot[i].left;
-    const name = MONTH_NAMES[Number(k.slice(5, 7)) - 1];
-    return {
-      label: monthShort(k), value: v, current: cur, proj: cur && !last,
-      tip: cur && !last ? `${name}: até hoje ${sofar >= 0 ? 'sobrou' : 'faltou'} ${formatKz(Math.abs(sofar))}; deve acabar em ≈ ${formatKz(proj)}` : `${name}: ${v >= 0 ? 'sobrou' : 'faltou'} ${formatKz(Math.abs(v))}`
-    };
-  });
-  const so = `Até hoje ${sofar >= 0 ? `sobraram ${short(sofar)}` : `faltaram ${short(-sofar)}`}`;
-  const normal = avg != null ? ` Num mês normal ${avg >= 0 ? `sobram ${short(avg)}` : `faltam ${short(-avg)}`}.` : '';
-  let text, tone = '';
-  if (proj < 0) {
-    tone = 'bad';
-    text = `<b>Deve faltar ≈ ${short(-proj)}.</b> ${so}; com as contas por pagar e o ritmo de gastos, o mês acaba abaixo do que entrou.${normal}`;
-  } else if (avg != null && avg > 0 && proj < avg * 0.75) {
-    tone = 'warn';
-    text = `<b>Menos do que o normal.</b> ${so}; com as contas por pagar e o ritmo de gastos, deve ficar <b>≈ ${short(proj)}</b>.${normal}`;
-  } else {
-    text = `<b>Sim, ≈ ${short(proj)}.</b> ${so}.${normal}`;
-  }
-  const card = el(`
-    <section class="card" aria-label="Vai sobrar dinheiro este mês">
-      ${head('Vai sobrar dinheiro este mês?', 'O que entrou menos o que saiu, mês a mês')}
-      ${divergingColumnsHtml(rows, short, { lines: avg > 0 ? [{ value: avg, cls: 'viz-pace' }] : [] })}
-      <div class="rc-legend">${last ? '' : '<span><i class="rc-key in-key--proj"></i>como deve acabar este mês</span>'}${avg > 0 ? '<span><i class="rc-key in-key--avg"></i>um mês normal</span>' : ''}</div>
-      ${answer(text, tone)}
-      <button type="button" class="btn btn-block rc-soft" data-action="nav" data-tab="bi">Ver Análises</button>
-    </section>`);
-  return card;
-}
-
-/* ----------------------- Como vão as metas? ----------------------- */
-function goalsCard() {
-  if (!STATE.goals.length) return null;
-  const all = goalsInOrder();
-  const open = all.filter((goal) => goalInfo(goal).status !== 'done');
-  const shown = (open.length ? open : all).slice(0, 3);
-  const names = (xs) => xs.map((goal) => `<b>${escapeHtml(goal.name)}</b>`).join(' e ');
-  const by = (s) => open.filter((goal) => goalInfo(goal).status === s);
-  const behind = by('behind'), late = by('late');
-  const parts = [];
-  let tone = '';
-  if (late.length) { parts.push(`O prazo de ${names(late)} já passou.`); tone = 'warn'; }
-  if (behind.length) { parts.push(`${names(behind)} ${behind.length === 1 ? 'está atrasada' : 'estão atrasadas'}.`); tone = 'warn'; }
-  if (!late.length && !behind.length && by('ontrack').length) parts.push('As metas com prazo <b>vão a tempo</b>.');
-  const em = open.find((goal) => goal.emergency);
-  const c = em ? emergencyCover(em) : null;
-  if (c) parts.push(c.months < 3 ? `O fundo de emergência cobre ${String(c.months).replace('.', ',')} ${c.months === 1 ? 'mês' : 'meses'} de despesas: o ideal são 3 a 6.` : `O fundo de emergência já cobre ${String(c.months).replace('.', ',')} meses de despesas.`);
-  if (!open.length) parts.push('Chegaste a todas as metas. Cria a próxima no Futuro.');
-  const card = el(`
-    <section class="card" aria-label="Como vão as metas">
-      ${head('Como vão as metas?', `Guardado: <b>${formatNum(totalSavings())}</b> nas metas e aplicações`)}
-      <div class="bd-cats">${shown.map(goalRowHtml).join('')}</div>
-      ${parts.length ? answer(parts.join(' '), tone) : ''}
-      <button type="button" class="btn btn-block rc-soft" data-action="nav" data-tab="futuro">Ir ao Futuro</button>
-    </section>`);
-  return card;
-}
-
-/* ----------------------- Quanto há em cada conta? ----------------------- */
-const ACC_WORD = { bank: 'banco', wallet: 'carteira digital', cash: 'dinheiro vivo' };
-function accountsCard() {
-  const rows = STATE.accounts.map((a) => ({ a, bal: balanceOn(a.id) })).sort((x, y) => y.bal - x.bal);
-  // Dinheiro vivo e carteiras não ficam abaixo de zero: é sinal de um movimento por registar.
-  const wrong = rows.filter((r) => r.bal < 0 && (r.a.type === 'cash' || r.a.type === 'wallet'));
-  const card = el(`
-    <section class="card" aria-label="Quanto há em cada conta">
-      ${head('Quanto há em cada conta?', 'Toca numa para ver os movimentos')}
-      <div class="in-accs">
-        ${rows.map(({ a, bal }) => {
-          const bad = wrong.some((r) => r.a.id === a.id);
-          return `
-          <button type="button" class="in-acc" data-action="in-account" data-id="${a.id}">
-            ${accountDotHtml(a, 'sm')}
-            <span class="in-acc__body"><b>${escapeHtml(a.name)}</b><small${bad ? ' class="t-warn"' : ''}>${bad ? 'saldo negativo: falta registar algo?' : ACC_WORD[a.type] || 'conta'}</small></span>
-            <b class="in-acc__bal${bal < 0 ? ' t-neg' : ''}">${bal < 0 ? '−' : ''}${formatNum(Math.abs(bal))}</b>
-          </button>`;
-        }).join('')}
-      </div>
-      ${wrong.length ? `
-        ${answer(`<b>${escapeHtml(wrong[0].a.name)}</b> está negativo, e ${wrong[0].a.type === 'cash' ? 'na carteira' : 'numa carteira digital'} não pode haver menos de zero. Falta registar um levantamento ou uma entrada? Confere o saldo e a app acerta a diferença.`, 'warn')}
-        <button type="button" class="btn btn-block rc-soft" data-action="tx-check" data-id="${wrong[0].a.id}">Conferir o saldo</button>` : `
-        <button type="button" class="btn btn-block rc-soft" data-action="open-accounts-sheet">Gerir contas</button>`}
-    </section>`);
-  return card;
-}
-
-/* ----------------------- E com as pessoas? ----------------------- */
-function peopleCard() {
-  const { toMe, byMe } = kilapeTotals();
-  const sup = supportYear().total;
-  if (!toMe && !byMe && !sup) return null;
-  const tile = (l, v) => `<div><span>${l}</span><b>${formatNum(v)}</b></div>`;
-  const parts = [];
-  if (toMe || byMe) {
-    const diff = toMe - byMe;
-    parts.push(diff > 0 ? `Devem-te mais do que deves (${formatKz(diff)}).` : diff < 0 ? `Deves mais do que te devem (${formatKz(-diff)}).` : 'O que deves e o que te devem empatam.');
-  }
-  if (sup) parts.push(`Em ${currentYear()} já apoiaste com <b>${formatKz(sup)}</b>.`);
-  return el(`
-    <section class="card" aria-label="E com as pessoas">
-      ${head('E com as pessoas?', 'Kilapes e apoios')}
-      ${toMe || byMe ? `<div class="mv-tiles an-tiles">${tile('Devem-te', toMe)}${tile('Deves', byMe)}</div>` : ''}
-      ${answer(parts.join(' '))}
-      <button type="button" class="btn btn-block rc-soft" data-action="nav" data-tab="pessoas">Ver Pessoas</button>
+      ${l.count ? answer(text, l.left < 0 ? 'warn' : '') : ''}
     </section>`);
 }
 
@@ -448,14 +348,6 @@ export function renderDashboard(main) {
   wrap.appendChild(heroEl(mKey));
   if (backupReminderDue()) wrap.appendChild(backupNotice());
   const steps = firstStepsCard();
-  [
-    steps,
-    todoCard(todoItems(mKey)),
-    spendCard(mKey, !!steps),
-    leftoverCard(mKey),
-    goalsCard(),
-    accountsCard(),
-    peopleCard()
-  ].filter(Boolean).forEach((c) => wrap.appendChild(c));
+  [steps, todoCard(todoItems(mKey)), monthCard(mKey, !!steps)].filter(Boolean).forEach((c) => wrap.appendChild(c));
   qsa('[data-viz]', wrap).forEach(wireTips);
 }

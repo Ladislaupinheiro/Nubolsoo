@@ -5,7 +5,7 @@
    sua responsabilidade (SRP): interpretar a ação, não executá-la.
    ========================================================= */
 
-import { amountsHidden, currentMonthKey, formatKz, setAmountsHidden, shiftMonth } from './core/format.js';
+import { currentMonthKey, formatKz, shiftMonth } from './core/format.js';
 import { STATE, UI, emptyFilter } from './core/state.js';
 import { applyPendingUpdate, hideUpdateBanner } from './app-update.js';
 import { exportData, importDataFromFile, snoozeBackupReminder, wipeAllData } from './data-io.js';
@@ -27,7 +27,7 @@ import { openBudgetPlanSheet } from './views/budget.js';
 import { openTodoSheet } from './views/dashboard.js';
 import {
   deletePerson, openEntrySheet, openForgiveSheet, openLoanTermsSheet, openPerson, openPersonEditSheet, openRegisterSheet,
-  openRemindSheet, openSettleSheet, openSplitSheet
+  openRemindSheet, openSettleSheet
 } from './views/people.js';
 import {
   deleteGoal, deletePot, openGoal, openGoalSaveSheet, openGoalSheet, openLinkPotSheet, openPot, openPotGoalSheet,
@@ -37,6 +37,7 @@ import { loadState } from './core/state.js';
 import { subKey } from './core/ledger.js';
 import { openAccountsSheet, openAccountSheet, openAdjustInfoSheet } from './views/accounts.js';
 import { openLinkSheet, openRecurringFormSheet, openSettleOccurrenceSheet } from './views/recurring.js';
+import { openAllRulesSheet } from './views/bills.js';
 import { candidateTx, unlinkTx } from './core/rec-match.js';
 import { isOccurrencePaid, settleOccurrence, unsettleOccurrence } from './core/recurring.js';
 import { suggestionStart, suggestions } from './core/rec-insights.js';
@@ -100,6 +101,7 @@ document.addEventListener('click', async (e) => {
     window.scrollTo(0, 0);
     return;
   }
+  if (action === 'rec-all') { openAllRulesSheet(); return; }
   if (action === 'tx-unlink') {
     const tx = STATE.transactions.find((x) => x.id === t.dataset.id);
     if (!tx) return;
@@ -110,7 +112,6 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (action === 'tx-repeat') { const tx = STATE.transactions.find((x) => x.id === t.dataset.id); if (tx) repeatTransaction(tx); return; }
-  if (action === 'tx-split') { const tx = STATE.transactions.find((x) => x.id === t.dataset.id); if (tx) openSplitSheet(tx); return; }
   if (action === 'tx-check') { openCheckSheet(t.dataset.id, { from: t.dataset.from }); return; }
   if (action === 'open-transfer') {
     const tr = t.dataset.id ? STATE.transfers.find((x) => x.id === t.dataset.id) : null;
@@ -190,7 +191,6 @@ document.addEventListener('click', async (e) => {
   if (action === 'open-person') { openPerson(t.dataset.id); return; }
   if (action === 'pp-settle') { openSettleSheet(t.dataset.id); return; }
   if (action === 'pp-forgive') { openForgiveSheet(t.dataset.id); return; }
-  if (action === 'pp-split') { openSplitSheet(); return; }
   if (action === 'pp-remind') { openRemindSheet(t.dataset.id, 'remind'); return; }
   if (action === 'pp-statement') { openRemindSheet(t.dataset.id, 'statement'); return; }
   if (action === 'loan-terms') { openLoanTermsSheet(t.dataset.id); return; }
@@ -316,7 +316,6 @@ document.addEventListener('click', async (e) => {
 
   if (action === 'open-security-sheet') { openSecuritySheet(); return; }
   if (action === 'lock-now') { showLockScreen(); return; }
-  if (action === 'toggle-privacy') { setAmountsHidden(!amountsHidden()); render(); return; }
   if (action === 'open-pin-form') { openPinFormSheet(t.dataset.mode); return; }
 
   if (action === 'open-profile-sheet') { openProfileSheet(); return; }

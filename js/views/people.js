@@ -4,14 +4,13 @@
    (atrasos primeiro) → "Quanto já apoiaste?" (apoio por mês e quem mais apoiaste).
    Pessoa (#/pessoas/<id>): saldo e apoio → "Vai a tempo?" (prazos e prestações) → atalhos →
    "O que aconteceu entre vocês?" (conversa) → "Como costuma correr?" (factos do histórico).
-   Folhas: Registar (Emprestei/Pedi/Apoiei), Recebi/Paguei, Perdoar, Dividir uma conta, Lembrar/Extrato,
+   Folhas: Registar (Emprestei/Pedi/Apoiei), Recebi/Paguei, Perdoar, Lembrar/Extrato,
    lançamento, prazo de um empréstimo, contacto.
    Cores: lima = a teu favor; violeta (c7) = apoio; vermelho só para atrasos, sempre com ícone e palavra.
    ========================================================= */
 
 import { SUPPORT_CAT } from '../core/constants.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
-import { suggestCategory, catList } from '../core/finance-selectors.js';
 import { netWorthToday } from '../core/analysis.js';
 import { formatKz, formatKzCompact, localISO, monthShortLabel, shortDate, todayISO } from '../core/format.js';
 import {
@@ -33,7 +32,7 @@ import { render } from '../router.js';
 import { askConfirm, closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { divergingColumnsHtml, pctLabel, wireTips } from '../ui/viz.js';
-import { catDotHtml, emptyArtHtml, fitAmountInput } from '../ui/widgets.js';
+import { emptyArtHtml, fitAmountInput } from '../ui/widgets.js';
 import { accountChipsHtml, dateFieldHtml, photoPickerHtml, singleChoice, wireDate, wirePhoto } from './form-parts.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -90,7 +89,6 @@ export function renderPeople(main) {
   const list = el('<section class="card pp-list" aria-label="Pessoas"></section>');
   peopleRows(filter).forEach((r) => list.appendChild(el(rowHtml(r))));
   wrap.appendChild(list);
-  wrap.appendChild(el(`<p class="pp-split-link">Pagaste por várias pessoas? <button type="button" class="pp-link" data-action="pp-split">Dividir uma conta</button></p>`));
 
   const sup = supportCard();
   if (sup) wrap.appendChild(sup);
@@ -861,165 +859,6 @@ export function openForgiveSheet(personId) {
     showToast(`Perdoaste ${formatKz(v)} a ${shortName(p.name)}`);
   });
   openSheet('Perdoar o kilape?', body);
-}
-
-/* ======================= Dividir uma conta ======================= */
-
-/** Dividir uma conta. Com `fromTx` (um movimento já registado), o valor e os dados vêm dele e a tua parte
- *  passa a ser o valor desse movimento (se não entrares na divisão, o movimento sai). */
-export function openSplitSheet(fromTx = null) {
-  const people = peopleByRecent();
-  if (!people.length) {
-    openSheet('Dividir uma conta', el(`
-      <div class="stack">
-        <p class="pp-sum__txt">Primeiro adiciona as pessoas com quem dividiste. Depois escolhes aqui quem ficou a dever-te.</p>
-        <div class="sheet-actions"><button type="button" class="btn btn-accent btn-block" data-action="pp-new-person">Nova pessoa</button></div>
-      </div>`));
-    return;
-  }
-  const cats = catList('expense').filter((c) => c.name !== SUPPORT_CAT);
-  const body = el(`
-    <form class="stack" id="ppSplitForm">
-      <div>
-        <p class="t-foot center">Quanto pagaste ao todo?</p>
-        <div class="amount-field"><span class="cur">Kz</span><input type="number" inputmode="decimal" step="0.01" min="0" name="amount" placeholder="0" value="${fromTx ? fromTx.amount : ''}" required aria-label="Total em kwanzas"></div>
-      </div>
-      <div class="field"><label for="ppWhat">Pelo quê?</label><input class="input" id="ppWhat" type="text" name="what" maxlength="40" placeholder="Ex: almoço no Miradouro" value="${fromTx ? escapeHtml(fromTx.description || '') : ''}"></div>
-      <div class="field">
-        <label>Com quem?</label>
-        <div class="pp-who-grid" id="ppWho">
-          <button type="button" class="pp-who on" data-who="me" aria-pressed="true"><span class="avatar pp-av pp-av--me">Tu</span>Tu</button>
-          ${people.map((p) => `<button type="button" class="pp-who" data-who="${p.id}" aria-pressed="false">${personAvatarHtml(p)}${escapeHtml(shortName(p.name))}</button>`).join('')}
-        </div>
-      </div>
-      <div class="segmented" id="ppMode"><button type="button" class="active" data-mode="equal">Partes iguais</button><button type="button" data-mode="diff">Valores diferentes</button></div>
-      <section class="card pp-split" id="ppSplitList" aria-label="Como fica"></section>
-      <div class="field" id="ppCatField">
-        <label>A tua parte entra em</label>
-        <div class="hscroll" id="ppCat">${cats.map((c) => `<button type="button" class="chip" data-cat="${escapeHtml(c.name)}">${catDotHtml(c.name, 'expense')}${escapeHtml(c.name)}</button>`).join('')}</div>
-      </div>
-      ${STATE.accounts.length ? `<div class="field"><label>Saiu de</label><div class="hscroll" id="ppAcc">${STATE.accounts.map((a, i) => `<button type="button" class="chip${(fromTx ? a.id === fromTx.accountId : i === 0) ? ' active' : ''}" data-acc="${a.id}">${escapeHtml(a.name)}</button>`).join('')}</div></div>` : ''}
-      ${dateFieldHtml(fromTx ? fromTx.date : todayISO())}
-      <p class="pp-note" id="ppSplitNote"></p>
-      <div class="sheet-actions"><button type="submit" class="btn btn-accent btn-block">Dividir e registar</button></div>
-    </form>`);
-  const form = body;
-  fitAmountInput(form.amount);
-  wireDate(form);
-  const getAcc = STATE.accounts.length ? singleChoice(form, '#ppAcc .chip', 'acc') : () => '';
-  let catTouched = false;
-  const getCat = singleChoice(form, '#ppCat .chip', 'cat', () => { catTouched = true; render2(); });
-  let mode = 'equal';
-  const custom = {};
-
-  const selected = () => qsa('#ppWho .pp-who.on', form).map((b) => b.dataset.who);
-  const nameOf = (id) => (id === 'me' ? 'A tua parte' : (personById(id) || {}).name || '');
-  const personOf = (id) => personById(id);
-
-  function shares() {
-    const total = parseFloat(form.amount.value) || 0;
-    const who = selected();
-    if (mode === 'diff') return who.map((id) => [id, parseFloat(custom[id]) || 0]);
-    if (!who.length) return [];
-    const each = Math.floor((total / who.length) * 100) / 100;
-    const rest = r2(total - each * who.length);
-    return who.map((id, i) => [id, r2(each + (i === 0 ? rest : 0))]);
-  }
-
-  function render2() {
-    const total = parseFloat(form.amount.value) || 0;
-    const sh = shares();
-    const list = qs('#ppSplitList', form);
-    const mine = sh.find(([id]) => id === 'me');
-    const cat = getCat();
-    list.innerHTML = sh.length ? sh.map(([id, v]) => {
-      const p = id === 'me' ? null : personOf(id);
-      const av = p ? personAvatarHtml(p, 'avatar--sm') : '<span class="avatar avatar--sm pp-av pp-av--me">Tu</span>';
-      const sub = id === 'me' ? `Despesa${cat ? ` · ${escapeHtml(cat)}` : ''}` : 'Fica a dever-te';
-      const val = mode === 'diff'
-        ? `<input class="input pp-split__in" type="number" inputmode="decimal" min="0" data-share="${id}" value="${custom[id] || ''}" placeholder="0" aria-label="Parte de ${escapeHtml(nameOf(id))}">`
-        : `<b>${formatKz(v)}</b>`;
-      return `<div class="pp-split__row">${av}<span class="pp-split__body"><span>${escapeHtml(id === 'me' ? 'A tua parte' : p.name)}</span><small>${sub}</small></span>${val}</div>`;
-    }).join('') : '<p class="t-foot">Escolhe com quem dividiste.</p>';
-    qsa('[data-share]', list).forEach((inp) => inp.addEventListener('input', () => { custom[inp.dataset.share] = inp.value; note(); }));
-    qs('#ppCatField', form).classList.toggle('hidden', !mine);
-    note();
-    function note() {
-      const s = shares();
-      const sum = r2(s.reduce((a, [, v]) => a + v, 0));
-      const my = (s.find(([id]) => id === 'me') || [0, 0])[1];
-      const others = r2(sum - my);
-      const acc = accName(getAcc());
-      const n = qs('#ppSplitNote', form);
-      if (mode === 'diff' && total > 0 && Math.abs(sum - total) > 0.005) {
-        n.innerHTML = `${iconAlert}<span>As partes somam <b>${formatKz(sum)}</b>; ${sum < total ? 'faltam' : 'sobram'} <b>${formatKz(Math.abs(r2(total - sum)))}</b>.</span>`;
-        n.className = 'pp-note pp-note--warn';
-        return;
-      }
-      n.className = 'pp-note';
-      n.innerHTML = total > 0 ? `<span>Saem <b>${formatKz(total)}</b>${acc ? ` do ${escapeHtml(acc)}` : ''}. ${my ? `Só os teus <b>${formatKz(my)}</b> contam como gasto; os` : 'Os'} outros <b>${formatKz(others)}</b> voltam quando te pagarem.</span>` : '';
-    }
-  }
-
-  qs('#ppWho', form).addEventListener('click', (e) => {
-    const b = e.target.closest('.pp-who');
-    if (!b) return;
-    b.classList.toggle('on');
-    b.setAttribute('aria-pressed', b.classList.contains('on'));
-    render2();
-  });
-  qsa('#ppMode button', form).forEach((b) => b.addEventListener('click', () => {
-    mode = b.dataset.mode;
-    qsa('#ppMode button', form).forEach((x) => x.classList.toggle('active', x === b));
-    if (mode === 'diff') shares().forEach(([id, v]) => { if (custom[id] === undefined) custom[id] = ''; });
-    render2();
-  }));
-  const pickCat = () => {
-    if (fromTx && !catTouched) { catTouched = true; qsa('#ppCat .chip', form).forEach((c) => c.classList.toggle('active', c.dataset.cat === fromTx.category)); }
-    if (catTouched) return;
-    const guess = suggestCategory(form.what.value, 'expense');
-    const name = guess && guess !== SUPPORT_CAT ? guess : 'Alimentação';
-    qsa('#ppCat .chip', form).forEach((c) => c.classList.toggle('active', c.dataset.cat === name));
-    if (!qs('#ppCat .chip.active', form)) { const c = qs('#ppCat .chip', form); if (c) c.classList.add('active'); }
-  };
-  form.what.addEventListener('input', () => { pickCat(); render2(); });
-  form.amount.addEventListener('input', render2);
-  qsa('#ppAcc .chip', form).forEach((c) => c.addEventListener('click', render2));
-  pickCat();
-  render2();
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const total = parseFloat(form.amount.value) || 0;
-    if (total <= 0) { showToast('Indica o total', 'warn'); form.amount.focus(); return; }
-    const sh = shares().filter(([, v]) => v > 0);
-    if (!sh.some(([id]) => id !== 'me')) { showToast('Escolhe com quem dividiste', 'warn'); return; }
-    const sum = r2(sh.reduce((a, [, v]) => a + v, 0));
-    if (Math.abs(sum - total) > 0.005) { showToast('As partes têm de somar o total', 'warn'); return; }
-    const what = form.what.value.trim();
-    const date = form.date.value || todayISO();
-    const accountId = getAcc() || (STATE.accounts[0] && STATE.accounts[0].id) || null;
-    for (const [id, v] of sh) {
-      if (id === 'me') {
-        await DB.put('transactions', { ...(fromTx || {}), id: fromTx ? fromTx.id : DB.uid(), type: 'expense', category: getCat() || 'Outros', amount: v, description: what, date, accountId });
-        continue;
-      }
-      await DB.put('kilapes', { id: DB.uid(), personId: id, kind: 'lend', amount: v, date, accountId, note: what, createdAt: new Date().toISOString() });
-    }
-    if (fromTx && !sh.some(([id]) => id === 'me')) await DB.delete('transactions', fromTx.id);
-    await loadState();
-    closeSheet();
-    if (!fromTx) {
-      UI.tab = 'pessoas';
-      UI.personId = null;
-      history.pushState(null, '', '#/pessoas');
-    }
-    render();
-    const n = sh.filter(([id]) => id !== 'me').length;
-    showToast(`Dividido: ${plural(n, 'pessoa fica', 'pessoas ficam')} a dever-te`);
-  });
-  openSheet(fromTx ? 'Dividir este movimento' : 'Dividir uma conta', body);
-  setTimeout(() => form.amount.focus(), 320);
 }
 
 /* ======================= Lembrar / Extrato ======================= */
