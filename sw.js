@@ -1,7 +1,7 @@
 /* =========================================================
    sw.js — Service Worker (cache-first, app shell offline)
    ========================================================= */
-const CACHE_NAME = 'nubolso-v62';
+const CACHE_NAME = 'nubolso-v64';
 const APP_SHELL = [
   './',
   './index.html',

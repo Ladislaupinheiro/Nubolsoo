@@ -155,9 +155,9 @@ export function goalReachedMoveId(goal) {
 export function avgMonthlyExpense() {
   const cur = currentMonthKey();
   const totals = [1, 2, 3].map((n) => shiftMonth(cur, -n)).map((k) => STATE.transactions
-    .filter((t) => t.type === 'expense' && t.date.slice(0, 7) === k).reduce((s, t) => s + t.amount, 0)).filter((v) => v > 0);
+    .filter((t) => t.type === 'expense' && t.kind !== 'adjust' && t.date.slice(0, 7) === k).reduce((s, t) => s + t.amount, 0)).filter((v) => v > 0);
   if (totals.length) return Math.round(totals.reduce((s, v) => s + v, 0) / totals.length);
-  return Math.round(STATE.transactions.filter((t) => t.type === 'expense' && t.date.slice(0, 7) === cur).reduce((s, t) => s + t.amount, 0));
+  return Math.round(STATE.transactions.filter((t) => t.type === 'expense' && t.kind !== 'adjust' && t.date.slice(0, 7) === cur).reduce((s, t) => s + t.amount, 0));
 }
 
 /* ----------------------- Avisos: o prazo da meta escolhe o veículo ----------------------- */

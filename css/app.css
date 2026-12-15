@@ -1533,17 +1533,9 @@ section.card[role='button']:active { transform: scale(0.99); }
 .onb__progress i.on { background: var(--accent-line); }
 
 /* Acertar saldo */
-.acc-today { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: 12px 14px; border-radius: var(--r-md, 14px); background: var(--sheet-field); }
-.acc-today span { display: block; font-size: var(--fs-cap); font-weight: 600; color: var(--text-3); }
-.acc-today b { font-size: var(--fs-callout); font-weight: 800; letter-spacing: -0.01em; }
-.acc-today b.is-bad { color: var(--neg); }
-.adj-now { font-size: var(--fs-sub); font-weight: 600; color: var(--text-2); }
-.adj-now b { font-weight: 800; color: var(--text); }
-.adj-info__amount { font-size: 40px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
 
 /* Categoria: porque foi escolhida */
 .cat-why { font-weight: 600; color: var(--accent-text); }
-.acc-today .btn { background: var(--accent-soft); color: var(--accent-text); font-weight: 800; }
 
 /* Recorrente — o essencial à vista, o resto resumido em "Mais opções" */
 .rec-when { display: block; margin-top: 6px; font-size: var(--fs-foot); color: var(--text-2); }
@@ -2039,3 +2031,22 @@ path.viz-s3, .viz-legend i.viz-s3 { fill: var(--sup); background: var(--sup); }
 .sub-edit__del { flex: 0 0 36px; height: 36px; border-radius: 50%; background: var(--sheet-field); color: var(--text-2); font-size: 20px; line-height: 1; }
 .sub-add { display: flex; gap: 8px; margin-top: 8px; }
 .sub-add .input { flex: 1; min-width: 0; min-height: 44px; }
+
+/* Conferir e acertar o saldo */
+.acc-bal { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: 14px 16px; border-radius: var(--r-md, 14px); background: var(--sheet-field); }
+.acc-bal__txt span { display: block; font-size: var(--fs-cap); font-weight: 600; color: var(--text-3); }
+.acc-bal__txt b { display: block; font-size: var(--fs-callout); font-weight: 800; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.acc-bal__txt b.is-bad { color: var(--neg); }
+.acc-bal__txt small { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; font-size: var(--fs-cap); font-weight: 700; color: var(--text-3); }
+.acc-bal__txt small svg { width: 13px; height: 13px; stroke-width: 2.6; color: var(--pos); }
+.acc-bal__btn { flex: 0 0 auto; font-weight: 800; }
+.ck-opts { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.ck-opt { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 12px 14px; border-radius: 14px; border: 1.5px solid transparent; background: var(--sheet-field); text-align: left; color: var(--text); }
+.ck-opt b { font-size: var(--fs-sub); font-weight: 800; }
+.ck-opt span { font-size: var(--fs-foot); font-weight: 600; color: var(--text-2); line-height: 1.4; }
+.ck-opt.is-on { border-color: var(--accent-line); background: var(--accent-soft); }
+.ck-cat { margin-top: 12px; }
+.ck-exact { display: block; margin: 4px auto 0; font-size: var(--fs-foot); }
+#ckDate { margin-top: -4px; }
+.mv-ok { display: inline-flex; vertical-align: -2px; margin-right: 3px; color: var(--pos); }
+.mv-ok svg { width: 12px; height: 12px; stroke-width: 2.8; }

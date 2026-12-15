@@ -3,11 +3,13 @@
    (Kilapes, Futuro): chips de conta, escolha única em chips e campo de data com atalhos.
    ========================================================= */
 
+import { MONTH_NAMES } from '../core/constants.js';
 import { escapeHtml, qs, qsa } from '../core/dom.js';
 import { iconCamera } from '../core/icons.js';
 import { localISO, todayISO } from '../core/format.js';
-import { allTags, normTag } from '../core/finance-selectors.js';
+import { allTags, normTag, reconciledAccount } from '../core/finance-selectors.js';
 import { STATE } from '../core/state.js';
+import { askConfirm } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { avatarHtml, fileToResizedDataUrl } from '../ui/widgets.js';
 import { accountDotHtml } from './accounts.js';
@@ -149,4 +151,36 @@ export function wireTags(root, initial = [], onChange = () => {}) {
   sugs.addEventListener('click', (e) => { const b = e.target.closest('[data-add]'); if (b) add(b.dataset.add); });
   draw();
   return { get: () => [...tags] };
+}
+
+/* ----------------------- Saldos conferidos ----------------------- */
+const dayMonth = (iso) => `${Number(iso.slice(8, 10))} ${MONTH_NAMES[Number(iso.slice(5, 7)) - 1].slice(0, 3).toLowerCase()}`;
+
+/**
+ * Antes de mexer no dinheiro de dias já conferidos: `moves` = [{ accountId, date }] (o antes e o depois do movimento).
+ * Sem contas conferidas nesses dias, segue (true). Senão pergunta; se continuares, essas contas deixam de estar
+ * conferidas (o saldo conferido deixa de bater) e devolve true. Cancelar devolve false.
+ */
+export async function confirmReconciled(moves) {
+  const hit = reconciledHits(moves);
+  if (!hit.length) return true;
+  const ok = await askConfirm(`O saldo de ${hitNames(hit)} foi conferido${hitWhen(hit)}.`, 'Continuar', false,
+    'Isto muda um dia que já conferiste, e o saldo conferido deixa de bater. Se continuares, a conta deixa de estar conferida; podes conferir outra vez a seguir.');
+  if (!ok) return false;
+  await clearReconciled(hit);
+  return true;
+}
+
+/** As contas conferidas em algum dos `moves` (sem repetir). */
+export function reconciledHits(moves) {
+  const hit = [];
+  moves.forEach((m) => { const a = reconciledAccount(m.accountId, m.date); if (a && !hit.includes(a)) hit.push(a); });
+  return hit;
+}
+const hitNames = (hit) => hit.map((a) => `<b>${escapeHtml(a.name)}</b>`).join(' e ');
+const hitWhen = (hit) => (hit.length === 1 ? ` a ${dayMonth(hit[0].checkedAt)}` : '');
+/** Frase para juntar a outra confirmação (ex.: eliminar), quando mexe em dias conferidos. */
+export const reconciledNote = (hit) => (hit.length ? ` O saldo de ${hitNames(hit)} foi conferido${hitWhen(hit)} e deixa de bater: a conta deixa de estar conferida.` : '');
+export async function clearReconciled(hit) {
+  for (const a of hit) { const rest = { ...a }; delete rest.checkedAt; await DB.put('accounts', rest); }
 }

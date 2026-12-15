@@ -121,8 +121,17 @@ function movedCash(accountId, untilISO) {
   return savingsCash(accountId, untilISO) + kilapeCash(accountId, untilISO);
 }
 
-/** Acertos de saldo: movimentos (receita ou despesa "Acerto de saldo") com kind 'adjust'. Contam em tudo. */
+/** Acertos de saldo (kind 'adjust'): mexem no saldo, mas não são receita nem despesa. */
 export const isAdjust = (t) => t.kind === 'adjust';
+
+/**
+ * A conta, se o dia `date` já estiver dentro do que foi conferido nela (até checkedAt, inclusive): mexer num
+ * movimento desse dia ou de antes faz o saldo conferido deixar de bater. Senão, null.
+ */
+export function reconciledAccount(accountId, date) {
+  const a = STATE.accounts.find((x) => x.id === accountId);
+  return a && a.checkedAt && date && date <= a.checkedAt ? a : null;
+}
 
 /** Saldo de uma conta: saldo inicial + lançamentos + transferências recebidas − enviadas. */
 export function accountBalance(id) {

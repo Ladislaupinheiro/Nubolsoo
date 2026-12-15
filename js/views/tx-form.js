@@ -11,10 +11,10 @@
      ou acertar o saldo. A conta fica marcada como conferida nesse dia (checkedAt).
    ========================================================= */
 
-import { MONTH_NAMES, SUPPORT_CAT, adjustTx } from '../core/constants.js';
+import { MONTH_NAMES, SUPPORT_CAT, UNRECORDED, adjustTx } from '../core/constants.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { accountBalance, accountById, catList, catSubs, lastUsedCategory, suggestCategory, suggestSub, txForMonth } from '../core/finance-selectors.js';
-import { formatKz, formatNum, todayISO } from '../core/format.js';
+import { formatKz, formatNum, localISO, todayISO } from '../core/format.js';
 import { iconAlert, iconCheck, iconChevronRight, iconCopy, iconHeart, iconRepeat, iconSearch, iconUsers } from '../core/icons.js';
 import { balanceOn, habits } from '../core/ledger.js';
 import { personById, shortName } from '../core/people.js';
@@ -26,7 +26,7 @@ import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { catDotHtml, fitAmountInput } from '../ui/widgets.js';
 import { accountDotHtml, openAccountsSheet } from './accounts.js';
-import { dateFieldHtml, noteFieldHtml, singleChoice, tagFieldHtml, wireDate, wireTags } from './form-parts.js';
+import { confirmReconciled, dateFieldHtml, noteFieldHtml, singleChoice, tagFieldHtml, wireDate, wireTags } from './form-parts.js';
 import { ensureSupportCat, peopleByRecent, personAvatarHtml } from './people.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -259,6 +259,9 @@ export function openTransactionSheet(existing, forcedType, draft) {
       accountId: getAcc() || accId
     };
     if (!record.amount || record.amount <= 0) { showToast('Indica um valor válido', 'warn'); form.amount.focus(); return; }
+    // Só o que mexe no saldo (valor, tipo, conta ou dia) pode desacertar um dia já conferido.
+    const moved = !existing || existing.amount !== record.amount || existing.type !== record.type || existing.accountId !== record.accountId || existing.date !== record.date;
+    if (moved && !(await confirmReconciled([...(existing && !existing.offBook ? [{ accountId: existing.accountId, date: existing.date }] : []), { accountId: record.accountId, date: record.date }]))) return;
     const note = form.note.value.trim();
     if (note) record.note = note; else delete record.note;
     if (forId) { await ensureSupportCat(); record.category = SUPPORT_CAT; record.personId = forId; }
@@ -415,6 +418,11 @@ export function openTransferSheet(existing = null, opts = {}) {
     const from = getFrom(), to = getTo();
     if (!from || !to || from === to) { showToast('Escolhe duas contas diferentes', 'warn'); return; }
     if (!amount || amount <= 0) { showToast('Indica um valor válido', 'warn'); return; }
+    const date = form.date.value || todayISO();
+    const moved = !existing || existing.amount !== amount || existing.fromId !== from || existing.toId !== to || existing.date !== date;
+    const touched = [from, to].map((id) => ({ accountId: id, date }));
+    if (existing) [existing.fromId, existing.toId].forEach((id) => touched.push({ accountId: id, date: existing.date }));
+    if (moved && !(await confirmReconciled(touched))) return;
     await DB.put('transfers', {
       ...(existing || {}), id: existing ? existing.id : DB.uid(), fromId: from, toId: to, amount,
       date: form.date.value || todayISO(), note: form.note.value.trim(), createdAt: existing && existing.createdAt ? existing.createdAt : new Date().toISOString()
@@ -430,84 +438,164 @@ export function openTransferSheet(existing = null, opts = {}) {
 }
 
 /* ======================= Conferir com o banco ======================= */
+/* Como uma reconciliação de verdade: confere-se a uma data (hoje ou a do extrato), diz-se o que foi a diferença
+   (um gasto ou uma receita que não registaste, que contam nas análises, ou só um engano, que fica como acerto
+   neutro) e a conta fica conferida até esse dia. Mexer depois num dia conferido avisa (confirmReconciled). */
 const CHECK_COPY = {
-  bank: { q: 'Quanto diz o banco agora?', hint: 'Vê no Multicaixa Express, na app do banco ou no último extrato.', there: 'No banco', more: 'O banco tem mais' },
-  wallet: { q: 'Quanto diz a carteira digital?', hint: 'Abre a app da carteira e vê o saldo.', there: 'Na carteira', more: 'A carteira tem mais' },
-  cash: { q: 'Quanto dinheiro tens contigo?', hint: 'Conta as notas e as moedas.', there: 'Contigo', more: 'Tens mais' }
+  bank: { q: 'Quanto diz o banco?', hint: 'Vê no Multicaixa Express, na app do banco ou no extrato.', there: 'No banco' },
+  wallet: { q: 'Quanto diz a carteira digital?', hint: 'Abre a app da carteira e vê o saldo.', there: 'Na carteira' },
+  cash: { q: 'Quanto dinheiro tens contigo?', hint: 'Conta as notas e as moedas.', there: 'Contigo' }
 };
 const CAUSES = {
   up: ['Uma entrada que não registaste: um pagamento que te fizeram, uma devolução.', 'Uma despesa registada nesta conta que saiu de outra.', 'Juros ou um estorno.'],
   down: ['Uma despesa que não registaste: uma compra, um levantamento, uma taxa.', 'Uma receita registada nesta conta que entrou noutra.', 'Uma comissão ou um imposto do banco.']
 };
+const lastMonthEnd = () => { const n = new Date(); return localISO(new Date(n.getFullYear(), n.getMonth(), 0)); };
 
-/** Comparar o saldo da app com o real. `opts.from === 'accounts'`: volta à folha das contas no fim. */
+/** Garante a categoria (do tipo certo) onde entra o que não foi registado; devolve o nome. */
+async function ensureCat(name, type) {
+  if (!STATE.categories.some((c) => c.type === type && c.name === name)) await DB.put('categories', { id: DB.uid(), name, type, color: 'c0' });
+  return name;
+}
+
+/** Conferir o saldo de uma conta com o real. `opts.from === 'accounts'`: volta à folha das contas no fim. */
 export function openCheckSheet(accountId, opts = {}) {
   const acc = accountById(accountId);
   if (!acc) return;
   const c = CHECK_COPY[acc.type] || CHECK_COPY.bank;
-  const bal = balanceOn(acc.id); // o banco ainda não tem o que está registado para depois de hoje
+  const today = todayISO();
+  const eom = lastMonthEnd();
+  let date = today;
+  let bal = balanceOn(acc.id, date); // o real ainda não tem o que está registado para depois desse dia
+  let realTouched = false, syncing = false;
+  let choice = '';
   const body = el(`
     <form class="stack" id="checkForm">
-      <p class="t-sub center"><label for="ckReal">${c.q}</label></p>
+      <p class="t-sub center"><label for="ckReal" id="ckQ">${c.q}</label></p>
       <div class="amount-field"><span class="cur">Kz</span><input id="ckReal" type="number" inputmode="decimal" step="0.01" name="real" value="${bal}" required></div>
-      <p class="t-foot center">${c.hint}</p>
+      <div class="chip-group center-row" id="ckDate">
+        <button type="button" class="chip active" data-d="${today}" aria-pressed="true">Hoje</button>
+        <button type="button" class="chip" data-d="${eom}" aria-pressed="false">Fim de ${MONTH_NAMES[Number(eom.slice(5, 7)) - 1].toLowerCase()}</button>
+        <button type="button" class="chip" data-d="pick" aria-pressed="false">Outro dia</button>
+      </div>
+      <input class="input hidden" type="date" name="date" max="${today}" value="${today}" aria-label="Dia do saldo">
+      <p class="t-foot center" id="ckHint">${c.hint}</p>
       <section class="mv-cmp" aria-live="polite">
-        <div><span>Na app</span><b>${formatKz(bal)}</b></div>
+        <div><span id="ckAppL">Na app</span><b id="ckApp"></b></div>
         <div><span>${c.there}</span><b id="ckThere"></b></div>
         <div class="mv-cmp__diff" id="ckDiff"></div>
       </section>
-      <div id="ckWhy"></div>
+      <div id="ckWhat"></div>
       <div class="sheet-actions" id="ckActs"></div>
       <p class="t-foot center" id="ckFoot"></p>
+      <details class="kp-more hidden" id="ckWhyBox"><summary>Porque pode não bater?</summary><div id="ckWhy"></div></details>
     </form>`);
   const form = body;
   fitAmountInput(form.real);
+  const day = (iso) => (iso === today ? 'hoje' : `a ${short(iso)}`);
   const diffOf = () => { const v = parseFloat(form.real.value); return Number.isFinite(v) ? r2(v - bal) : null; };
+  const catOf = () => { const a = qs('#ckCats .chip.active', body); return a ? a.dataset.cat : 'Outros'; };
+
+  function drawWhat(diff) {
+    const up = diff > 0;
+    const kind = up ? 'income' : 'expense';
+    const opt = (k, t, s) => `<button type="button" class="ck-opt${choice === k ? ' is-on' : ''}" data-ck-opt="${k}" aria-pressed="${choice === k}"><b>${t}</b><span>${s}</span></button>`;
+    const cats = catList(kind).filter((x) => x.name !== SUPPORT_CAT);
+    const hasOutros = cats.some((x) => x.name === 'Outros');
+    const cur = qs('#ckCats .chip.active', body);
+    const sel = cur && cur.dataset.kind === kind ? cur.dataset.cat : 'Outros';
+    qs('#ckWhat', body).innerHTML = `
+      <h3 class="mv-q">O que foi?</h3>
+      <div class="ck-opts">
+        ${up ? opt('income', 'Recebi e não registei', 'Entra como receita e conta nas análises.') : opt('expense', 'Gastei e não registei', 'Entra como gasto e conta nas análises.')}
+        ${opt('fix', 'Só corrigir o saldo', 'Foi um engano a registar. Não conta como receita nem despesa.')}
+      </div>
+      ${choice !== 'fix' ? `<div class="field ck-cat"><label>Em que categoria? <span class="opt">· se não sabes, fica em Outros</span></label>
+        <div class="hscroll" id="ckCats">${(hasOutros ? [] : ['Outros']).map((n) => `<button type="button" class="chip${sel === n ? ' active' : ''}" data-cat="${n}" data-kind="${kind}">${n}</button>`).join('')}${cats.map((x) => `<button type="button" class="chip${sel === x.name ? ' active' : ''}" data-cat="${escapeHtml(x.name)}" data-kind="${kind}">${catDotHtml(x.name, kind)}${escapeHtml(x.name)}</button>`).join('')}</div>
+      </div>` : ''}`;
+  }
+
   const update = () => {
     const diff = diffOf();
-    const real = diff === null ? null : bal + diff;
+    const real = diff === null ? null : r2(bal + diff);
+    qs('#ckApp', body).textContent = formatKz(bal);
+    qs('#ckAppL', body).textContent = date === today ? 'Na app' : `Na app a ${short(date)}`;
     qs('#ckThere', body).textContent = real === null ? '—' : formatKz(real);
-    const why = qs('#ckWhy', body), acts = qs('#ckActs', body), foot = qs('#ckFoot', body), line = qs('#ckDiff', body);
+    const acts = qs('#ckActs', body), foot = qs('#ckFoot', body), line = qs('#ckDiff', body), whyBox = qs('#ckWhyBox', body);
     if (!diff) {
       line.className = 'mv-cmp__diff is-ok';
       line.innerHTML = `<span>${iconCheck}Bate certo</span>`;
-      why.innerHTML = '';
+      qs('#ckWhat', body).innerHTML = '';
+      whyBox.classList.add('hidden');
       acts.innerHTML = '<button type="submit" class="btn btn-accent btn-block">Marcar como conferido</button>';
-      foot.textContent = `${acc.name} fica conferido hoje, ${short(todayISO())}.`;
+      foot.textContent = `${acc.name} fica conferido até ${date === today ? 'hoje' : short(date)}.`;
       return;
     }
     const up = diff > 0;
+    // A sugestão: falta dinheiro no Dinheiro ou na carteira → quase sempre um gasto esquecido; no banco, ou a sobrar, só corrigir.
+    if (!choice || (choice === 'expense' && up) || (choice === 'income' && !up)) choice = !up && acc.type !== 'bank' ? 'expense' : 'fix';
     line.className = 'mv-cmp__diff';
-    line.innerHTML = `<span>${up ? c.more : 'A app tem mais'}</span><b>${formatKz(Math.abs(diff))}</b>`;
-    why.innerHTML = `
-      <h3 class="mv-q">O que pode ser?</h3>
-      <ul class="mv-why">${CAUSES[up ? 'up' : 'down'].map((t) => `<li>${t}</li>`).join('')}</ul>
+    line.innerHTML = `<span>${up ? 'Sobra em relação à app' : 'Falta em relação à app'}</span><b>${formatKz(Math.abs(diff))}</b>`;
+    drawWhat(diff);
+    whyBox.classList.remove('hidden');
+    qs('#ckWhy', body).innerHTML = `<ul class="mv-why">${CAUSES[up ? 'up' : 'down'].map((t) => `<li>${t}</li>`).join('')}</ul>
       <p class="t-foot">Para a encontrar, abre ${escapeHtml(acc.name)} em Movimentos e compara o <b>fica</b> de cada movimento com o extrato.</p>`;
     acts.innerHTML = `
-      <button type="button" class="btn btn-accent btn-block" data-ck="register">Registar o que falta</button>
-      <button type="submit" class="btn btn-block">Acertar ${formatKz(Math.abs(diff))}</button>`;
-    foot.textContent = `O acerto entra como ${up ? 'receita' : 'despesa'} “Acerto de saldo” e fica no histórico. ${acc.name} fica conferido hoje.`;
+      <button type="submit" class="btn btn-accent btn-block">Acertar para ${formatKz(real)}</button>
+      <button type="button" class="pp-link ck-exact" data-ck="register">Sei exatamente o que foi: registar com detalhe</button>`;
+    foot.innerHTML = choice === 'fix'
+      ? `Entra um acerto de ${up ? '+' : '−'}${formatKz(Math.abs(diff))} ${day(date)}: mexe no saldo, mas não conta como receita nem despesa.`
+      : `Entra ${up ? 'uma receita' : 'um gasto'} de ${formatKz(Math.abs(diff))} ${day(date)}, em ${escapeHtml(catOf())}. Depois podes abri-lo e dizer o que foi.`;
   };
-  form.real.addEventListener('input', update);
-  update();
+
+  const setDate = (d) => {
+    date = d;
+    bal = balanceOn(acc.id, date);
+    if (!realTouched) { syncing = true; form.real.value = bal; form.real.dispatchEvent(new Event('input')); syncing = false; }
+    qs('#ckQ', body).textContent = date === today ? c.q : `Quanto tinhas em ${acc.name} no fim de ${short(date)}?`;
+    update();
+  };
+  qsa('#ckDate .chip', body).forEach((b) => b.addEventListener('click', () => {
+    qsa('#ckDate .chip', body).forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', x === b); });
+    form.date.classList.toggle('hidden', b.dataset.d !== 'pick');
+    if (b.dataset.d === 'pick') { form.date.focus(); return; }
+    setDate(b.dataset.d);
+  }));
+  form.date.addEventListener('input', () => { if (form.date.value) setDate(form.date.value > today ? today : form.date.value); });
+  form.real.addEventListener('input', () => { if (!syncing) realTouched = true; update(); });
   body.addEventListener('click', (e) => {
+    const o = e.target.closest('[data-ck-opt]');
+    if (o) { choice = o.dataset.ckOpt; update(); return; }
+    const cat = e.target.closest('#ckCats .chip');
+    if (cat) { qsa('#ckCats .chip', body).forEach((x) => x.classList.toggle('active', x === cat)); update(); return; }
     if (!e.target.closest('[data-ck="register"]')) return;
     const diff = diffOf();
     if (!diff) return;
-    openTransactionSheet(null, diff > 0 ? 'income' : 'expense', { amount: Math.abs(diff), accountId: acc.id });
+    openTransactionSheet(null, diff > 0 ? 'income' : 'expense', { amount: Math.abs(diff), accountId: acc.id, date });
   });
+  update();
+
   body.addEventListener('submit', async (e) => {
     e.preventDefault();
     const diff = diffOf();
     if (diff === null) { showToast('Indica o valor', 'warn'); return; }
-    const today = todayISO();
-    if (diff) await DB.put('transactions', adjustTx(DB.uid(), acc.id, diff, today));
-    await DB.put('accounts', { ...acc, checkedAt: today });
+    // Conferir um dia anterior ao já conferido, com diferença, muda esse saldo: avisa e a conta fica conferida até este dia.
+    if (diff && acc.checkedAt && date < acc.checkedAt && !(await confirmReconciled([{ accountId: acc.id, date }]))) return;
+    if (diff) {
+      if (choice === 'fix') await DB.put('transactions', adjustTx(DB.uid(), acc.id, diff, date));
+      else {
+        const type = diff > 0 ? 'income' : 'expense';
+        await DB.put('transactions', { id: DB.uid(), type, amount: Math.abs(diff), category: await ensureCat(catOf(), type), description: UNRECORDED[type], date, accountId: acc.id });
+      }
+    }
+    const fresh = accountById(acc.id) || acc; // confirmReconciled pode ter tirado o conferido
+    const checkedAt = !diff && fresh.checkedAt && fresh.checkedAt > date ? fresh.checkedAt : date;
+    await DB.put('accounts', { ...fresh, checkedAt });
     await loadState();
     closeSheet();
     if (opts.from === 'accounts') openAccountsSheet();
     render();
-    showToast(diff ? 'Saldo acertado e conferido' : `${acc.name} conferido`);
+    showToast(!diff ? `${acc.name} conferido` : choice === 'fix' ? 'Saldo acertado e conferido' : `${diff > 0 ? 'Receita' : 'Gasto'} registado e conta conferida`);
   });
   openSheet(`Conferir ${escapeHtml(acc.name)}`, body);
   setTimeout(() => { form.real.focus(); form.real.select(); }, 120);

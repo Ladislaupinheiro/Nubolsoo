@@ -5,7 +5,7 @@
    Uma conta: o saldo agora, como andou no mês, "Conferir com o banco" e, em cada movimento, com quanto ficou.
    Pesquisa: responde "quanto gasto em…?" (total, média por mês, barras por mês) e lista por mês.
      "#etiqueta" procura só nas etiquetas; sem texto, mostra as tuas etiquetas e os habituais.
-   Transferências, poupanças e kilapes aparecem a cinzento: mexem nas contas, mas não são gasto nem receita.
+   Transferências, poupanças, kilapes e acertos aparecem a cinzento: mexem nas contas, mas não são gasto nem receita.
    ========================================================= */
 
 import { MONTH_NAMES } from '../core/constants.js';
@@ -125,10 +125,15 @@ function entryRow(e, accountId, withDate = false, q = '') {
   const v = entryView(e, accountId);
   let amount;
   if (accountId) {
-    // Numa conta: o efeito no saldo e com quanto a conta ficou (para comparar com o extrato).
+    // Numa conta: o efeito no saldo e com quanto a conta ficou (para comparar com o extrato). ✓ = dia já conferido.
+    const acc = accountById(accountId);
+    const ok = acc && acc.checkedAt && e.date <= acc.checkedAt ? `<i class="mv-ok" aria-label="conferido">${iconCheck}</i>` : '';
     amount = e.cash === 0
       ? `<span class="list-item__amount mv-amt mv-amt--muted">${formatNum(e.amount)}<small>não mexeu no saldo</small></span>`
-      : `<span class="list-item__amount mv-amt${e.cash > 0 ? ' pos' : ''}">${e.cash > 0 ? '+' : '−'}${formatNum(Math.abs(e.cash))}<small>fica ${formatNum(e.after)}</small></span>`;
+      : `<span class="list-item__amount mv-amt${e.cash > 0 ? ' pos' : ''}">${e.cash > 0 ? '+' : '−'}${formatNum(Math.abs(e.cash))}<small>${ok}fica ${formatNum(e.after)}</small></span>`;
+  } else if (e.kind === 'adjust') {
+    // Um acerto mexe no saldo, mas não é gasto nem receita: fica a cinzento, como as transferências.
+    amount = `<span class="list-item__amount mv-amt mv-amt--muted">${e.cash > 0 ? '+' : '−'}${formatNum(e.amount)}<small>acerto do saldo</small></span>`;
   } else if (e.src === 'tx') {
     amount = `<span class="list-item__amount mv-amt${e.income ? ' pos' : ''}">${e.income ? '+' : '−'}${formatNum(e.amount)}</span>`;
   } else {

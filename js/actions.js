@@ -18,6 +18,7 @@ import { openThemeSheet } from './views/theme-sheet.js';
 import { openProfileSheet } from './views/profile.js';
 import { openCategoriesSheet, openCategorySheet } from './views/categories.js';
 import { openTagSheet, openTagsSheet } from './views/tags.js';
+import { clearReconciled, reconciledHits, reconciledNote } from './views/form-parts.js';
 import { openSecuritySheet, openPinFormSheet, showLockScreen } from './views/security-sheet.js';
 import { openSettingsSheet, setTab, toggleTopMenu } from './views/nav.js';
 import { openFilterSheet } from './views/transactions.js';
@@ -61,8 +62,10 @@ document.addEventListener('click', async (e) => {
     const tx = STATE.transactions.find((x) => x.id === t.dataset.id);
     const adj = tx && tx.kind === 'adjust';
     const what = tx ? `${tx.type === 'income' ? '+' : '−'}${formatKz(tx.amount)}${tx.description ? ` · ${escapeHtml(tx.description)}` : ''}. ` : '';
+    const hit = tx && !tx.offBook ? reconciledHits([{ accountId: tx.accountId, date: tx.date }]) : [];
     if (await askConfirm(adj ? 'Eliminar este acerto?' : 'Eliminar este movimento?', 'Eliminar', true,
-      adj ? `${what}O saldo da conta volta ao que a app calculava antes do acerto.` : `${what}Não dá para desfazer.`)) {
+      (adj ? `${what}O saldo da conta volta ao que a app calculava antes do acerto.` : `${what}Não dá para desfazer.`) + reconciledNote(hit))) {
+      await clearReconciled(hit);
       await DB.delete('transactions', t.dataset.id);
       await loadState();
       closeSheet();
@@ -224,7 +227,10 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (action === 'delete-transfer') {
-    if (await askConfirm('Eliminar esta transferência?', 'Eliminar', true, 'Os saldos das duas contas voltam ao que eram.')) {
+    const tr = STATE.transfers.find((x) => x.id === t.dataset.id);
+    const hit = tr ? reconciledHits([{ accountId: tr.fromId, date: tr.date }, { accountId: tr.toId, date: tr.date }]) : [];
+    if (await askConfirm('Eliminar esta transferência?', 'Eliminar', true, 'Os saldos das duas contas voltam ao que eram.' + reconciledNote(hit))) {
+      await clearReconciled(hit);
       await DB.delete('transfers', t.dataset.id);
       await loadState();
       closeSheet();

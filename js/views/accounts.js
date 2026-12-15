@@ -1,21 +1,25 @@
 /* =========================================================
    views/accounts.js — Contas/carteiras: listagem com saldos, formulário de conta e transferências entre contas.
+   Editar uma conta mostra o saldo de hoje e "Acertar saldo" (a folha Conferir, em tx-form.js: o único sítio
+   onde se acerta). Um acerto aberto em Movimentos edita-se: valor, dia, ou "afinal foi um gasto/receita".
    ========================================================= */
 
 import { accountIconKey, catIconSvg } from '../core/cat-icons.js';
-import { ADJUST_CAT, CATEGORY_PALETTE, MONTH_NAMES } from '../core/constants.js';
+import { CATEGORY_PALETTE, MONTH_NAMES, UNRECORDED, adjustTx } from '../core/constants.js';
 import { colorVar, tintStyle } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
-import { accountById, isAdjust } from '../core/finance-selectors.js';
+import { accountById, catList, isAdjust } from '../core/finance-selectors.js';
 import { totalBalanceOn } from '../core/analysis.js';
 import { balanceOn } from '../core/ledger.js';
 import { formatKz } from '../core/format.js';
 import { iconCheck, iconOver, iconPlus, iconSwap } from '../core/icons.js';
 import { STATE, loadState } from '../core/state.js';
 import { render } from '../router.js';
-import { closeSheet, openSheet } from '../ui/sheet.js';
+import { askConfirm, closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { foldParts, pctLabel, segmentBarHtml, wireTips } from '../ui/viz.js';
+import { catDotHtml, fitAmountInput } from '../ui/widgets.js';
+import { confirmReconciled, dateFieldHtml, reconciledHits, reconciledNote, wireDate } from './form-parts.js';
 
 const ACCOUNT_TYPES = { cash: 'Dinheiro', bank: 'Banco', wallet: 'Carteira digital' };
 
@@ -116,12 +120,14 @@ export function openAccountsSheet() {
 
 export function openAccountSheet(existing) {
   const type = existing ? existing.type : 'bank';
+  const bal = existing ? balanceOn(existing.id) : 0;
   const body = el(`
     <form class="stack" id="accountForm">
       ${existing ? `
-      <div class="acc-today">
-        <div><span>Saldo hoje</span><b class="${balanceOn(existing.id) < 0 ? 'is-bad' : ''}">${formatKz(balanceOn(existing.id))}</b></div>
-        <button type="button" class="btn btn-sm" data-action="tx-check" data-from="accounts" data-id="${existing.id}">Conferir saldo</button>
+      <div class="acc-bal">
+        <div class="acc-bal__txt"><span>Saldo hoje</span><b class="${bal < 0 ? 'is-bad' : ''}">${formatKz(bal)}</b>
+          <small>${existing.checkedAt ? `${iconCheck}Conferido até ${shortDate(existing.checkedAt)}` : 'Ainda não conferido'}</small></div>
+        <button type="button" class="btn btn-sm btn-accent acc-bal__btn" data-action="tx-check" data-from="accounts" data-id="${existing.id}">Acertar saldo</button>
       </div>` : ''}
       <div class="field">
         <label>Nome da conta</label>
@@ -133,11 +139,18 @@ export function openAccountSheet(existing) {
           ${Object.entries(ACCOUNT_TYPES).map(([k, v]) => `<button type="button" class="chip ${k === type ? 'active' : ''}" data-type="${k}">${v}</button>`).join('')}
         </div>
       </div>
+      ${existing ? `
+      <details class="kp-more">
+        <summary>Saldo inicial<span class="rec-sum">${formatKz(existing.openingBalance || 0)}</span></summary>
+        <div class="field">
+          <input class="input" type="number" inputmode="decimal" step="0.01" name="opening" placeholder="0,00" value="${existing.openingBalance || 0}" aria-label="Saldo inicial">
+          <span>O que tinhas quando começaste a usar a app. Mudar isto muda o saldo de todos os dias para trás; para acertar o de hoje, usa <b>Acertar saldo</b>.</span>
+        </div>
+      </details>` : `
       <div class="field">
-        <label>${existing ? 'Saldo inicial (Kz)' : 'Saldo atual (Kz)'}</label>
-        <input class="input" type="number" inputmode="decimal" step="0.01" name="opening" placeholder="0,00" value="${existing ? existing.openingBalance || 0 : ''}">
-        ${existing ? '<span>Mudar isto altera o passado. Para corrigir o saldo de hoje, usa <b>Conferir saldo</b>.</span>' : ''}
-      </div>
+        <label>Saldo atual (Kz)</label>
+        <input class="input" type="number" inputmode="decimal" step="0.01" name="opening" placeholder="0,00" value="">
+      </div>`}
       <div class="field">
         <label>Cor</label>
         <div class="chip-group" id="accColorChips">
@@ -162,14 +175,24 @@ export function openAccountSheet(existing) {
       showToast('Já existe uma conta com este nome', 'warn'); return;
     }
     const opening = parseFloat(e.target.opening.value);
-    await DB.put('accounts', {
+    const openingBalance = Number.isFinite(opening) ? opening : 0;
+    // O saldo inicial mexe em todos os dias: se a conta estava conferida, deixa de bater.
+    let checked = existing ? existing.checkedAt : undefined;
+    if (existing && openingBalance !== (existing.openingBalance || 0) && checked) {
+      const hit = reconciledHits([{ accountId: existing.id, date: checked }]);
+      if (!(await askConfirm('Mudar o saldo inicial?', 'Mudar', false, `Muda o saldo de todos os dias para trás.${reconciledNote(hit)}`))) return;
+      checked = undefined;
+    }
+    const rec = {
       ...(existing || {}),
       id: existing ? existing.id : DB.uid(),
       name,
       type: qs('#accTypeChips .chip.active', body).dataset.type,
-      openingBalance: Number.isFinite(opening) ? opening : 0,
+      openingBalance,
       color: qs('#accColorChips .color-swatch.active', body).dataset.color
-    });
+    };
+    if (checked) rec.checkedAt = checked; else delete rec.checkedAt;
+    await DB.put('accounts', rec);
     await loadState();
     closeSheet();
     openAccountsSheet();
@@ -179,19 +202,78 @@ export function openAccountSheet(existing) {
   openSheet(existing ? 'Editar conta' : 'Nova conta', body);
 }
 
-/** Um acerto aberto a partir de Movimentos: mostra o que foi e deixa eliminar (não se edita como um movimento). */
+/**
+ * Um acerto aberto a partir de Movimentos. Edita-se o valor (com sinal: + sobrou, − faltou) e o dia, ou diz-se
+ * "afinal foi um gasto/receita": passa a movimento normal (conta nas análises), na categoria escolhida.
+ */
 export function openAdjustInfoSheet(tx) {
   const acc = accountById(tx.accountId);
-  const up = tx.type === 'income';
+  const signed = tx.type === 'income' ? tx.amount : -tx.amount;
+  let mode = 'fix';
   const body = el(`
-    <div class="stack">
-      <p class="adj-info__amount">${up ? '+' : '−'}${formatKz(tx.amount)}</p>
-      <p class="adj-now">${escapeHtml(acc ? acc.name : 'Conta')} · ${shortDate(tx.date)}</p>
-      <p class="t-foot">Corrigiu o saldo para o valor que tinhas de facto. Conta como ${up ? 'receita' : 'despesa'} “${ADJUST_CAT}” nas análises e no orçamento.</p>
+    <form class="stack" id="adjForm">
+      <p class="t-sub center"><label for="adjAmt">Quanto mudou o saldo de ${escapeHtml(acc ? acc.name : 'conta')}?</label></p>
+      <div class="amount-field"><span class="cur">Kz</span><input id="adjAmt" type="number" inputmode="decimal" step="0.01" name="amount" value="${signed}" aria-label="Valor do acerto, com sinal"></div>
+      <p class="t-foot center">Com − quando faltava dinheiro, sem sinal quando sobrava.</p>
+      ${dateFieldHtml(tx.date)}
+      <div class="field">
+        <label>O que foi?</label>
+        <div class="ck-opts" id="adjMode">
+          <button type="button" class="ck-opt is-on" data-m="fix" aria-pressed="true"><b>Só uma correção do saldo</b><span>Não conta como receita nem despesa.</span></button>
+          <button type="button" class="ck-opt" data-m="real" aria-pressed="false"><b id="adjRealT"></b><span>Passa a contar nas análises e no orçamento.</span></button>
+        </div>
+      </div>
+      <div class="field hidden" id="adjCatF"><label>Em que categoria?</label><div class="hscroll" id="adjCats"></div></div>
       <div class="sheet-actions">
+        <button type="submit" class="btn btn-accent btn-block">Guardar</button>
         <button type="button" class="btn btn-block btn-danger" data-action="delete-tx" data-id="${tx.id}">Eliminar acerto</button>
       </div>
-    </div>
+    </form>
   `);
+  const form = body;
+  fitAmountInput(form.amount);
+  wireDate(form);
+  const value = () => { const v = parseFloat(form.amount.value); return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0; };
+  const kind = () => (value() > 0 ? 'income' : 'expense');
+  const drawCats = () => {
+    const k = kind();
+    const cats = catList(k);
+    const names = cats.some((c) => c.name === 'Outros') ? cats.map((c) => c.name) : ['Outros', ...cats.map((c) => c.name)];
+    qs('#adjCats', body).innerHTML = names.map((n) => `<button type="button" class="chip${n === 'Outros' ? ' active' : ''}" data-cat="${escapeHtml(n)}">${n === 'Outros' && !cats.some((c) => c.name === n) ? '' : catDotHtml(n, k)}${escapeHtml(n)}</button>`).join('');
+    qs('#adjRealT', body).textContent = k === 'income' ? 'Afinal foi uma receita' : 'Afinal foi um gasto';
+  };
+  drawCats();
+  form.amount.addEventListener('input', drawCats);
+  qs('#adjMode', body).addEventListener('click', (e) => {
+    const b = e.target.closest('[data-m]');
+    if (!b) return;
+    mode = b.dataset.m;
+    qsa('#adjMode .ck-opt', body).forEach((x) => { x.classList.toggle('is-on', x === b); x.setAttribute('aria-pressed', x === b); });
+    qs('#adjCatF', body).classList.toggle('hidden', mode !== 'real');
+  });
+  qs('#adjCats', body).addEventListener('click', (e) => {
+    const c = e.target.closest('.chip');
+    if (c) qsa('#adjCats .chip', body).forEach((x) => x.classList.toggle('active', x === c));
+  });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const v = value();
+    if (!v) { showToast('Indica o valor (com − se faltava)', 'warn'); return; }
+    const date = form.date.value || tx.date;
+    // Converter não mexe no saldo; mudar o valor ou o dia sim (avisa se o dia já estava conferido).
+    if ((v !== signed || date !== tx.date) && !(await confirmReconciled([{ accountId: tx.accountId, date: tx.date }, { accountId: tx.accountId, date }]))) return;
+    if (mode === 'real') {
+      const k = kind();
+      const cat = (qs('#adjCats .chip.active', body) || {}).dataset ? qs('#adjCats .chip.active', body).dataset.cat : 'Outros';
+      if (!STATE.categories.some((c) => c.type === k && c.name === cat)) await DB.put('categories', { id: DB.uid(), name: cat, type: k, color: 'c0' });
+      await DB.put('transactions', { id: tx.id, type: k, amount: Math.abs(v), category: cat, description: UNRECORDED[k], date, accountId: tx.accountId });
+    } else {
+      await DB.put('transactions', adjustTx(tx.id, tx.accountId, v, date));
+    }
+    await loadState();
+    closeSheet();
+    render();
+    showToast(mode === 'real' ? (kind() === 'income' ? 'Passou a receita' : 'Passou a gasto') : 'Acerto atualizado');
+  });
   openSheet('Acerto de saldo', body);
 }

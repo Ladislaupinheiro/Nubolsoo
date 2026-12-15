@@ -22,15 +22,19 @@ const sum = (list, f) => r2(list.reduce((s, x) => s + f(x), 0));
 /** Minúsculas e sem acentos, para a pesquisa não depender de "ç", "ã", etc. */
 export const norm = (v) => String(v == null ? '' : v).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
-/** Uma receita ou despesa como entrada do extrato. O apoio de antes da app e o kilape perdoado não mexem no saldo. */
+/**
+ * Uma receita ou despesa como entrada do extrato. O apoio de antes da app e o kilape perdoado não mexem no saldo.
+ * Um acerto mexe no saldo mas não é gasto nem receita (spend e income a 0).
+ */
 export function txEntry(t) {
   const sign = t.type === 'income' ? 1 : -1;
+  const adjust = t.kind === 'adjust';
   return {
     src: 'tx', id: t.id, date: t.date, order: t.createdAt || t.id, rec: t, amount: t.amount,
     kind: t.kind === 'adjust' ? 'adjust' : t.type,
     cash: t.offBook || t.forgiveId ? 0 : sign * t.amount,
-    spend: t.type === 'expense' ? t.amount : 0,
-    income: t.type === 'income' ? t.amount : 0
+    spend: !adjust && t.type === 'expense' ? t.amount : 0,
+    income: !adjust && t.type === 'income' ? t.amount : 0
   };
 }
 
@@ -84,13 +88,14 @@ export function accountSeries(accountId, mKey, today = todayISO()) {
 /* ----------------------- Filtros ----------------------- */
 export const ENTRY_TYPES = { expense: 'Despesas', income: 'Receitas', transfer: 'Entre contas', save: 'Guardado', people: 'Pessoas', adjust: 'Acertos', recurring: 'Repetem-se' };
 
-/** Os tipos de filtro a que uma entrada pertence (um acerto é também despesa ou receita: conta em tudo). */
+/** Os tipos de filtro a que uma entrada pertence (um acerto é só acerto: não é despesa nem receita). */
 function entryTypes(e) {
   if (e.src === 'transfer') return ['transfer'];
   if (e.src === 'move') return ['save'];
   if (e.src === 'kilape') return ['people'];
   const t = e.rec;
-  return [t.type, t.kind === 'adjust' ? 'adjust' : '', t.personId ? 'people' : '', t.recurringId ? 'recurring' : ''].filter(Boolean);
+  if (t.kind === 'adjust') return ['adjust'];
+  return [t.type, t.personId ? 'people' : '', t.recurringId ? 'recurring' : ''].filter(Boolean);
 }
 
 /** Período do filtro → { from, to } (datas ISO; "-31" serve de fim de qualquer mês na comparação de texto). */

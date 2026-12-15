@@ -79,7 +79,7 @@ export function supportTx(personId) {
 export function supportYear(year = currentYear()) {
   const txs = supportTx().filter((t) => t.date.startsWith(year));
   const total = txs.reduce((s, t) => s + t.amount, 0);
-  const spent = STATE.transactions.filter((t) => t.type === 'expense' && t.date.startsWith(year)).reduce((s, t) => s + t.amount, 0);
+  const spent = STATE.transactions.filter((t) => t.type === 'expense' && t.kind !== 'adjust' && t.date.startsWith(year)).reduce((s, t) => s + t.amount, 0);
   const people = new Set(txs.filter((t) => t.personId).map((t) => t.personId)).size;
   return { total, people, pct: spent > 0 ? (total / spent) * 100 : 0, count: txs.length };
 }

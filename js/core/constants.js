@@ -30,10 +30,16 @@ export const DEFAULT_INCOME_CATS = [
 
 export const CATEGORY_PALETTE = COLOR_KEYS;
 
-/** Categoria dos acertos de saldo: não aparece nos seletores, mas conta como qualquer outra (análises, orçamento, saldos). */
+/** Categoria dos acertos de saldo: não aparece nos seletores. */
 export const ADJUST_CAT = 'Acerto de saldo';
-/** Um acerto é um movimento normal: sobe o saldo → receita; desce → despesa. */
+/**
+ * Um acerto põe o saldo de uma conta igual ao real. Mexe no saldo (sobe → type 'income', desce → 'expense', só para
+ * o sinal), mas NÃO é receita nem despesa: fica fora das análises, do orçamento e do "quanto sobrou" (como uma transferência).
+ */
 export const adjustTx = (id, accountId, diff, date) => ({ id, type: diff > 0 ? 'income' : 'expense', amount: Math.abs(diff), category: ADJUST_CAT, description: '', date, accountId, kind: 'adjust' });
+
+/** Gasto ou receita que aconteceu mas não foi registado (descoberto ao conferir): conta como os outros, em Outros. */
+export const UNRECORDED = { expense: 'Gasto sem registo', income: 'Receita sem registo' };
 
 /** Categoria do apoio a pessoas (dinheiro dado, não emprestado): despesa como as outras, ligada à pessoa (personId). */
 export const SUPPORT_CAT = 'Apoio a pessoas';
