@@ -94,13 +94,14 @@ export function singleChoice(root, selector, attr, onPick) {
   return () => { const a = chips.find((c) => c.classList.contains('active')); return a ? a.dataset[attr] : ''; };
 }
 
-/** Campo "Data" com atalhos Hoje / Ontem (o input chama-se `date`). */
-export function dateFieldHtml(value) {
+/** Campo "Data" com atalhos Hoje / Ontem (o input chama-se `date`). `extra`: outros atalhos à frente, [[dia, texto]]. */
+export function dateFieldHtml(value, extra = []) {
   const yesterday = localISO(new Date(Date.now() - 864e5));
   return `
     <div class="field">
       <label>Data</label>
       <div class="chip-group">
+        ${extra.map(([iso, label]) => `<button type="button" class="chip" data-quickdate="${iso}">${label}</button>`).join('')}
         <button type="button" class="chip" data-quickdate="${todayISO()}">Hoje</button>
         <button type="button" class="chip" data-quickdate="${yesterday}">Ontem</button>
       </div>
@@ -110,8 +111,15 @@ export function dateFieldHtml(value) {
 
 export function wireDate(form) {
   const sync = () => qsa('[data-quickdate]', form).forEach((c) => c.classList.toggle('active', c.dataset.quickdate === form.date.value));
-  qsa('[data-quickdate]', form).forEach((c) => c.addEventListener('click', () => { form.date.value = c.dataset.quickdate; sync(); }));
+  let last = form.date.value;
+  qsa('[data-quickdate]', form).forEach((c) => c.addEventListener('click', () => { form.date.value = last = c.dataset.quickdate; sync(); }));
   form.date.addEventListener('input', sync);
+  // "Repor" no calendário do iPhone deixa o campo vazio: volta a última data escolhida, nunca a de hoje às escondidas.
+  form.date.addEventListener('change', () => {
+    if (form.date.value) { last = form.date.value; return; }
+    form.date.value = last;
+    form.date.dispatchEvent(new Event('input', { bubbles: true }));
+  });
   sync();
 }
 

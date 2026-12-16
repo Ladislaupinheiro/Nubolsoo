@@ -5,7 +5,7 @@
    sua responsabilidade (SRP): interpretar a ação, não executá-la.
    ========================================================= */
 
-import { currentMonthKey, formatKz, shiftMonth } from './core/format.js';
+import { currentMonthKey, formatKz, shiftMonth, todayISO } from './core/format.js';
 import { STATE, UI, emptyFilter, thisMonthView } from './core/state.js';
 import { applyPendingUpdate, hideUpdateBanner } from './app-update.js';
 import { exportData, importDataFromFile, wipeAllData } from './data-io.js';
@@ -170,7 +170,8 @@ async function runAction(e, t) {
       return;
     }
     const settle = async () => {
-      if (rule.variable) { openSettleOccurrenceSheet(rule, date); return; }
+      // O valor muda, ou a data já passou: confirma-se quanto e em que dia foi.
+      if (rule.variable || date < todayISO()) { openSettleOccurrenceSheet(rule, date); return; }
       const ops = await confirmReconciled([{ ...settlePlan(rule, date), fresh: true }]);
       if (!ops) return;
       await settleOccurrence(id, date, 0, ops);

@@ -17,7 +17,7 @@ import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { catDotHtml, fitAmountInput } from '../ui/widgets.js';
 import { accountDotHtml } from './accounts.js';
-import { catOrder, confirmReconciled, limitChips, moreFieldsHtml, withOwnCat } from './form-parts.js';
+import { catOrder, confirmReconciled, dateFieldHtml, limitChips, moreFieldsHtml, wireDate, withOwnCat } from './form-parts.js';
 
 const WEEKDAY = ['ao domingo', 'à segunda', 'à terça', 'à quarta', 'à quinta', 'à sexta', 'ao sábado'];
 
@@ -218,33 +218,38 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
   openSheet(existing ? 'Editar recorrente' : 'Nova recorrente', body);
 }
 
-/** Confirma o valor real de uma ocorrência variável antes de a marcar como recebida/paga. */
+/** Confirma o valor e o dia de uma ocorrência antes de a marcar (o valor varia, ou a data prevista já passou). */
 export function openSettleOccurrenceSheet(rule, date) {
   const income = rule.type === 'income';
+  const late = date < todayISO();
+  const plan = settlePlan(rule, date);
+  const planned = late ? [[date, `Dia ${Number(date.slice(8, 10))}, previsto`]] : [];
   const body = el(`
     <form class="stack">
       <div class="field">
         <label>${income ? 'Valor recebido' : 'Valor pago'} <span class="opt">(${escapeHtml(rule.description || rule.category)})</span></label>
         <input class="input amount-input" name="amount" type="number" inputmode="decimal" step="0.01" min="0" value="${usualAmount(rule)}" required>
       </div>
+      ${dateFieldHtml(plan.date, planned)}
       <div class="sheet-actions">
         <button type="submit" class="btn btn-accent btn-block">${income ? 'Recebi' : 'Paguei'}</button>
       </div>
     </form>
   `);
-  fitAmountInput(body.amount);
+  wireDate(body);
   onSubmit(body, async () => {
     const amount = parseFloat(body.amount.value);
     if (!amount || amount <= 0) { showToast('Indica o valor', 'warn'); return; }
-    const ops = await confirmReconciled([{ ...settlePlan(rule, date), fresh: true }]);
+    const on = body.date.value || plan.date;
+    const ops = await confirmReconciled([{ accountId: plan.accountId, date: on, fresh: true }]);
     if (!ops) return;
-    await settleOccurrence(rule.id, date, amount, ops);
+    await settleOccurrence(rule.id, date, amount, ops, on);
     closeSheet();
     render();
     showToast(income ? 'Recebido e registado' : 'Pago e registado');
   });
-  openSheet(income ? 'Quanto recebeste?' : 'Quanto pagaste?', body);
-  setTimeout(() => { body.amount.focus(); body.amount.select(); }, 60);
+  openSheet(`${late ? 'Quando' : 'Quanto'} ${income ? 'recebeste' : 'pagaste'}?`, body);
+  if (!late || rule.variable) setTimeout(() => { body.amount.focus(); body.amount.select(); }, 60);
 }
 
 /**

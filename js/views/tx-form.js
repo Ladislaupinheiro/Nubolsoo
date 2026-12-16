@@ -344,7 +344,7 @@ export function openTransactionSheet(existing, forcedType, draft) {
     UI.txMonth = mKey;
     render();
     if (alert) showToast(alert, 'warn');
-    else showToast(existing ? 'Movimento atualizado' : link ? `Guardado e ligado a ${ruleName(link.rule)}` : record.recurringId ? 'Guardado. Repete-se todos os meses' : forId ? 'Apoio guardado' : (type === 'income' ? 'Entrada guardada' : 'Gasto guardado'));
+    else showToast(existing ? 'Movimento atualizado' : link ? `Guardado e ligado a ${ruleName(link.rule)}` : record.recurringId ? 'Guardado. Repete-se todos os meses' : `${forId ? 'Apoio guardado' : type === 'income' ? 'Entrada guardada' : 'Gasto guardado'}${record.date === todayISO() ? '' : ` a ${short(record.date)}`}`);
   });
 
   openSheet(existing ? 'Um movimento' : 'Novo movimento', body);

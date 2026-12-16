@@ -72,12 +72,15 @@ const inTurn = (fn) => {
   return run;
 };
 
-/** Marca uma ocorrência como paga/recebida: cria o movimento ligado à regra. */
-export const settleOccurrence = (ruleId, date, amount, ops) => inTurn(() => settle(ruleId, date, amount, ops));
+/** Marca uma ocorrência como paga/recebida: cria o movimento ligado à regra, no dia `on` em que aconteceu (por omissão, o de settlePlan). */
+export const settleOccurrence = (ruleId, date, amount, ops, on) => inTurn(() => settle(ruleId, date, amount, ops, on));
 
-/** O dia e a conta com que uma ocorrência marcada agora fica registada: hoje; se ficou por marcar num mês que já passou, a data prevista. */
+/**
+ * O dia e a conta propostos para uma ocorrência marcada agora: a data prevista, se já passou (o salário de dia 1 marcado
+ * a 16 entrou a 1, e os saldos de lá para cá contam com ele); senão, hoje.
+ */
 export const settlePlan = (rule, date) => ({
-  date: date.slice(0, 7) < todayISO().slice(0, 7) ? date : todayISO(),
+  date: date < todayISO() ? date : todayISO(),
   accountId: rule.accountId || STATE.accounts[0].id
 });
 
@@ -89,10 +92,11 @@ const txOf = (rule, occurrence, { date, accountId, amount }) => ({
   ...(rule.sub ? { sub: rule.sub } : {})
 });
 
-async function settle(ruleId, date, amount, ops = []) {
+async function settle(ruleId, date, amount, ops = [], on = '') {
   const rule = STATE.recurring.find((r) => r.id === ruleId);
   if (!rule || isPaid(rule, date)) return;
-  await DB.batch([...ops, ['put', 'transactions', txOf(rule, date, { ...settlePlan(rule, date), amount: amount > 0 ? amount : rule.amount })]]);
+  const plan = settlePlan(rule, date);
+  await DB.batch([...ops, ['put', 'transactions', txOf(rule, date, { ...plan, date: on || plan.date, amount: amount > 0 ? amount : rule.amount })]]);
   await loadState();
 }
 
