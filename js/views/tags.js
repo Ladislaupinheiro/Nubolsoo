@@ -11,6 +11,7 @@ import { formatKz } from '../core/format.js';
 import { iconChevronRight } from '../core/icons.js';
 import { STATE, loadState } from '../core/state.js';
 import { render } from '../router.js';
+import { onSubmit, saving } from '../ui/form.js';
 import { askConfirm, closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { plural } from '../ui/text.js';
@@ -39,13 +40,13 @@ export function openTagsSheet() {
 
 /** Muda a etiqueta em todos os movimentos (para `to` = null, tira-a). Sem repetir se o movimento já tiver `to`. */
 async function replaceTag(from, to) {
-  for (const t of STATE.transactions.filter((x) => (x.tags || []).includes(from))) {
+  await DB.batch(STATE.transactions.filter((x) => (x.tags || []).includes(from)).map((t) => {
     const tags = t.tags.filter((x) => x !== from);
     if (to && !tags.includes(to)) tags.splice(t.tags.indexOf(from), 0, to);
     const rec = { ...t, tags };
     if (!tags.length) delete rec.tags;
-    await DB.put('transactions', rec);
-  }
+    return ['put', 'transactions', rec];
+  }));
   await loadState();
 }
 
@@ -73,8 +74,7 @@ export function openTagSheet(tag) {
     const t = normTag(form.name.value);
     hint.innerHTML = !t || t === tag ? '' : known.has(t) ? `Já existe <b>#${escapeHtml(t)}</b>: as duas juntam-se numa só.` : `Fica <b>#${escapeHtml(t)}</b>.`;
   });
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit(form, async () => {
     const t = normTag(form.name.value);
     if (!t) { showToast('Escreve o nome da etiqueta', 'warn'); return; }
     if (t === tag) { closeSheet(); return; }
@@ -85,10 +85,12 @@ export function openTagSheet(tag) {
   });
   qs('#tagDel', form).addEventListener('click', async () => {
     if (!(await askConfirm(`Apagar #${escapeHtml(tag)}?`, 'Apagar', true, `Sai de ${plural(g.count, 'movimento', 'movimentos')}. Os movimentos ficam como estão.`))) return;
-    await replaceTag(tag, null);
-    closeSheet();
-    render();
-    showToast(`#${tag} apagada`);
+    await saving(async () => {
+      await replaceTag(tag, null);
+      closeSheet();
+      render();
+      showToast(`#${tag} apagada`);
+    });
   });
   openSheet(`#${tag}`, body);
 }

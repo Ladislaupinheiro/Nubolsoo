@@ -4,10 +4,11 @@
 
 import { el, escapeHtml, qs } from '../core/dom.js';
 import { STATE } from '../core/state.js';
+import { onSubmit } from '../ui/form.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { photoPickerHtml, wirePhoto } from './form-parts.js';
-import { renderTopbar } from './topbar.js';
+import { render } from '../router.js';
 
 export function openProfileSheet() {
   const profile = STATE.profile || {};
@@ -26,14 +27,13 @@ export function openProfileSheet() {
   const photoCtl = wirePhoto(body, profile.photo, () => qs('[name="name"]', body).value);
   qs('[name="name"]', body).addEventListener('input', () => { if (!photoCtl.get()) photoCtl.refresh(); });
 
-  body.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const name = e.target.name.value.trim();
+  onSubmit(body, async () => {
+    const name = body.name.value.trim();
     const record = { key: 'profile', name, photo: photoCtl.get() };
     await DB.put('settings', record);
     STATE.profile = record;
     closeSheet();
-    renderTopbar();
+    render(); // o nome também aparece em Ajustes
     showToast('Perfil atualizado');
   });
 

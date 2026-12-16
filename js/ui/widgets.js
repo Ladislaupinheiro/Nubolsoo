@@ -3,6 +3,7 @@
    ========================================================= */
 
 import { CAT_ICONS, catIconSvg, guessCatIcon } from '../core/cat-icons.js';
+import { escapeHtml } from '../core/dom.js';
 import { STATE } from '../core/state.js';
 import { tintStyle } from '../core/colors.js';
 import { amountInWords } from '../core/format.js';
@@ -67,7 +68,7 @@ export function countUp(node, from, to, format) {
   const step = (now) => {
     const p = Math.min(1, (now - start) / dur);
     const eased = 1 - Math.pow(1 - p, 4);
-    node.textContent = format(from + (to - from) * eased);
+    node.textContent = format(p < 1 ? from + (to - from) * eased : to);
     if (p < 1) requestAnimationFrame(step);
   };
   node.textContent = format(from);
@@ -78,8 +79,8 @@ export function countUp(node, from, to, format) {
 const personInitial = (name) => (name || '?').trim().charAt(0).toUpperCase();
 export function avatarHtml(photo, name, extraClass) {
   const cls = `avatar ${extraClass || ''}`.trim();
-  if (photo) return `<div class="${cls} avatar--photo"><img src="${photo}" alt=""></div>`;
-  if (name && name.trim()) return `<div class="${cls}">${personInitial(name)}</div>`;
+  if (photo) return `<div class="${cls} avatar--photo"><img src="${escapeHtml(photo)}" alt=""></div>`;
+  if (name && name.trim()) return `<div class="${cls}">${escapeHtml(personInitial(name))}</div>`;
   return `<div class="${cls}">${iconUser}</div>`;
 }
 
@@ -115,6 +116,20 @@ export function fileToResizedDataUrl(file, maxSize, quality) {
 /* Os campos numéricos passam a mostrar "1.234.567,50" enquanto se escreve. Por fora continuam a
    devolver "1234567.5" em `.value`, por isso o resto do código não muda. */
 let nativeValue = null;
+
+/**
+ * Um valor colado de outro lado ("Kz 1.234,56", "1,234.56", "1234.56") → "1234.56". O último separador é o decimal
+ * se tiver 1 ou 2 algarismos à direita; senão todos são milhares.
+ */
+function pastedAmount(text) {
+  const s = String(text).replace(/[^\d.,−-]/g, '');
+  const neg = /^[−-]/.test(s) ? '-' : '';
+  const digits = s.replace(/[−-]/g, '');
+  const at = Math.max(digits.lastIndexOf('.'), digits.lastIndexOf(','));
+  const dec = at >= 0 && /^\d{1,2}$/.test(digits.slice(at + 1)) ? digits.slice(at + 1) : '';
+  const int = (dec ? digits.slice(0, at) : digits).replace(/[.,]/g, '');
+  return int || dec ? `${neg}${int || '0'}${dec ? `.${dec}` : ''}` : '';
+}
 
 function groupDisplay(raw, allowNeg) {
   let s = String(raw).replace(/\s/g, '').replace(',', '.');
@@ -162,6 +177,14 @@ function enhanceAmountInput(input) {
   });
   input._display = () => nativeValue.get.call(input);
   input.value = initial;
+  if (allowNeg) addSignButton(input);
+  input.addEventListener('paste', (e) => {
+    const clean = pastedAmount(e.clipboardData ? e.clipboardData.getData('text') : '');
+    e.preventDefault();
+    if (!clean) return;
+    input.value = clean;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
   input.addEventListener('input', (e) => {
     let before = nativeValue.get.call(input);
     let caret = input.selectionStart == null ? before.length : input.selectionStart;
@@ -181,6 +204,26 @@ function enhanceAmountInput(input) {
     while (pos < next.length && seen < wanted) { if (/[\d,-]/.test(next[pos])) seen++; pos++; }
     try { input.setSelectionRange(pos, pos); } catch (_) { /* campo sem foco */ }
   });
+}
+
+/** Onde o valor pode ser negativo, um botão "±": o teclado numérico do telemóvel não tem o sinal de menos. */
+function addSignButton(input) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'sign-btn';
+  b.textContent = '±';
+  b.setAttribute('aria-label', 'Trocar o sinal (positivo ou negativo)');
+  b.addEventListener('click', () => {
+    const v = input.value;
+    input.value = v.startsWith('-') ? v.slice(1) : `-${v}`;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus();
+  });
+  if (input.closest('.amount-field')) { input.after(b); return; }
+  const wrap = document.createElement('div');
+  wrap.className = 'sign-wrap';
+  input.replaceWith(wrap);
+  wrap.append(input, b);
 }
 
 /** Aplica a formatação a todos os campos numéricos que apareçam (folhas, ecrãs, onboarding). */

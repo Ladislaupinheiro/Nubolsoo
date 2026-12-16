@@ -25,10 +25,13 @@ import { divergingColumnsHtml, goalPathHtml, wireTips } from '../ui/viz.js';
 import { paceBarHtml } from './budget.js';
 import { STATE, UI, loadState } from '../core/state.js';
 import { render } from '../router.js';
+import { onSubmit, onTap } from '../ui/form.js';
 import { askConfirm, closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { fitAmountInput } from '../ui/widgets.js';
-import { accountChipsHtml, dateFieldHtml, moreFieldsHtml, noteFieldHtml, singleChoice, wireDate } from './form-parts.js';
+import {
+  accountChipsHtml, confirmReconciled, dateFieldHtml, moreFieldsHtml, noteFieldHtml, reconciledHits, reconciledNote, singleChoice, uncheckOps, wireDate
+} from './form-parts.js';
 import { listText, ask, more, monthName, monthLow as low, mon3, compact as short } from '../ui/text.js';
 
 const signed = (v) => `${v >= 0 ? '+' : '−'}${formatKz(Math.abs(v))}`;
@@ -652,10 +655,20 @@ function lastAccountFor(potIds) {
   return m ? m.accountId : (STATE.accounts[0] ? STATE.accounts[0].id : '');
 }
 
-async function saveMove(move) {
-  await DB.put('savingMoves', move);
+/** Grava um movimento de uma aplicação (novo, ou a mudança de `old`). Devolve false se não chegou a gravar. */
+async function saveMove(move, { old = null, ops = [] } = {}) {
+  // Mudar o passado não pode deixar a aplicação abaixo de zero (ex.: baixar um "Guardaste" que já foi levantado).
+  const after = potStats(move.potId).value - (old ? moveEffect(old) : 0) + moveEffect(move);
+  if (old && after < -0.004) { showToast(`Assim a aplicação ficava com ${formatKz(after)}: já tiraste parte deste dinheiro`, 'warn'); return false; }
+  const cash = !old || old.amount !== move.amount || old.date !== move.date || (old.accountId || null) !== move.accountId;
+  const free = cash ? await confirmReconciled([...(old ? [{ accountId: old.accountId, date: old.date }] : []), { accountId: move.accountId, date: move.date, fresh: !old }]) : [];
+  if (!free) return false;
+  await DB.batch([...free, ...ops, ['put', 'savingMoves', move]]);
   await loadState();
+  return true;
 }
+/** Quanto um movimento muda o valor da aplicação. */
+const moveEffect = (m) => (m.kind === 'out' ? -m.amount : m.amount);
 
 /** Depois de ligar/criar uma aplicação: se o veículo não serve o prazo da meta, avisa logo. */
 function toastIfWarned(p) {
@@ -747,8 +760,7 @@ export function openGoalSheet(goalId, draft = {}) {
   });
   sync();
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit(form, async () => {
     const name = form.name.value.trim();
     if (!name) { showToast('Diz para que é a meta', 'warn'); return; }
     const target = parseFloat(form.target.value) || 0;
@@ -763,9 +775,8 @@ export function openGoalSheet(goalId, draft = {}) {
       emergency: isEm(),
       createdAt: existing ? existing.createdAt : todayISO()
     };
-    await DB.put('goals', record);
     const pot = !existing && draft.potId ? potById(draft.potId) : null;
-    if (pot) await DB.put('savings', { ...pot, goalId: record.id });
+    await DB.batch([['put', 'goals', record], ...(pot ? [['put', 'savings', { ...pot, goalId: record.id }]] : [])]);
     await loadState();
     if (existing) { closeSheet(); render(); showToast('Meta atualizada'); } else { openGoal(record.id); showToast(pot ? `Meta criada, com ${pot.name}` : 'Meta criada · toca em Guardar para começar'); }
   });
@@ -881,8 +892,7 @@ export function openPotSheet(potId, presetGoal) {
   }
   sync();
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit(form, async () => {
     const name = form.name.value.trim();
     if (!name) { showToast('Dá um nome à aplicação', 'warn'); return; }
     const yields = investType(type).yields;
@@ -896,11 +906,10 @@ export function openPotSheet(potId, presetGoal) {
       pillar: getGoal() ? null : pillar || null,
       createdAt: existing ? existing.createdAt : todayISO()
     };
-    await DB.put('savings', record);
     const opening = existing ? 0 : parseFloat(form.opening.value) || 0;
-    if (opening > 0) {
-      await DB.put('savingMoves', { id: DB.uid(), potId: record.id, kind: 'in', amount: opening, date: todayISO(), accountId: getAcc() || null, note: 'Valor inicial', createdAt: new Date().toISOString() });
-    }
+    await DB.batch([['put', 'savings', record], ...(opening > 0 ? [['put', 'savingMoves', {
+      id: DB.uid(), potId: record.id, kind: 'in', amount: opening, date: todayISO(), accountId: getAcc() || null, note: 'Valor inicial', createdAt: new Date().toISOString()
+    }]] : [])]);
     await loadState();
     if (existing) { closeSheet(); render(); showToast('Aplicação atualizada'); }
     else if (presetGoal && record.goalId === presetGoal) { openGoal(presetGoal); showToast(`${record.name} ligada à meta`); }
@@ -935,7 +944,7 @@ export function openLinkPotSheet(goalId) {
       <p class="t-foot">Cada aplicação serve uma meta. Se precisares de dividir, cria duas aplicações.</p>` : ''}
       <button type="button" class="btn btn-block" id="svNewLinked">${iconPlus} Noutro sítio</button>
     </div>`);
-  qsa('[data-pick]', body).forEach((b) => b.addEventListener('click', async () => {
+  qsa('[data-pick]', body).forEach((b) => onTap(b, async () => {
     const p = potById(b.dataset.pick);
     await DB.put('savings', { ...p, goalId: goal.id });
     await loadState();
@@ -963,7 +972,7 @@ export function openPotGoalSheet(potId) {
       </div>
       <button type="button" class="btn btn-block" id="svNewGoal">${iconPlus} Nova meta</button>
     </div>`);
-  qsa('[data-goal]', body).forEach((b) => b.addEventListener('click', async () => {
+  qsa('[data-goal]', body).forEach((b) => onTap(b, async () => {
     await DB.put('savings', { ...p, goalId: b.dataset.goal || null });
     await loadState();
     closeSheet();
@@ -1036,17 +1045,17 @@ export function openGoalSaveSheet(goalId) {
   const getAcc = wireMoveForm(form);
   const getWhere = pots.length ? singleChoice(form, '#svWhere .chip', 'where') : () => '';
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit(form, async () => {
     const amount = parseFloat(form.amount.value) || 0;
     if (amount <= 0) { showToast('Indica o valor', 'warn'); return; }
     const wasDone = goalInfo(goal).status === 'done';
     let potId = getWhere();
+    const ops = [];
     if (!potId) {
       potId = DB.uid();
-      await DB.put('savings', { id: potId, name: goal.name, color: itemColor(goal), icon: null, invest: 'cash', rate: null, maturity: null, goalId: goal.id, createdAt: todayISO() });
+      ops.push(['put', 'savings', { id: potId, name: goal.name, color: itemColor(goal), icon: null, invest: 'cash', rate: null, maturity: null, goalId: goal.id, createdAt: todayISO() }]);
     }
-    await saveMove({ id: DB.uid(), potId, kind: 'in', amount, date: form.date.value || todayISO(), accountId: getAcc() || null, note: form.note.value.trim(), createdAt: new Date().toISOString() });
+    if (!(await saveMove({ id: DB.uid(), potId, kind: 'in', amount, date: form.date.value || todayISO(), accountId: getAcc() || null, note: form.note.value.trim(), createdAt: new Date().toISOString() }, { ops }))) return;
     closeSheet();
     render();
     reachedToast(goal, wasDone, amount);
@@ -1067,13 +1076,12 @@ export function openPotMoveSheet(potId, kind) {
   const form = body;
   const getAcc = wireMoveForm(form);
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit(form, async () => {
     const amount = parseFloat(form.amount.value) || 0;
     if (amount <= 0) { showToast('Indica o valor', 'warn'); return; }
     if (!isIn && amount > s.value + 0.001) { showToast(`Só tens ${formatKz(s.value)} nesta aplicação`, 'warn'); return; }
     const wasDone = goal && goalInfo(goal).status === 'done';
-    await saveMove({ id: DB.uid(), potId: p.id, kind, amount, date: form.date.value || todayISO(), accountId: getAcc() || null, note: form.note.value.trim(), createdAt: new Date().toISOString() });
+    if (!(await saveMove({ id: DB.uid(), potId: p.id, kind, amount, date: form.date.value || todayISO(), accountId: getAcc() || null, note: form.note.value.trim(), createdAt: new Date().toISOString() }))) return;
     closeSheet();
     render();
     if (isIn) reachedToast(goal, wasDone, amount); else showToast(`Retiraste ${formatKz(amount)}`);
@@ -1110,10 +1118,14 @@ function openValueSheet(p) {
     const d = delta();
     hint.innerHTML = mode === 'total'
       ? `Registado: ${formatKz(current)} · ${d === 0 ? 'sem alteração' : `<b class="${d > 0 ? 't-pos' : 't-neg'}">${d > 0 ? 'rendeu' : 'perdeu'} ${signed(d)}</b>`}`
-      : 'Juros ou ganho recebidos dentro da aplicação. Para uma perda, usa um valor negativo.';
+      : 'Juros ou ganho recebidos dentro da aplicação. Para uma perda, toca em ±.';
   };
+  // O "±" só faz falta no "quanto rendeu" (uma perda); quanto vale nunca é negativo.
+  const syncSign = () => { const s = qs('.sign-btn', form); if (s) s.classList.toggle('hidden', mode === 'total'); };
+  syncSign();
   qsa('#svValMode button', form).forEach((b) => b.addEventListener('click', () => {
     mode = b.dataset.mode;
+    syncSign();
     qsa('#svValMode button', form).forEach((x) => x.classList.toggle('active', x === b));
     form.amount.value = mode === 'total' ? current : '';
     form.amount.dispatchEvent(new Event('input'));
@@ -1122,8 +1134,7 @@ function openValueSheet(p) {
   form.amount.addEventListener('input', syncHint);
   syncHint();
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit(form, async () => {
     const d = delta();
     if (d === 0) { showToast('O valor não mudou', 'warn'); return; }
     if (current + d < 0) { showToast('O valor não pode ficar negativo', 'warn'); return; }
@@ -1161,18 +1172,20 @@ export function openPotMoveEditSheet(moveId) {
   fitAmountInput(form.amount);
   wireDate(form);
   const getAcc = !isValue && STATE.accounts.length ? singleChoice(form, '#svAcc .chip', 'acc') : () => m.accountId || '';
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit(form, async () => {
     const amount = parseFloat(form.amount.value);
     if (!Number.isFinite(amount) || amount === 0 || (!isValue && amount < 0)) { showToast('Indica o valor', 'warn'); return; }
-    await saveMove({ ...m, amount, date: form.date.value || m.date, accountId: isValue ? null : getAcc() || null, note: form.note.value.trim() });
+    if (!(await saveMove({ ...m, amount, date: form.date.value || m.date, accountId: isValue ? null : getAcc() || null, note: form.note.value.trim() }, { old: m }))) return;
     closeSheet();
     render();
     showToast('Movimento atualizado');
   });
-  qs('#svMoveDel', form).addEventListener('click', async () => {
-    if (!(await askConfirm(`Apagar “${label} ${formatKz(Math.abs(m.amount))}”?${m.accountId ? ' O saldo da conta volta ao que era.' : ''}`))) return;
-    await DB.delete('savingMoves', m.id);
+  onTap(qs('#svMoveDel', form), async () => {
+    const after = potStats(m.potId).value - moveEffect(m);
+    if (after < -0.004) { showToast(`Sem este movimento a aplicação ficava com ${formatKz(after)}: já tiraste parte deste dinheiro`, 'warn'); return; }
+    const hit = reconciledHits([{ accountId: m.accountId, date: m.date }]);
+    if (!(await askConfirm(`Apagar “${label} ${formatKz(Math.abs(m.amount))}”?${m.accountId ? ' O saldo da conta volta ao que era.' : ''}`, 'Apagar', true, reconciledNote(hit).trim()))) return;
+    await DB.batch([...uncheckOps(hit), ['delete', 'savingMoves', m.id]]);
     await loadState();
     closeSheet();
     render();
@@ -1203,9 +1216,9 @@ export async function deletePot(potId) {
   const msg = `Apagar <b>${escapeHtml(p.name)}</b>${moves.length ? ` e o histórico (${moves.length} ${moves.length === 1 ? 'movimento' : 'movimentos'})` : ''}?`
     + (value > 0 ? ` Os ${formatKz(value)} deixam de contar${p.goalId ? ' na meta' : ''}.` : '')
     + (linked ? ' As contas ligadas voltam ao saldo que teriam sem estes movimentos. Se levantaste o dinheiro, usa antes <b>Retirar</b>.' : '');
-  if (!(await askConfirm(msg, 'Apagar'))) return;
-  for (const m of moves) await DB.delete('savingMoves', m.id);
-  await DB.delete('savings', p.id);
+  const hit = reconciledHits(moves.map((m) => ({ accountId: m.accountId, date: m.date })));
+  if (!(await askConfirm(msg, 'Apagar', true, reconciledNote(hit).trim()))) return;
+  await DB.batch([...uncheckOps(hit), ...moves.map((m) => ['delete', 'savingMoves', m.id]), ['delete', 'savings', p.id]]);
   await loadState();
   showToast('Aplicação apagada');
   if (p.goalId && goalById(p.goalId)) { openGoal(p.goalId); return; }
@@ -1221,8 +1234,7 @@ export async function deleteGoal(goalId) {
   const msg = `Apagar a meta <b>${escapeHtml(goal.name)}</b>?`
     + (pots.length ? ` O dinheiro não se perde: ${pots.length === 1 ? 'a aplicação fica' : `as ${pots.length} aplicações ficam`} no Futuro, sem meta.` : '');
   if (!(await askConfirm(msg, 'Apagar'))) return;
-  for (const p of pots) await DB.put('savings', { ...p, goalId: null });
-  await DB.delete('goals', goal.id);
+  await DB.batch([...pots.map((p) => ['put', 'savings', { ...p, goalId: null }]), ['delete', 'goals', goal.id]]);
   await loadState();
   UI.goalId = null;
   history.replaceState(null, '', '#/futuro');

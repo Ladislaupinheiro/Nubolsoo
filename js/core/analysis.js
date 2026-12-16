@@ -4,14 +4,14 @@
      Mês: para onde foi o que entrou, como acaba o mês (o Início usa), o que está diferente do normal.
      Categoria: o mês a mês de uma categoria e em quê.
      Ano: resumo, sobra por mês, custo de vida e quanto tens no total.
-   O "normal" é a média dos 3 meses anteriores (só os que já têm registos), até ao mesmo dia do mês.
+   O "normal" é a média dos 3 meses anteriores (só os que registaste inteiros), até ao mesmo dia do mês.
    ========================================================= */
 
 import { netWorthAtMonthEnd, totalBalance } from './finance-selectors.js';
 import { daysInMonth, shiftMonth, todayISO } from './format.js';
-import { kilapeTotals } from './kilapes.js';
+import { daysBetween, kilapeTotals } from './kilapes.js';
 import { ledger, norm, totals } from './ledger.js';
-import { monthItems } from './recurring.js';
+import { openItems } from './rec-insights.js';
 import { totalSavings } from './savings.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -59,6 +59,35 @@ function firstDate(all) {
 export function firstMonth(all = ledger()) {
   const d = firstDate(all);
   return d ? d.slice(0, 7) : null;
+}
+
+/**
+ * Os últimos `n` meses antes de `mKey` registados por inteiro, o mais antigo primeiro. O mês em que começaste só conta
+ * se começaste nos primeiros 3 dias: meio mês faria o "normal" parecer mais baixo do que é.
+ */
+export function fullMonthsBefore(mKey, n, all = ledger()) {
+  const d = firstDate(all);
+  if (!d) return [];
+  const from = dayOf(d) <= 3 ? d.slice(0, 7) : shiftMonth(d.slice(0, 7), 1);
+  const out = [];
+  for (let k = shiftMonth(mKey, -1); out.length < n && k >= from; k = shiftMonth(k, -1)) out.unshift(k);
+  return out;
+}
+
+/** Gasto do dia a dia de um mês, até hoje: o consumo sem as contas fixas (conta com o apoio a pessoas). */
+const dailySpent = (mKey, today, all) => sumOf(monthEntries(mKey, today, all).filter((e) => e.spend && !e.rec.recurringId), (e) => e.spend);
+
+/**
+ * Quanto gastas por dia no dia a dia, este mês: `spent` a dividir pelos dias que já registaste. Com menos de 5 dias, um
+ * só gasto mandava em tudo: usa-se a média dos 3 meses inteiros anteriores; sem eles, null (ainda é cedo).
+ */
+export function dailyRate(spent, today = todayISO(), all = ledger()) {
+  const start = `${today.slice(0, 7)}-01`, first = firstDate(all);
+  const days = daysBetween(first && first > start ? first : start, today) + 1;
+  if (days >= 5) return spent / days;
+  const before = fullMonthsBefore(today.slice(0, 7), 3, all);
+  if (!before.length) return null;
+  return sumOf(before, (k) => dailySpent(k, today, all)) / before.reduce((s, k) => s + daysInMonth(k), 0);
 }
 
 /* ----------------------- A linha do mês ----------------------- */
@@ -117,7 +146,8 @@ export function monthLine(mKey, today = todayISO(), all = ledger()) {
 
 /**
  * Previsão para o fim do mês atual, a partir do saldo de hoje: o que já está registado para depois de hoje,
- * as recorrentes por receber e por pagar, e o dia a dia ao ritmo de até agora (arredondado a 1.000 Kz).
+ * as recorrentes por receber e por pagar (com as que ficaram do mês passado), e o dia a dia ao ritmo de até agora
+ * (arredondado a 1.000 Kz). early: ainda não há dias que cheguem para saber o ritmo, e o dia a dia fica de fora.
  */
 export function monthForecast(today = todayISO(), all = ledger()) {
   const mKey = today.slice(0, 7);
@@ -125,12 +155,12 @@ export function monthForecast(today = todayISO(), all = ledger()) {
   const remaining = Math.max(0, daysInMonth(mKey) - day);
   const balance = totalBalanceOn(today, all);
   const later = sumOf(all.filter((e) => e.date > today && e.date.slice(0, 7) === mKey), (e) => e.cash);
-  const items = monthItems(mKey).filter((i) => !i.paid);
-  const pendingOut = sumOf(items.filter((i) => i.rule.type === 'expense'), (i) => i.rule.amount);
-  const pendingIn = sumOf(items.filter((i) => i.rule.type === 'income'), (i) => i.rule.amount);
-  const daily = sumOf(monthEntries(mKey, today, all).filter((e) => e.spend && !e.rec.recurringId), (e) => e.spend);
-  const projVar = Math.round(((daily / day) * remaining) / 1000) * 1000;
-  return { balance, later, pendingIn, pendingOut, projVar, remaining, forecast: r2(balance + later + pendingIn - pendingOut - projVar) };
+  const items = openItems(today);
+  const pendingOut = sumOf(items.filter((i) => !i.income), (i) => i.amount);
+  const pendingIn = sumOf(items.filter((i) => i.income), (i) => i.amount);
+  const rate = dailyRate(dailySpent(mKey, today, all), today, all);
+  const projVar = Math.round(((rate || 0) * remaining) / 1000) * 1000;
+  return { balance, later, pendingIn, pendingOut, projVar, remaining, early: rate === null, forecast: r2(balance + later + pendingIn - pendingOut - projVar) };
 }
 
 /* ----------------------- O que está diferente do normal? ----------------------- */
@@ -151,10 +181,9 @@ function spendByCat(all, mKey, day, today) {
  * rows: [{ cat, now, normal, diff }], da maior diferença para a menor.
  */
 export function compareToNormal(mKey, today = todayISO(), all = ledger()) {
-  const first = firstMonth(all);
   const partial = mKey === today.slice(0, 7);
   const day = partial ? dayOf(today) : 31;
-  const months = [3, 2, 1].map((n) => shiftMonth(mKey, -n)).filter((k) => first && k >= first);
+  const months = fullMonthsBefore(mKey, 3, all);
   if (!months.length) return null;
   const now = spendByCat(all, mKey, day, today);
   const normal = {};
@@ -233,22 +262,13 @@ export function yearNetWorth(year, today = todayISO(), all = ledger()) {
   return { start: r2(netWorthAtMonthEnd(`${Number(year) - 1}-12`)), points };
 }
 
-/** Meses completos com registos: antes do mês atual e depois do primeiro mês (que quase sempre começa a meio). */
-function completeMonths(today = todayISO(), all = ledger()) {
-  const first = firstMonth(all);
-  if (!first) return [];
-  const firstDay = dayOf(firstDate(all));
-  const out = [];
-  for (let k = shiftMonth(today.slice(0, 7), -1); k > first || (k === first && firstDay <= 3); k = shiftMonth(k, -1)) out.push(k);
-  return out.reverse();
-}
 
 /**
  * Quanto custa o teu mês: a média do gasto nos últimos 3 meses completos. Com 6 meses completos, compara
  * os 3 últimos com os 3 anteriores (trend em %, e o grupo que mais mudou). null sem nenhum mês completo.
  */
 export function costOfLiving(today = todayISO(), all = ledger()) {
-  const done = completeMonths(today, all);
+  const done = fullMonthsBefore(today.slice(0, 7), 6, all);
   if (!done.length) return null;
   // O custo de vida é o consumo (contas fixas, dia a dia e apoio): o que emprestas volta.
   const flows = done.map((k) => { const f = monthLine(k, today, all); return { key: k, spend: f.out.spend, fixed: f.out.fixed, daily: f.out.daily, support: f.out.support }; });

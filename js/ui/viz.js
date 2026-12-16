@@ -412,8 +412,10 @@ export function planColumnsHtml(rows, fmt) {
 }
 
 /* ----------------------- Toque / passagem do rato: mostra o valor ----------------------- */
-let tipEl = null;
-function hideTip() { if (tipEl) { tipEl.remove(); tipEl = null; } }
+let tipEl = null, tipTimer = null;
+function hideTip() { clearTimeout(tipTimer); if (tipEl) { tipEl.remove(); tipEl = null; } }
+// Com o dedo, o valor fica à vista depois de o levantar: sai ao tocar noutro sítio, ou passado um bocado.
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('[data-tip]')) hideTip(); }, true);
 
 /** Liga as dicas dos elementos [data-tip] dentro de `root` (um gráfico). */
 export function wireTips(root) {
@@ -429,9 +431,14 @@ export function wireTips(root) {
     const left = Math.max(0, Math.min(hr.width - tipEl.offsetWidth, r.left - hr.left + r.width / 2 - tipEl.offsetWidth / 2));
     tipEl.style.left = `${left}px`;
   };
-  root.addEventListener('pointerdown', (e) => { const t = e.target.closest('[data-tip]'); if (t) show(t); });
+  root.addEventListener('pointerdown', (e) => {
+    const t = e.target.closest('[data-tip]');
+    if (!t) return;
+    show(t);
+    if (e.pointerType !== 'mouse') tipTimer = setTimeout(hideTip, 5000);
+  });
   root.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse') { const t = e.target.closest('[data-tip]'); if (t) show(t); } });
-  root.addEventListener('pointerleave', hideTip);
+  root.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hideTip(); });
 }
 
 /* ----------------------- Partes de um todo (substitui o gráfico de rosca) ----------------------- */

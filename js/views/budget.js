@@ -9,7 +9,7 @@
    ========================================================= */
 
 import { budgetOverview, categoryHistory, limitsFor, monthPace, planFor, planHistory, planTotal, savePlan, suggestedLimits } from '../core/budget.js';
-import { ADJUST_CAT } from '../core/constants.js';
+import { ADJUST_CAT, SUPPORT_CAT } from '../core/constants.js';
 import { colorVar } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { catColor, catList, txForMonth } from '../core/finance-selectors.js';
@@ -18,6 +18,7 @@ import { iconAlert, iconCheck, iconChevronLeft, iconChevronRight, iconOver } fro
 import { recurringSplit } from '../core/rec-insights.js';
 import { UI, loadState } from '../core/state.js';
 import { render } from '../router.js';
+import { onSubmit } from '../ui/form.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { catDotHtml } from '../ui/widgets.js';
@@ -98,6 +99,9 @@ function dayCard(o, mKey, today, pace) {
   const bar = `
     <div class="bd-used"><span>Gastaste <b>${formatNum(o.spentAll)}</b> de ${formatNum(o.total)}</span><span>${Math.round((o.spentAll / o.total) * 100)}%</span></div>
     ${paceBarHtml(o.spentAll, o.total, o.progress, o.left < 0 ? 'over' : o.status, true)}`;
+  // Nas Análises o apoio a pessoas está à parte; no plano conta: diz-se quanto, para os dois ecrãs baterem certo.
+  const sup = o.rows.find((r) => r.name === SUPPORT_CAT);
+  const withSup = sup && sup.spent ? ` Conta com ${formatKz(sup.spent)} de apoio a pessoas.` : '';
   const paceLink = pace.cum.length && pace.spent ? more('Ver o ritmo do mês', 'data-action="budget-pace"') : '';
 
   if (mKey > cur) {
@@ -117,7 +121,7 @@ function dayCard(o, mKey, today, pace) {
         <div class="bd-hero__top"><p class="card__q">Cumpriste o plano?</p>${statusBadge(ok ? 'ok' : 'over', true)}</div>
         <p class="an-big an-big--kz"><span>Kz</span> ${formatNum(Math.abs(o.left))} <small>${ok ? 'sobraram' : 'além do plano'}</small></p>
         ${bar}
-        <p class="card__b">${ok ? 'Sim' : 'Não'}: gastaste ${formatKz(o.spentAll)} de ${formatKz(o.total)} no dia a dia${!ok && pace.overDay ? `; o plano acabou no dia ${pace.overDay}` : ''}.</p>
+        <p class="card__b">${ok ? 'Sim' : 'Não'}: gastaste ${formatKz(o.spentAll)} de ${formatKz(o.total)} no dia a dia${!ok && pace.overDay ? `; o plano acabou no dia ${pace.overDay}` : ''}.${withSup}</p>
         ${paceLink}
       </section>`);
   }
@@ -127,7 +131,7 @@ function dayCard(o, mKey, today, pace) {
         <div class="bd-hero__top"><p class="card__q">Quanto podes gastar por dia?</p>${statusBadge('over')}</div>
         <p class="an-big an-big--kz"><span>Kz</span> ${formatNum(-o.left)} <small>além do plano</small></p>
         ${bar}
-        <p class="card__b">Faltam ${plural(o.daysLeft, 'dia', 'dias')}: o essencial chega para não ir mais longe.</p>
+        <p class="card__b">Faltam ${plural(o.daysLeft, 'dia', 'dias')}: o essencial chega para não ir mais longe.${withSup}</p>
         ${paceLink}
         ${planBtn}
       </section>`);
@@ -138,7 +142,7 @@ function dayCard(o, mKey, today, pace) {
       <div class="bd-hero__top"><p class="card__q">Quanto podes gastar por dia?</p>${statusBadge(o.status)}</div>
       <p class="an-big an-big--kz"><span>Kz</span> ${formatNum(o.perDay)} <small>por dia</small></p>
       ${bar}
-      <p class="card__b">Restam <b>${formatKz(o.left)}</b> para ${plural(o.daysLeft, 'dia', 'dias')}.${ahead && pace.crossDay ? ` A este ritmo, o plano acaba no dia ${pace.crossDay}.` : ahead ? ' Vais um pouco à frente do mês.' : ' Vais a tempo.'}</p>
+      <p class="card__b">Restam <b>${formatKz(o.left)}</b> para ${plural(o.daysLeft, 'dia', 'dias')}.${ahead && pace.crossDay ? ` A este ritmo, o plano acaba no dia ${pace.crossDay}.` : ahead ? ' Vais um pouco à frente do mês.' : ' Vais a tempo.'}${withSup}</p>
       ${paceLink}
       ${planBtn}
     </section>`);
@@ -167,18 +171,18 @@ function paceCard(o, mKey, today, p) {
   const legend = `
     <div class="rc-legend">
       <span><i class="bd-key"></i>${live ? 'gastaste' : 'gasto'}</span>
-      ${live ? '<span><i class="bd-key bd-key--proj"></i>a este ritmo</span>' : ''}
+      ${live && p.proj != null ? '<span><i class="bd-key bd-key--proj"></i>a este ritmo</span>' : ''}
       <span><i class="bd-key bd-key--pace"></i>ritmo certo para o plano</span>
     </div>`;
   let text, tone = '';
   if (!live) {
     text = p.overDay ? `O plano acabou no <b>dia ${p.overDay}</b> e o mês fechou ${formatKz(p.spent - o.total)} acima.` : `Ficaste dentro do plano: sobraram <b>${formatKz(o.total - p.spent)}</b>.`;
     tone = p.overDay ? 'bad' : '';
-  } else if (p.tDay < 4) {
-    text = `Ainda vais no dia ${p.tDay}: o ritmo do mês fica claro daqui a uns dias.`;
   } else if (p.overDay) {
-    text = `O plano acabou no <b>dia ${p.overDay}</b>. A este ritmo, o mês fecha nos ${formatKz(r1000(p.proj))}.`;
+    text = `O plano acabou no <b>dia ${p.overDay}</b>.${p.proj == null ? '' : ` A este ritmo, o mês fecha nos ${formatKz(r1000(p.proj))}.`}`;
     tone = 'bad';
+  } else if (p.proj == null || p.tDay < 5) {
+    text = 'Ainda é cedo: o ritmo do mês fica claro daqui a uns dias.';
   } else if (p.crossDay) {
     text = `<b>A este ritmo, não.</b> A gastar como até agora (${formatKz(r100(p.rate))} por dia), o plano acaba no <b>dia ${p.crossDay}</b>. Com <b>${formatKz(o.perDay)} por dia</b>, chegas a ${p.dim} dentro do plano.`;
     tone = 'warn';
@@ -386,7 +390,7 @@ function renderNoPlan(wrap, mKey, today, o) {
         ${ask('Quanto tens para isto?', sp.free >= 0 ? `Ficam livres ${formatKz(sp.free)} por mês.` : `As recorrentes já passam o que entra em ${formatKz(-sp.free)}.`)}
         <div class="bd-room">
           <div class="bd-room__row"><span>Entra por mês</span><b>${formatNum(sp.inTotal)}</b></div>
-          <div class="bd-room__row"><span>Recorrentes que saem</span><b>−${formatNum(sp.outTotal)}</b></div>
+          <div class="bd-room__row"><span>Recorrentes que saem</span><b>${sp.outTotal ? '−' : ''}${formatNum(sp.outTotal)}</b></div>
           <div class="bd-room__row bd-room__row--sum"><span>Fica livre</span><b>${formatNum(sp.free)}</b></div>
         </div>
       </section>`));
@@ -472,8 +476,7 @@ function renderCategory(main) {
       </section>`);
     const f = qs('form', form);
     qsa('[data-fill]', form).forEach((b) => b.addEventListener('click', () => { f.limit.value = b.dataset.fill; f.limit.focus(); }));
-    f.addEventListener('submit', async (e) => {
-      e.preventDefault();
+    onSubmit(f, async () => {
       const v = parseFloat(f.limit.value) || 0;
       const next = { ...limitsFor(mKey) };
       if (v > 0) next[name] = v; else delete next[name];
@@ -569,8 +572,7 @@ export function openBudgetPlanSheet(fill) {
   if (sBtn) sBtn.addEventListener('click', () => { inputs.forEach((i) => { i.value = sugg[i.dataset.cat] || ''; }); sync(); });
   sync();
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit(form, async () => {
     const next = {};
     inputs.forEach((i) => { const v = parseFloat(i.value); if (v > 0) next[i.dataset.cat] = v; });
     await savePlan(mKey, next);

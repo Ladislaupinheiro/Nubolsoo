@@ -9,7 +9,7 @@ import { iconAlert, iconWallet, iconChevronRight, iconDownload, iconLock, iconMo
 import { STATE, UI, closeDetails } from '../core/state.js';
 import { render } from '../router.js';
 import { avatarHtml } from '../ui/widgets.js';
-import { backupAgeDays, backupLabel } from '../data-io.js';
+import { BACKUP_EVERY, backupAgeDays, backupLabel } from '../data-io.js';
 
 /* O último nível visto em cada separador (ex.: Plano → Recorrentes): voltar lá é voltar onde estavas. */
 const lastSub = {};
@@ -66,9 +66,9 @@ const group = (title, rows) => `
 
 export function renderSettings(main) {
   const profile = STATE.profile || {};
-  // Cópia em falta ou com mais de 30 dias: aviso com ícone e palavra (os dados só existem neste aparelho).
+  // Cópia em falta ou antiga: aviso com ícone e palavra (os dados só existem neste aparelho).
   const age = backupAgeDays();
-  const backupMeta = age === null || age > 30 ? `<b class="menu-row__warn">${iconAlert}${backupLabel()}</b>` : backupLabel();
+  const backupMeta = age === null || age >= BACKUP_EVERY ? `<b class="menu-row__warn">${iconAlert}${backupLabel()}</b>` : backupLabel();
   const wrap = el(`
     <div class="stack settings">
       <button type="button" class="profile-card" data-action="open-profile-sheet">

@@ -15,11 +15,12 @@ import { formatKz } from '../core/format.js';
 import { iconCheck, iconOver, iconPlus, iconSwap } from '../core/icons.js';
 import { STATE, loadState } from '../core/state.js';
 import { render } from '../router.js';
+import { onSubmit } from '../ui/form.js';
 import { askConfirm, closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { foldParts, pctLabel, segmentBarHtml, wireTips } from '../ui/viz.js';
 import { catDotHtml, fitAmountInput } from '../ui/widgets.js';
-import { confirmReconciled, dateFieldHtml, reconciledHits, reconciledNote, wireDate } from './form-parts.js';
+import { catOps, confirmReconciled, dateFieldHtml, reconciledHits, reconciledNote, wireDate } from './form-parts.js';
 
 const ACCOUNT_TYPES = { cash: 'Dinheiro', bank: 'Banco', wallet: 'Carteira digital' };
 
@@ -169,14 +170,13 @@ export function openAccountSheet(existing) {
       item.classList.add('active');
     }));
   });
-  body.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const name = e.target.name.value.trim();
+  onSubmit(body, async () => {
+    const name = body.name.value.trim();
     if (!name) { showToast('Indica um nome', 'warn'); return; }
     if (STATE.accounts.some((a) => a.name.toLowerCase() === name.toLowerCase() && (!existing || a.id !== existing.id))) {
       showToast('Já existe uma conta com este nome', 'warn'); return;
     }
-    const opening = parseFloat(e.target.opening.value);
+    const opening = parseFloat(body.opening.value);
     const openingBalance = Number.isFinite(opening) ? opening : 0;
     // O saldo inicial mexe em todos os dias: se a conta estava conferida, deixa de bater.
     let checked = existing ? existing.checkedAt : undefined;
@@ -257,21 +257,21 @@ export function openAdjustInfoSheet(tx) {
     const c = e.target.closest('.chip');
     if (c) qsa('#adjCats .chip', body).forEach((x) => x.classList.toggle('active', x === c));
   });
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit(form, async () => {
     const v = value();
     if (!v) { showToast('Indica o valor (com − se faltava)', 'warn'); return; }
     const date = form.date.value || tx.date;
     // Converter não mexe no saldo; mudar o valor ou o dia sim (avisa se o dia já estava conferido).
-    if ((v !== signed || date !== tx.date) && !(await confirmReconciled([{ accountId: tx.accountId, date: tx.date }, { accountId: tx.accountId, date }]))) return;
+    const ops = v !== signed || date !== tx.date ? await confirmReconciled([{ accountId: tx.accountId, date: tx.date }, { accountId: tx.accountId, date }]) : [];
+    if (!ops) return;
     if (mode === 'real') {
-      const k = kind();
-      const cat = (qs('#adjCats .chip.active', body) || {}).dataset ? qs('#adjCats .chip.active', body).dataset.cat : 'Outros';
-      if (!STATE.categories.some((c) => c.type === k && c.name === cat)) await DB.put('categories', { id: DB.uid(), name: cat, type: k, color: 'c0' });
-      await DB.put('transactions', { id: tx.id, type: k, amount: Math.abs(v), category: cat, description: UNRECORDED[k], date, accountId: tx.accountId });
+      const k = kind(), picked = qs('#adjCats .chip.active', body);
+      const category = picked ? picked.dataset.cat : 'Outros';
+      ops.push(...catOps(category, k), ['put', 'transactions', { id: tx.id, type: k, amount: Math.abs(v), category, description: UNRECORDED[k], date, accountId: tx.accountId }]);
     } else {
-      await DB.put('transactions', adjustTx(tx.id, tx.accountId, v, date));
+      ops.push(['put', 'transactions', adjustTx(tx.id, tx.accountId, v, date)]);
     }
+    await DB.batch(ops);
     await loadState();
     closeSheet();
     render();

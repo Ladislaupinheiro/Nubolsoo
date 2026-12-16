@@ -6,10 +6,11 @@
    ========================================================= */
 
 import { currentMonthKey, formatKz, shiftMonth } from './core/format.js';
-import { STATE, UI, emptyFilter } from './core/state.js';
+import { STATE, UI, emptyFilter, thisMonthView } from './core/state.js';
 import { applyPendingUpdate, hideUpdateBanner } from './app-update.js';
 import { exportData, importDataFromFile, wipeAllData } from './data-io.js';
 import { render } from './router.js';
+import { saving } from './ui/form.js';
 import { askConfirm, closeSheet } from './ui/sheet.js';
 import { showToast } from './ui/toast.js';
 import { escapeHtml, qs } from './core/dom.js';
@@ -18,7 +19,7 @@ import { openThemeSheet } from './views/theme-sheet.js';
 import { openProfileSheet } from './views/profile.js';
 import { openCategoriesSheet, openCategorySheet } from './views/categories.js';
 import { openTagSheet, openTagsSheet } from './views/tags.js';
-import { clearReconciled, reconciledHits, reconciledNote } from './views/form-parts.js';
+import { confirmReconciled, reconciledHits, reconciledNote, uncheckOps } from './views/form-parts.js';
 import { openSecuritySheet, openPinFormSheet, showLockScreen } from './views/security-sheet.js';
 import { setTab } from './views/nav.js';
 import { openDailySheet, openFilterSheet } from './views/transactions.js';
@@ -34,25 +35,20 @@ import {
   deleteGoal, deletePot, openGoal, openGoalSaveSheet, openGoalSheet, openLinkPotSheet, openPot, openPotGoalSheet,
   openPotMoveEditSheet, openPotMoveSheet, openPotSheet, setPotGoal
 } from './views/savings.js';
+import { catList } from './core/finance-selectors.js';
 import { loadState } from './core/state.js';
 import { subKey } from './core/ledger.js';
 import { openAccountsSheet, openAccountSheet, openAdjustInfoSheet } from './views/accounts.js';
 import { openLinkSheet, openRecurringFormSheet, openSettleOccurrenceSheet } from './views/recurring.js';
 import { openAllRulesSheet, openBalanceSheet, openNextSheet } from './views/bills.js';
 import { candidateTx, unlinkTx } from './core/rec-match.js';
-import { isOccurrencePaid, settleOccurrence, unsettleOccurrence } from './core/recurring.js';
+import { paidTx, paused, processRecurring, resumed, settleOccurrence, settlePlan, skipOccurrence, unsettleOccurrence } from './core/recurring.js';
 import { suggestionStart, suggestions } from './core/rec-insights.js';
 
-/* Tocar duas vezes nunca faz duas vezes: uma ação só volta a correr quando a anterior acabou, e um formulário
-   acabado de enviar não se envia outra vez. Vale para todas as folhas (a captura corre antes do submit de cada uma). */
+/* Tocar duas vezes nunca faz duas vezes: uma ação só volta a correr quando a anterior acabou (os formulários têm a
+   mesma regra em ui/form.js). Se uma ação falhar a gravar, diz-se sempre. */
 const running = new Set();
-const sentAt = new WeakMap();
-
-document.addEventListener('submit', (e) => {
-  const now = Date.now();
-  if (now - (sentAt.get(e.target) || 0) < 700) { e.preventDefault(); e.stopImmediatePropagation(); return; }
-  sentAt.set(e.target, now);
-}, true);
+let lastMarked = 0; // quando se marcou (ou desmarcou) a última recorrente
 
 document.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-action]');
@@ -60,14 +56,15 @@ document.addEventListener('click', async (e) => {
   const key = JSON.stringify(t.dataset);
   if (running.has(key)) { e.preventDefault(); return; }
   running.add(key);
-  try { await runAction(e, t); } finally { running.delete(key); }
+  try { await saving(() => runAction(e, t)); } finally { running.delete(key); }
 });
 
 async function runAction(e, t) {
   const action = t.dataset.action;
 
-  if (action === 'nav') { e.preventDefault(); setTab(t.dataset.tab); return; }
-  if (action === 'nav-more') { e.preventDefault(); closeSheet(); UI.tab = t.dataset.tab; UI.personId = null; UI.potId = null; UI.goalId = null; location.hash = '#/' + UI.tab; render(); window.scrollTo(0, 0); return; }
+  // `data-now`: vem de um número deste mês (Início), e o ecrã abre nesse mês, sem filtros antigos.
+  if (action === 'nav') { e.preventDefault(); setTab(t.dataset.tab, t.dataset.now ? thisMonthView() : {}); return; }
+  if (action === 'nav-more') { e.preventDefault(); closeSheet(); setTab(t.dataset.tab, t.dataset.now ? thisMonthView() : {}); return; }
   if (action === 'close-sheet') { closeSheet(); return; }
   // Botões dentro de uma folha que levam a outro sítio (ex.: "O que tens de tratar"): fecham-na primeiro.
   if (t.hasAttribute('data-close-sheet') && qs('#sheetOverlay')) closeSheet();
@@ -86,8 +83,7 @@ async function runAction(e, t) {
     const hit = tx && !tx.offBook ? reconciledHits([{ accountId: tx.accountId, date: tx.date }]) : [];
     if (await askConfirm(adj ? 'Apagar este acerto?' : 'Apagar este movimento?', 'Apagar', true,
       (adj ? `${what}O saldo da conta volta ao que o app calculava antes do acerto.` : `${what}Não dá para desfazer.`) + reconciledNote(hit))) {
-      await clearReconciled(hit);
-      await DB.delete('transactions', t.dataset.id);
+      await DB.batch([...uncheckOps(hit), ['delete', 'transactions', t.dataset.id]]);
       await loadState();
       closeSheet();
       if (t.dataset.from === 'accounts') openAccountsSheet();
@@ -115,10 +111,7 @@ async function runAction(e, t) {
   if (action === 'tx-search-close') { UI.txSearch = false; UI.txLimit = 80; render(); window.scrollTo(0, 0); return; }
   if (action === 'tx-find') {
     closeSheet();
-    UI.tab = 'transacoes'; UI.txSearch = true; UI.txQuery = t.dataset.q || ''; UI.txLimit = 80;
-    location.hash = '#/transacoes';
-    render();
-    window.scrollTo(0, 0);
+    setTab('transacoes', { txSearch: true, txQuery: t.dataset.q || '', txLimit: 80 });
     return;
   }
   if (action === 'rec-all') { openAllRulesSheet(); return; }
@@ -156,23 +149,37 @@ async function runAction(e, t) {
   if (action === 'month-ahead') { openMonthAheadSheet(); return; }
 
   if (action === 'pay-occurrence') {
+    // Depois de marcar uma, a lista sobe e a seguinte fica debaixo do dedo: um segundo toque rápido não a marca.
+    if (Date.now() - lastMarked < 400) return;
     const { id, date } = t.dataset;
     const rule = STATE.recurring.find((r) => r.id === id);
     if (!rule) return;
-    if (isOccurrencePaid(rule, date)) {
-      await unsettleOccurrence(id, date);
-      showToast('Desfeito', 'info');
+    const paid = paidTx(id, date);
+    if (paid) {
+      // Só apaga o que a recorrente criou; um movimento que escreveste tu fica, desligado dela.
+      const ops = paid.byRule ? await confirmReconciled([{ accountId: paid.accountId, date: paid.date }]) : [];
+      if (!ops) return;
+      const was = await unsettleOccurrence(id, date, ops);
       render();
+      lastMarked = Date.now();
+      showToast(paid.byRule ? 'Desmarcada: o movimento saiu.' : 'Desmarcada: o movimento fica.', 'info', () => saving(async () => {
+        if (was) await DB.put('transactions', was);
+        await loadState();
+        render();
+      }));
       return;
     }
     const settle = async () => {
       if (rule.variable) { openSettleOccurrenceSheet(rule, date); return; }
-      await settleOccurrence(id, date);
-      showToast(`${rule.type === 'income' ? 'Recebido' : 'Pago'}: ${rule.description || rule.category}.`, 'ok', async () => {
+      const ops = await confirmReconciled([{ ...settlePlan(rule, date), fresh: true }]);
+      if (!ops) return;
+      await settleOccurrence(id, date, 0, ops);
+      render();
+      lastMarked = Date.now();
+      showToast(`${rule.type === 'income' ? 'Recebido' : 'Pago'}: ${rule.description || rule.category}.`, 'ok', () => saving(async () => {
         await unsettleOccurrence(id, date);
         render();
-      });
-      render();
+      }));
     };
     // Já registado à mão? Liga em vez de criar outro (nada conta a dobrar).
     const found = candidateTx(rule, date);
@@ -201,12 +208,22 @@ async function runAction(e, t) {
     showToast('Não volta a aparecer');
     return;
   }
+  if (action === 'rec-skip') {
+    const { id, date } = t.dataset;
+    const skip = t.dataset.undo !== '1';
+    await skipOccurrence(id, date, skip);
+    render();
+    if (!skip) { showToast('Voltou a contar'); return; }
+    showToast('Esta vez não conta.', 'ok', () => saving(async () => { await skipOccurrence(id, date, false); render(); }));
+    return;
+  }
   if (action === 'rec-use-amount' || action === 'rec-toggle') {
     const rule = STATE.recurring.find((r) => r.id === t.dataset.id);
     if (!rule) return;
-    const next = action === 'rec-toggle' ? { ...rule, active: rule.active === false } : { ...rule, amount: Number(t.dataset.amount) };
+    const next = action === 'rec-use-amount' ? { ...rule, amount: Number(t.dataset.amount) } : rule.active === false ? resumed(rule) : paused(rule);
     await DB.put('recurring', next);
     await loadState();
+    if (action === 'rec-toggle' && next.active) await processRecurring();
     render();
     showToast(action === 'rec-toggle' ? (next.active ? 'Retomada' : 'Pausada: deixa de aparecer nos meses') : `Daqui para a frente: ${formatKz(next.amount)}`);
     return;
@@ -215,7 +232,7 @@ async function runAction(e, t) {
   // Pessoas: kilapes e apoio
   if (action === 'pp-register') { openRegisterSheet({ kind: t.dataset.kind, personId: t.dataset.personId }); return; }
   if (action === 'open-person') { openPerson(t.dataset.id); return; }
-  if (action === 'pp-settle') { openSettleSheet(t.dataset.id); return; }
+  if (action === 'pp-settle') { openSettleSheet(t.dataset.id, t.dataset.kind); return; }
   if (action === 'pp-forgive') { openForgiveSheet(t.dataset.id); return; }
   if (action === 'pp-remind') { openRemindSheet(t.dataset.id, 'remind'); return; }
   if (action === 'pp-statement') { openRemindSheet(t.dataset.id, 'statement'); return; }
@@ -273,8 +290,7 @@ async function runAction(e, t) {
     const tr = STATE.transfers.find((x) => x.id === t.dataset.id);
     const hit = tr ? reconciledHits([{ accountId: tr.fromId, date: tr.date }, { accountId: tr.toId, date: tr.date }]) : [];
     if (await askConfirm('Apagar esta transferência?', 'Apagar', true, 'Os saldos das duas contas voltam ao que eram.' + reconciledNote(hit))) {
-      await clearReconciled(hit);
-      await DB.delete('transfers', t.dataset.id);
+      await DB.batch([...uncheckOps(hit), ['delete', 'transfers', t.dataset.id]]);
       await loadState();
       closeSheet();
       if (t.dataset.from === 'accounts') openAccountsSheet();
@@ -289,7 +305,7 @@ async function runAction(e, t) {
     return;
   }
   if (action === 'delete-recurring') {
-    if (await askConfirm('Apagar esta recorrente?', 'Apagar', true, 'Os movimentos que já criou ficam. Só deixa de aparecer nos próximos meses.')) {
+    if (await askConfirm('Apagar esta recorrente?', 'Apagar', true, 'Os movimentos que já registaste ficam, como contas fixas. Só deixa de aparecer nos próximos meses.')) {
       await DB.delete('recurring', t.dataset.id);
       if (UI.recRule === t.dataset.id) UI.recRule = null;
       await loadState();
@@ -311,9 +327,11 @@ async function runAction(e, t) {
   if (action === 'bi-cat-close') { UI.biCat = null; render(); window.scrollTo(0, 0); return; }
   if (action === 'bi-cat-tx') {
     const cat = t.dataset.cat, month = t.dataset.month;
+    // Uma categoria como "Outros" existe nas saídas e nas entradas: aqui contam só as saídas.
+    const both = catList('income').some((c) => c.name === cat);
     setTab('transacoes', {
       txAccount: null, txMonth: month,
-      txFilter: { ...emptyFilter(), cats: [cat], subs: t.dataset.sub !== undefined ? [subKey(cat, t.dataset.sub)] : [] }
+      txFilter: { ...emptyFilter(), types: both ? ['expense'] : [], cats: [cat], subs: t.dataset.sub !== undefined ? [subKey(cat, t.dataset.sub)] : [] }
     });
     return;
   }
@@ -380,7 +398,8 @@ document.addEventListener('keydown', (e) => {
 
 document.addEventListener('change', (e) => {
   if (e.target.id === 'importInput' && e.target.files[0]) {
-    importDataFromFile(e.target.files[0]);
+    const file = e.target.files[0];
+    saving(() => importDataFromFile(file));
     e.target.value = ''; // para o mesmo ficheiro poder ser escolhido outra vez
   }
 });

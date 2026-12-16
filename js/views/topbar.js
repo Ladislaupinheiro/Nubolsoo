@@ -32,7 +32,7 @@ export function renderTopbar() {
   const meta = detail ? { title: escapeHtml(detail.name) } : searching ? { title: 'Pesquisa' } : biCat ? { title: escapeHtml(UI.biCat) } : budgetCat ? { title: escapeHtml(UI.budgetCat) } : recRule ? { title: escapeHtml(recName) } : PAGE_META[UI.tab] || PAGE_META.dashboard;
   const isHome = UI.tab === 'dashboard';
   const firstName = (profile.name || '').trim().split(/\s+/)[0];
-  const title = isHome && firstName ? `Olá, ${firstName}` : meta.title;
+  const title = isHome && firstName ? `Olá, ${escapeHtml(firstName)}` : meta.title;
   // Esquerda: ‹ voltar nas páginas de detalhe (→ lista) e nos Ajustes (→ Início).
   const lead = isHome
     ? ''

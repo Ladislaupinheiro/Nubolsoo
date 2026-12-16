@@ -63,7 +63,7 @@ function entryView(e, accountId) {
       icon: catDotHtml(r.category, r.type),
       title: adjust ? 'Acerto de saldo' : r.description || r.sub || r.category,
       sub: [adjust ? '' : where, (r.tags || []).map((t) => '#' + t).join(' '), who ? `${r.type === 'income' ? 'de' : 'para'} ${shortName(who.name)}` : '', r.note,
-        r.offBook ? 'antes do app' : multi && r.accountId ? accName(r.accountId) : '', r.recurringId ? '↻ repete-se' : ''],
+        r.offBook ? 'antes do app' : multi && r.accountId ? accName(r.accountId) : '', STATE.recurring.some((x) => x.id === r.recurringId) ? '↻ repete-se' : ''],
       action: 'open-tx-sheet'
     };
   }
@@ -132,6 +132,9 @@ function entryRow(e, accountId, withDate = false, q = '') {
   } else if (e.kind === 'adjust') {
     // Um acerto mexe no saldo, mas não é gasto nem receita: fica a cinzento, como as transferências.
     amount = `<span class="list-item__amount mv-amt mv-amt--muted">${e.cash > 0 ? '+' : '−'}${formatNum(e.amount)}<small>acerto do saldo</small></span>`;
+  } else if (e.src === 'tx' && !e.pillar) {
+    // O apoio de antes do app e o kilape perdoado: ficam à vista, mas não saiu nada das contas.
+    amount = `<span class="list-item__amount mv-amt mv-amt--muted">${formatNum(e.amount)}<small>não mexeu no saldo</small></span>`;
   } else if (e.src === 'tx') {
     amount = `<span class="list-item__amount mv-amt${e.income ? ' pos' : ''}">${e.income ? '+' : '−'}${formatNum(e.amount)}</span>`;
   } else {
@@ -286,14 +289,14 @@ function accountCard(acc, entries, mKey, showMonth) {
   if (showMonth) {
     const { t } = monthSplit(entries, mKey);
     const line = mKey <= currentMonthKey()
-      ? monthLineSvg(accountSeries(acc.id, mKey), daysInMonth(mKey), null, { height: 64, ink: 'var(--accent-line)', ring: 'var(--surface)', label: `Saldo de ${acc.name} ao longo de ${monthName(mKey).toLowerCase()}` })
+      ? monthLineSvg(accountSeries(acc.id, mKey), daysInMonth(mKey), null, { height: 64, ink: 'var(--accent-line)', ring: 'var(--surface)', label: `Saldo de ${escapeHtml(acc.name)} ao longo de ${monthName(mKey).toLowerCase()}` })
       : null;
     month = `
       ${monthNav(mKey)}
       ${line ? `<h3 class="mv-q">Como andou o saldo em ${monthName(mKey).toLowerCase()}?</h3><div class="mv-line">${line.svg}</div>` : ''}
       <div class="mv-tiles">
         <div><span>Entrou</span><b class="pos">+${formatNum(t.cashIn)}</b></div>
-        <div><span>Saiu</span><b>−${formatNum(t.cashOut)}</b></div>
+        <div><span>Saiu</span><b>${t.cashOut ? '−' : ''}${formatNum(t.cashOut)}</b></div>
       </div>`;
   }
   return `
@@ -332,8 +335,14 @@ function periodLabel(f, mKey) {
   return monthHead(mKey);
 }
 
+/** Os totais de uma lista até hoje (o que está registado para depois ainda não saiu); se for toda de depois, os de lá. */
+function totalsSoFar(list) {
+  const now = list.filter((e) => e.date <= todayISO());
+  return { ...totals(now.length ? now : list), count: list.length };
+}
+
 function resultsBar(list, f, mKey) {
-  const t = totals(list);
+  const t = totalsSoFar(list);
   const bits = [plural(t.count, 'movimento', 'movimentos'), t.out ? `saiu <b>${formatKz(t.out)}</b>` : '', t.in ? `entrou <b>${formatKz(t.in)}</b>` : ''].filter(Boolean);
   return `
     <div class="mv-res" aria-live="polite">
@@ -527,7 +536,7 @@ export function openFilterSheet() {
     d.min = parseFloat(field('min').value) || 0; d.max = parseFloat(field('max').value) || 0;
     const r = periodRange(d, UI.txMonth);
     const list = (acc ? ledger(acc) : ledger()).filter((e) => e.date >= r.from && e.date <= r.to && matchFilter(e, d));
-    const t = totals(list);
+    const t = totalsSoFar(list);
     qs('#fsCount', body).innerHTML = `${plural(list.length, 'movimento', 'movimentos')}${t.out ? ` · saiu <b>${formatKz(t.out)}</b>` : ''}`;
     qs('#fsApply', body).textContent = list.length ? `Ver ${plural(list.length, 'movimento', 'movimentos')}` : 'Ver';
     qs('#fsCatN', body).textContent = d.cats.length ? `· ${plural(d.cats.length, 'escolhida', 'escolhidas')}` : '';

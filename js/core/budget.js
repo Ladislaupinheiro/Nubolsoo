@@ -3,12 +3,13 @@
    • Um plano (store 'budgetPlans', chave = mês 'YYYY-MM') guarda um limite por categoria.
      Vale a partir desse mês até haver outro mais recente: mudar o plano não reescreve meses passados.
    • O plano é para o DIA A DIA: os gastos (isSpend, a regra única) que não são contas fixas — conta fixa é um
-     gasto ligado a uma recorrente — sem o apoio de antes de usar a app. Os kilapes não entram (não têm categoria).
+     gasto ligado a uma recorrente. Os kilapes não entram (não têm categoria).
    • O ritmo compara o gasto com a fração do mês já passada; monthPace diz para onde se vai a este ritmo.
    ========================================================= */
 
 import { catList, txForMonth } from './finance-selectors.js';
 import { currentMonthKey, daysInMonth, formatKz, shiftMonth, todayISO } from './format.js';
+import { dailyRate, fullMonthsBefore } from './analysis.js';
 import { isSpend } from './ledger.js';
 import { STATE } from './state.js';
 
@@ -28,8 +29,8 @@ export function limitsFor(mKey) {
 
 export const planTotal = (limits) => Object.values(limits).reduce((s, v) => s + (v > 0 ? v : 0), 0);
 
-/** Conta para o plano: um gasto do dia a dia (não ligado a uma recorrente, não apoio de antes da app). */
-const isDaily = (t) => isSpend(t) && !t.recurringId && !t.offBook;
+/** Conta para o plano: um gasto do dia a dia (não ligado a uma recorrente). */
+const isDaily = (t) => isSpend(t) && !t.recurringId;
 
 /** Gasto do dia a dia por categoria num mês. */
 export function variableSpend(mKey) {
@@ -87,7 +88,8 @@ export function budgetOverview(mKey) {
  * O mês dia a dia e para onde vai a este ritmo.
  *   cum: gasto do dia a dia acumulado no fim de cada dia, até hoje (o mês todo nos passados);
  *        o que está registado com data depois de hoje conta hoje, para bater com o total;
- *   rate: média por dia até hoje · proj: onde acaba o mês a este ritmo (só no mês atual);
+ *   rate: média por dia até hoje (dailyRate, em analysis.js) · proj: onde acaba o mês a este ritmo (só no mês atual;
+ *         null enquanto é cedo para saber);
  *   crossDay: o dia em que, a este ritmo, passa o plano · overDay: o dia em que já passou.
  */
 export function monthPace(mKey, total, today = todayISO()) {
@@ -95,13 +97,14 @@ export function monthPace(mKey, total, today = todayISO()) {
   const dim = daysInMonth(mKey);
   const tDay = mKey < cur ? dim : mKey > cur ? 0 : Number(today.slice(8, 10));
   const byDay = new Array(dim).fill(0);
-    txForMonth(mKey).forEach((t) => { if (isDaily(t)) byDay[Math.min(Number(t.date.slice(8, 10)), tDay || 1) - 1] += t.amount; });
+  txForMonth(mKey).forEach((t) => { if (isDaily(t)) byDay[Math.min(Number(t.date.slice(8, 10)), tDay || 1) - 1] += t.amount; });
   const cum = [];
   byDay.slice(0, tDay).forEach((v, i) => cum.push(round2((cum[i - 1] || 0) + v)));
   const spent = cum.length ? cum[cum.length - 1] : 0;
-  const rate = tDay ? spent / tDay : 0;
   const live = mKey === cur;
-  const proj = live ? round2(spent + rate * (dim - tDay)) : null;
+  const perDay = live ? dailyRate(spent, today) : tDay ? spent / tDay : 0;
+  const rate = perDay || 0;
+  const proj = live && perDay !== null ? round2(spent + rate * (dim - tDay)) : null;
   const overIdx = total > 0 ? cum.findIndex((v) => v > total) : -1;
   const crossDay = live && total > 0 && spent <= total && proj > total ? Math.min(dim, tDay + Math.ceil((total - spent) / rate)) : null;
   return { dim, tDay, cum, spent, rate, proj, crossDay, overDay: overIdx >= 0 ? overIdx + 1 : null };
@@ -115,9 +118,9 @@ export function planHistory(mKey, n = 6) {
   });
 }
 
-/** Média do gasto variável por categoria nos 3 meses anteriores com movimentos, arredondada a 1.000 Kz. */
+/** Média do gasto variável por categoria nos 3 meses anteriores (só meses inteiros), arredondada a 1.000 Kz. */
 export function suggestedLimits(mKey) {
-  const months = [1, 2, 3].map((i) => shiftMonth(mKey, -i)).filter((k) => txForMonth(k).length);
+  const months = fullMonthsBefore(mKey, 3).filter((k) => txForMonth(k).length);
   const sums = {};
   months.forEach((k) => Object.entries(variableSpend(k)).forEach(([c, v]) => { sums[c] = (sums[c] || 0) + v; }));
   const out = {};

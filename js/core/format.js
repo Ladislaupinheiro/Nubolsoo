@@ -6,7 +6,7 @@ import { MONTH_NAMES } from './constants.js';
 
 /** Valor em Kz. Sem centésimos quando o valor é inteiro (mais curto e legível); `full` força 2 casas. */
 export function formatKz(v, full) {
-  const n = Number.isFinite(v) ? v : 0;
+  const n = Number.isFinite(v) ? Math.round(v * 100) / 100 : 0; // arredonda primeiro: nunca "−Kz 0"
   const sign = n < 0 ? '−' : ''; // sinal de menos tipográfico (não o hífen)
   const abs = Math.abs(n);
   const hasCents = full || Math.round(abs * 100) % 100 !== 0;
@@ -115,11 +115,11 @@ export function amountInWords(v) {
 
 /** Valor curto para rótulos e gráficos: "Kz 5,55 M", "Kz 446,7 mil", "Kz 850". `sign` mostra "+" nos positivos. */
 export function formatKzCompact(v, sign) {
-  const n = Number.isFinite(v) ? v : 0;
+  const n = Number.isFinite(v) ? Math.round(v) : 0;
   const abs = Math.abs(n);
   const s = n < 0 ? '−' : sign && n > 0 ? '+' : '';
   const num = (x, dec) => x.toFixed(dec).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '').replace('.', ',');
-  if (abs >= 1e6) return `${s}Kz ${num(abs / 1e6, 2)} M`;
-  if (abs >= 1e3) return `${s}Kz ${num(abs / 1e3, abs >= 1e5 ? 0 : 1)} mil`;
-  return `${s}Kz ${Math.round(abs)}`;
+  if (abs >= 999500) return `${s}Kz ${num(abs / 1e6, 2)} M`; // daqui para cima, os milhares arredondavam para "1000 mil"
+  if (abs >= 1e3) return `${s}Kz ${num(abs / 1e3, abs >= 99950 ? 0 : 1)} mil`;
+  return `${s}Kz ${abs}`;
 }

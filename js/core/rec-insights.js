@@ -9,8 +9,9 @@
 import { ADJUST_CAT } from './constants.js';
 import { totalBalanceOn } from './analysis.js';
 import { daysInMonth, shiftMonth, todayISO } from './format.js';
+import { addDays } from './kilapes.js';
 import { balanceOn, ledger, norm } from './ledger.js';
-import { monthItems, occurrenceDate } from './recurring.js';
+import { isSkipped, monthItems, occurrenceDate } from './recurring.js';
 import { STATE } from './state.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -51,7 +52,7 @@ export function monthlyValue(rule) {
 
 /**
  * Ocorrências de um mês com o valor real (o do movimento, se já foi marcado) e o estado:
- * late = por marcar e a data já passou (as automáticas registam-se sozinhas, nunca ficam atrasadas).
+ * late = por marcar e a data já passou (também uma automática, se apagaste o movimento que ela criou).
  */
 export function recItems(mKey, today = todayISO()) {
   const txs = new Map(STATE.transactions.filter((t) => t.recurringId).map((t) => [`${t.recurringId}|${t.recurringDate}`, t]));
@@ -61,10 +62,21 @@ export function recItems(mKey, today = todayISO()) {
       ...i, tx,
       amount: tx ? tx.amount : usualAmount(i.rule),
       income: isIncome(i.rule),
-      late: !i.paid && !i.auto && i.date < today,
+      late: !i.paid && i.date < today,
       isToday: i.date === today
     };
   });
+}
+
+/**
+ * Tudo o que está por marcar agora: o que ficou em atraso do mês passado, o deste mês e, com `ahead`, o que cai
+ * nos próximos dias mesmo que já seja no mês seguinte. O que é de antes de criares a recorrente não conta.
+ */
+export function openItems(today = todayISO(), ahead = 0) {
+  const cur = today.slice(0, 7);
+  const before = recItems(shiftMonth(cur, -1), today).filter((i) => i.date.slice(0, 7) >= (i.rule.createdAt || '').slice(0, 7));
+  const after = ahead ? recItems(shiftMonth(cur, 1), today).filter((i) => i.date <= addDays(today, ahead)) : [];
+  return [...before, ...recItems(cur, today), ...after].filter((i) => !i.paid);
 }
 
 /** O que entra e sai num mês: totais, o já feito e o atrasado. net = entra − sai. */
@@ -82,9 +94,13 @@ export function monthBalance(items) {
 
 /* ----------------------- Um mês normal ----------------------- */
 
-/** Quanto entra e quanto sai num mês normal, regra a regra (do maior para o menor), e o que fica livre. */
+/**
+ * Quanto entra e quanto sai num mês normal, regra a regra (do maior para o menor), e o que fica livre.
+ * O que só começa mais tarde (um salário novo daqui a 3 meses) ainda não conta; uma anual conta sempre.
+ */
 export function recurringSplit(today = todayISO()) {
-  const live = STATE.recurring.filter((r) => isLive(r, today));
+  const until = `${shiftMonth(today.slice(0, 7), 1)}-31`;
+  const live = STATE.recurring.filter((r) => isLive(r, today) && (r.frequency === 'yearly' || r.startDate <= until));
   const rows = (type) => live.filter((r) => r.type === type).map((rule) => ({ rule, value: monthlyValue(rule) })).sort((a, b) => b.value - a.value);
   const ins = rows('income'), outs = rows('expense');
   const inTotal = sumOf(ins, (x) => x.value), outTotal = sumOf(outs, (x) => x.value);
@@ -94,8 +110,8 @@ export function recurringSplit(today = todayISO()) {
 /* ----------------------- Chega até a próxima entrada? ----------------------- */
 
 /**
- * O resto do mês atual, a partir do que tens hoje: as recorrentes por marcar (as atrasadas contam hoje)
- * e o que já está registado para depois de hoje.
+ * O resto do mês atual, a partir do que tens hoje: as recorrentes por marcar (as atrasadas, mesmo as do mês passado,
+ * contam hoje) e o que já está registado para depois de hoje.
  *   days: [{ day, value }] — total nas contas no fim de cada dia (até hoje, o real; depois, o previsto);
  *   marks: [{ day, value, kind: 'in'|'out', names }] — os dias com recorrentes;
  *   accounts: [{ id, start, min, minDay, short, culprit }] — só as contas com algo por marcar até ao fim do mês;
@@ -106,8 +122,7 @@ export function cashPlan(today = todayISO()) {
   const mKey = today.slice(0, 7);
   const dim = daysInMonth(mKey);
   const tDay = dayOf(today);
-  const items = recItems(mKey, today);
-  const open = items.filter((i) => !i.paid && (i.late || i.date >= today));
+  const open = openItems(today);
   if (!open.length) return null;
   const fallback = STATE.accounts[0] && STATE.accounts[0].id;
   const events = open.map((i) => ({
@@ -132,8 +147,8 @@ export function cashPlan(today = todayISO()) {
 
   // Marcas: os dias com recorrentes (feitas e por marcar).
   const byDay = new Map();
-  items.forEach((i) => {
-    const d = i.paid ? dayOf(i.date) : i.late ? tDay : dayOf(i.date);
+  [...recItems(mKey, today).filter((i) => i.paid), ...open].forEach((i) => {
+    const d = i.late ? tDay : dayOf(i.date);
     const m = byDay.get(d) || { day: d, cash: 0, names: [] };
     m.cash += i.income ? i.amount : -i.amount;
     m.names.push(`${ruleName(i.rule)} ${i.income ? '+' : '−'}${Math.round(i.amount)}`);
@@ -199,7 +214,8 @@ export function nextMonths(n = 6, today = todayISO()) {
 /**
  * Pelo que entrou e saiu de facto nos últimos 12 meses:
  *   change: o valor da última vez é diferente do de antes (from → to, desde `since`, perMonth = a diferença num mês normal);
- *   range: as que variam (mínimo e máximo das últimas 6 vezes).
+ *   range: as que variam (mínimo e máximo das últimas 6 vezes, avg = a média das 3 últimas), mesmo sem o teres dito:
+ *          3 valores diferentes nas últimas 4 vezes.
  * stale: a regra ainda tem o valor antigo (não varia e a última vez foi diferente).
  */
 export function valueChanges(today = todayISO()) {
@@ -208,22 +224,22 @@ export function valueChanges(today = todayISO()) {
   STATE.recurring.filter((r) => isLive(r, today)).forEach((rule) => {
     const txs = linkedTx(rule).filter((t) => t.recurringDate.slice(0, 7) >= from);
     if (txs.length < 2) return;
-    if (rule.variable) {
-      const vals = txs.slice(-6).map((t) => t.amount);
+    if (rule.variable || new Set(txs.slice(-4).map((t) => t.amount)).size >= 3) {
+      const vals = txs.slice(-6).map((t) => t.amount), last = vals.slice(-3);
       const min = Math.min(...vals), max = Math.max(...vals);
-      if (txs.length >= 3 && max > min) out.push({ rule, kind: 'range', min, max, n: vals.length });
+      if (txs.length >= 3 && max > min) out.push({ rule, kind: 'range', min, max, n: vals.length, avg: r2(last.reduce((s, v) => s + v, 0) / last.length) });
       return;
     }
     const to = txs[txs.length - 1].amount;
     let k = txs.length - 1;
     while (k > 0 && txs[k - 1].amount === to) k--;
-    if (k === 0) { if (rule.amount !== to) out.push({ rule, kind: 'stale', to }); return; }
+    if (k === 0) { if (rule.amount !== to) out.push({ rule, kind: 'stale', to, stale: true }); return; }
     const prev = txs[k - 1].amount;
     const perTime = to - prev;
-    const factor = rule.frequency === 'weekly' ? 52 / 12 : rule.frequency === 'yearly' ? 1 / 12 : 1;
+    const perYear = r2(perTime * (rule.frequency === 'weekly' ? 52 : rule.frequency === 'yearly' ? 1 : 12));
     out.push({
       rule, kind: 'change', from: prev, to, since: txs[k].recurringDate.slice(0, 7),
-      pct: prev > 0 ? Math.round((perTime / prev) * 100) : null, perMonth: r2(perTime * factor), stale: rule.amount !== to
+      pct: prev > 0 ? Math.round((perTime / prev) * 100) : null, perYear, perMonth: r2(perYear / 12), stale: rule.amount !== to
     });
   });
   return out.sort((a, b) => Math.abs(b.perMonth || 0) - Math.abs(a.perMonth || 0));
@@ -306,7 +322,7 @@ export function ruleHistory(rule, today = todayISO(), n = 12) {
   for (let i = 0; i < 6000; i++) {
     const d = occurrenceDate(rule, i);
     if (d > until || (rule.endDate && d > rule.endDate)) break;
-    dates.push(d);
+    if (txs.has(d) || !isSkipped(rule, d)) dates.push(d);
   }
   return dates.slice(-n).map((date) => {
     const tx = txs.get(date) || null;

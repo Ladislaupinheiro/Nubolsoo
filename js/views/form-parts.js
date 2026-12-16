@@ -187,30 +187,39 @@ export function wireTags(root, initial = [], onChange = () => {}) {
 const dayMonth = (iso) => `${Number(iso.slice(8, 10))} ${MONTH_NAMES[Number(iso.slice(5, 7)) - 1].slice(0, 3).toLowerCase()}`;
 
 /**
- * Antes de mexer no dinheiro de dias já conferidos: `moves` = [{ accountId, date }] (o antes e o depois do movimento).
- * Sem contas conferidas nesses dias, segue (true). Senão pergunta; se continuares, essas contas deixam de estar
- * conferidas (o saldo conferido deixa de bater) e devolve true. Cancelar devolve false.
+ * Antes de mexer no dinheiro de dias já conferidos: `moves` = [{ accountId, date, fresh }] (o antes e o depois do movimento;
+ * `fresh`: é um movimento novo). Sem contas conferidas nesses dias, segue. Senão pergunta; se continuares, essas contas
+ * deixam de estar conferidas (o saldo conferido deixa de bater). Devolve as gravações a juntar às do movimento
+ * (DB.batch), para ficar tudo ou nada; cancelar devolve null.
  */
 export async function confirmReconciled(moves) {
   const hit = reconciledHits(moves);
-  if (!hit.length) return true;
+  if (!hit.length) return [];
   const ok = await askConfirm(`O saldo de ${hitNames(hit)} foi conferido${hitWhen(hit)}.`, 'Continuar', false,
     'Isto muda um dia que já conferiste, e o saldo conferido deixa de bater. Se continuares, a conta deixa de estar conferida; podes conferir outra vez a seguir.');
-  if (!ok) return false;
-  await clearReconciled(hit);
-  return true;
+  return ok ? uncheckOps(hit) : null;
 }
 
-/** As contas conferidas em algum dos `moves` (sem repetir). */
+/** As contas conferidas em algum dos `moves` (sem repetir). O que gastas hoje depois de conferires hoje é normal: não conta. */
 export function reconciledHits(moves) {
-  const hit = [];
-  moves.forEach((m) => { const a = reconciledAccount(m.accountId, m.date); if (a && !hit.includes(a)) hit.push(a); });
+  const hit = [], today = todayISO();
+  moves.forEach((m) => {
+    if (m.fresh && m.date === today) return;
+    const a = reconciledAccount(m.accountId, m.date);
+    if (a && !hit.includes(a)) hit.push(a);
+  });
   return hit;
 }
 const hitNames = (hit) => hit.map((a) => `<b>${escapeHtml(a.name)}</b>`).join(' e ');
 const hitWhen = (hit) => (hit.length === 1 ? ` a ${dayMonth(hit[0].checkedAt)}` : '');
 /** Frase para juntar a outra confirmação (ex.: eliminar), quando mexe em dias conferidos. */
 export const reconciledNote = (hit) => (hit.length ? ` O saldo de ${hitNames(hit)} foi conferido${hitWhen(hit)} e deixa de bater: a conta deixa de estar conferida.` : '');
-export async function clearReconciled(hit) {
-  for (const a of hit) { const rest = { ...a }; delete rest.checkedAt; await DB.put('accounts', rest); }
-}
+/** As gravações que tiram o "conferido" a essas contas. */
+export const uncheckOps = (hit) => hit.map((a) => { const rest = { ...a }; delete rest.checkedAt; return ['put', 'accounts', rest]; });
+
+/** A gravação que cria a categoria (do tipo certo), se ainda não existir. */
+export const catOps = (name, type, look = { color: 'c0' }) => (STATE.categories.some((c) => c.type === type && c.name === name) ? []
+  : [['put', 'categories', { id: DB.uid(), name, type, ...look }]]);
+
+/** As categorias para escolher, mais a do próprio registo quando ela já foi apagada: editar não a troca por outra. */
+export const withOwnCat = (cats, name, type) => (!name || cats.some((c) => c.name === name) ? cats : [{ name, type, gone: true }, ...cats]);

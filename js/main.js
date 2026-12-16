@@ -6,12 +6,14 @@
    ========================================================= */
 
 import { applyTheme, getStoredThemePref } from './core/theme.js';
-import { loadState, STATE } from './core/state.js';
+import { el, qs, reportProblem } from './core/dom.js';
+import { todayISO } from './core/format.js';
+import { followMonth, loadState } from './core/state.js';
 import { drawn, render, routeFromHash } from './router.js';
 import { renderTopbar } from './views/topbar.js';
 import { openTransactionSheet } from './views/tx-form.js';
 import { openGoalSheet } from './views/savings.js';
-import { setupAutoLock, showLockScreen } from './views/security-sheet.js';
+import { isPinSet, setupAutoLock, showLockScreen, whenUnlocked } from './views/security-sheet.js';
 import { showUpdateBanner } from './app-update.js';
 import { autoPostedText, processRecurring } from './core/recurring.js';
 import { showToast } from './ui/toast.js';
@@ -19,7 +21,8 @@ import { autoLabels, hasLayer, setupInput } from './ui/a11y.js';
 import { closeSheet } from './ui/sheet.js';
 import { chartWidth } from './ui/viz.js';
 import { autoFormatAmounts } from './ui/widgets.js';
-import { requestPersistentStorage } from './data-io.js';
+import { onTap } from './ui/form.js';
+import { requestPersistentStorage, rescueCopy } from './data-io.js';
 import { shouldOnboard, startOnboarding } from './views/onboarding.js';
 
 // Liga a delegação de eventos (data-action) assim que a app arranca.
@@ -64,29 +67,60 @@ window.addEventListener('scroll', () => {
 
   setupAutoLock();
   routeFromHash();
+  try { await start(); } catch (err) { reportProblem(err); showBootError(); }
+  setupUpdates();
+})();
+
+/** Carrega os dados e mostra o app. Com PIN, o bloqueio vem antes de qualquer valor aparecer. */
+async function start() {
   await loadState();
-  const posted = await processRecurring();
+  if (isPinSet()) showLockScreen();
+  // Uma recorrente automática que falhe a gravar não pode impedir o app de abrir: tenta-se outra vez ao voltar.
+  const posted = await processRecurring().catch((err) => { reportProblem(err); return []; });
   requestPersistentStorage();
   render();
   // O que foi registado sozinho nunca passa em silêncio.
-  if (posted.length) showToast(autoPostedText(posted), 'info');
+  if (posted.length) whenUnlocked(() => showToast(autoPostedText(posted), 'info'));
 
   // App Shortcuts (long-press no ícone) chegam com ?action=... na URL
   const shortcutAction = new URLSearchParams(location.search).get('action');
-  if (shortcutAction === 'new-tx') openTransactionSheet();
-  if (shortcutAction === 'new-goal') openGoalSheet();
-  if (shortcutAction) {
-    history.replaceState(null, '', location.pathname + location.hash);
-  }
+  if (shortcutAction) history.replaceState(null, '', location.pathname + location.hash);
+  if (await shouldOnboard()) startOnboarding();
+  else if (shortcutAction === 'new-tx') whenUnlocked(() => openTransactionSheet());
+  else if (shortcutAction === 'new-goal') whenUnlocked(() => openGoalSheet());
+}
 
-  if (STATE.security && STATE.security.pinHash) {
-    showLockScreen();
-  } else if (await shouldOnboard()) {
-    startOnboarding();
-  }
+/** Os dados não abriram: diz-se, e há sempre um caminho (tentar outra vez, ou levar uma cópia). */
+function showBootError() {
+  const box = el(`
+    <section class="card" role="alert">
+      <p class="display">O Nubolso não abriu os teus dados</p>
+      <p class="card-note">Continuam guardados neste telemóvel. Tenta outra vez; se não der, fecha o app por completo e volta a abrir.</p>
+      <div class="stack-sm">
+        <button type="button" class="btn btn-accent btn-block" data-retry>Tentar outra vez</button>
+        <button type="button" class="btn btn-block" data-rescue>Guardar uma cópia</button>
+      </div>
+    </section>`);
+  qs('[data-retry]', box).addEventListener('click', () => location.reload());
+  onTap(qs('[data-rescue]', box), rescueCopy);
+  qs('#main').replaceChildren(box);
+}
 
+/* Nenhuma falha passa em silêncio: o que não foi tratado no sítio próprio avisa aqui. */
+window.addEventListener('unhandledrejection', () => showToast('Algo falhou. Confirma se ficou guardado.', 'warn'));
+
+async function setupUpdates() {
   if ('serviceWorker' in navigator) {
     try {
+      // Na primeira instalação ainda não há versão a correr: aí não se recarrega (interrompia as boas-vindas).
+      let running = !!navigator.serviceWorker.controller;
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!running) { running = true; return; }
+        if (refreshing) return;
+        refreshing = true;
+        window.location.reload();
+      });
       const reg = await navigator.serviceWorker.register('./sw.js');
 
       // Já existe um SW novo à espera (ex: separador ficou aberto durante a atualização)
@@ -109,26 +143,26 @@ window.addEventListener('scroll', () => {
 
       // Verifica periodicamente se há uma nova versão publicada
       setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
-
-      // Quando o novo SW assume o controlo, recarrega a página uma única vez
-      let refreshing = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (refreshing) return;
-        refreshing = true;
-        window.location.reload();
-      });
     } catch (err) {
       console.warn('SW falhou:', err);
     }
   }
-})();
+}
 
-// Ao voltar à app (ex.: aberta há dias em segundo plano), gera os recorrentes entretanto vencidos.
-document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState !== 'visible') return;
-  await loadState(); // o que entretanto foi registado noutra janela já conta
-  const posted = await processRecurring();
-  if (!posted.length) return;
-  render();
-  showToast(autoPostedText(posted), 'info');
-});
+/* O dia em que o ecrã foi desenhado. Se mudar com o app aberto (ou em segundo plano), tudo se refaz: "hoje", o mês,
+   o que está em atraso e as recorrentes entretanto vencidas. */
+let day = todayISO();
+async function catchUp() {
+  try {
+    await loadState(); // o que entretanto foi registado noutra janela já conta
+    const posted = await processRecurring();
+    const newDay = day !== todayISO();
+    if (!posted.length && !newDay) return;
+    day = todayISO();
+    followMonth();
+    render();
+    if (posted.length) whenUnlocked(() => showToast(autoPostedText(posted), 'info'));
+  } catch (err) { reportProblem(err); } // nada se perdeu: volta a tentar-se da próxima vez
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') catchUp(); });
+setInterval(() => { if (document.visibilityState === 'visible' && day !== todayISO()) catchUp(); }, 20000);

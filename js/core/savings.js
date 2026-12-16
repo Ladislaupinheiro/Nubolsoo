@@ -16,6 +16,7 @@
 
 import { currentMonthKey, localISO, shortDate, shiftMonth, todayISO } from './format.js';
 import { STATE } from './state.js';
+import { fullMonthsBefore } from './analysis.js';
 import { isSpend } from './ledger.js';
 
 /**
@@ -196,9 +197,10 @@ export function avgMonthlyExpense() {
   const cur = currentMonthKey();
   // O consumo do mês pela regra única (isSpend): sem acertos, sem kilapes e sem o apoio de um kilape perdoado.
   const spentIn = (k) => STATE.transactions.filter((t) => isSpend(t) && t.date.slice(0, 7) === k).reduce((s, t) => s + t.amount, 0);
-  const totals = [1, 2, 3].map((n) => shiftMonth(cur, -n)).map(spentIn).filter((v) => v > 0);
+  const totals = fullMonthsBefore(cur, 3).map(spentIn).filter((v) => v > 0);
   if (totals.length) return Math.round(totals.reduce((s, v) => s + v, 0) / totals.length);
-  return Math.round(spentIn(cur));
+  // Ainda sem um mês inteiro: o mais alto dos dois meses incompletos (nos primeiros dias, o atual quase não tem gastos).
+  return Math.round(Math.max(spentIn(shiftMonth(cur, -1)), spentIn(cur)));
 }
 
 /* ----------------------- Avisos: o prazo da meta escolhe o veículo ----------------------- */

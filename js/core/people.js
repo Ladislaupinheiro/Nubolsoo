@@ -11,7 +11,7 @@ import {
   personBalance, personDue
 } from './kilapes.js';
 import { STATE } from './state.js';
-import { isSpend } from './ledger.js';
+import { bornAt, isSpend } from './ledger.js';
 
 const TITLES = /^(sr|sra|srª|dr|dra|drª|eng|prof|dona|dom|tio|tia|mano|mana|mamã|mama|papá|papa|avó|avô|kota|madrinha|padrinho)\.?$/i;
 
@@ -85,7 +85,9 @@ export function supportYear(year = currentYear()) {
   const total = txs.reduce((s, t) => s + t.amount, 0);
   const spent = STATE.transactions.filter((t) => isSpend(t) && t.date.startsWith(year)).reduce((s, t) => s + t.amount, 0);
   const people = new Set(txs.filter((t) => t.personId).map((t) => t.personId)).size;
-  return { total, people, pct: spent > 0 ? (total / spent) * 100 : 0, count: txs.length };
+  // O de antes do app conta no que apoiaste, mas não saiu das tuas contas: fica fora do peso nas saídas.
+  const fromAccounts = txs.filter(isSpend).reduce((s, t) => s + t.amount, 0);
+  return { total, people, pct: spent > 0 ? (fromAccounts / spent) * 100 : 0, count: txs.length };
 }
 
 /** Apoio por mês do ano (12 valores; os meses que ainda não chegaram ficam a 0). */
@@ -248,13 +250,13 @@ export function personTimeline(personId) {
       lend: 'Emprestaste', borrow: `${first} emprestou-te`, receive: `${first} pagou`, pay: 'Pagaste', forgive: 'Perdoaste'
     }[k.kind];
     items.push({
-      type: 'entry', id: k.id, kind: k.kind, date: k.date, sort: k.date + (k.createdAt || ''), amount: k.amount, title,
+      type: 'entry', id: k.id, kind: k.kind, date: k.date, sort: k.date + bornAt(k), amount: k.amount, title,
       text: lines.join(' '), side: k.kind === 'borrow' || k.kind === 'receive' ? 'them' : 'me', settledAfter: run === 0
     });
   });
   supportTx(personId).filter((t) => !t.forgiveId).forEach((t) => {
     items.push({
-      type: 'support', id: t.id, date: t.date, sort: t.date + 'z' + t.id, amount: t.amount, title: 'Apoiaste',
+      type: 'support', id: t.id, date: t.date, sort: t.date + bornAt(t), amount: t.amount, title: 'Apoiaste',
       text: `${t.description ? t.description + '. ' : ''}Não é para devolver.${t.offBook ? ' Antes do app.' : ''}`, side: 'me'
     });
   });
@@ -305,7 +307,7 @@ export function statementLines(personId) {
 export function reminderText(person, tone = 'gentle') {
   const first = shortName(person.name);
   const bal = personBalance(person.id);
-  const due = personDue(person.id);
+  const due = personDue(person.id, 'lend');
   const plan = due && due.plan;
   if (bal <= 0) return `Olá, ${first}!`;
   const what = plan ? `da prestação de ${formatKz(due.plan.nextAmount)} do kilape` : `do kilape de ${formatKz(bal)}`;

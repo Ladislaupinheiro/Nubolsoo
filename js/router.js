@@ -3,8 +3,8 @@
    ========================================================= */
 
 import { MENU_TABS, NAV_ITEMS } from './core/constants.js';
-import { qs } from './core/dom.js';
-import { UI } from './core/state.js';
+import { qs, reportProblem } from './core/dom.js';
+import { UI, closeDetails } from './core/state.js';
 import { keepFocus } from './ui/a11y.js';
 import { renderBI } from './views/bi.js';
 import { renderBills } from './views/bills.js';
@@ -34,6 +34,17 @@ let lastDepth = 0;
 /** A morada já desenhada: quem muda de ecrã desenha logo, e o hashchange que vem a seguir não repete o trabalho. */
 export const drawn = { hash: null };
 
+/* Um ecrã que falhe a desenhar diz-o e deixa sair dali, em vez de ficar em branco. */
+const BROKEN = `
+  <section class="card" role="alert">
+    <p class="display">Este ecrã não abriu</p>
+    <p class="card-note">Os teus dados estão guardados. Vai ao Início ou fecha e abre o Nubolso; por segurança, podes fazer uma cópia.</p>
+    <div class="stack-sm">
+      <button type="button" class="btn btn-accent btn-block" data-action="nav" data-tab="dashboard">Ir para o Início</button>
+      <button type="button" class="btn btn-block" data-action="export-data">Fazer uma cópia de segurança</button>
+    </div>
+  </section>`;
+
 /** Dentro de uma página de detalhe (categoria, recorrente, pesquisa) a escolha de nível sai: o ‹ voltar chega. */
 const inDetail = () => UI.txSearch || UI.biCat || UI.budgetCat || UI.recRule;
 
@@ -62,7 +73,7 @@ function draw() {
   lastView = view;
   lastDepth = depth;
   drawn.hash = location.hash;
-  (VIEWS[UI.tab] || renderDashboard)(main);
+  try { (VIEWS[UI.tab] || renderDashboard)(main); } catch (err) { reportProblem(err); main.innerHTML = subTabsHtml() + BROKEN; }
   renderFab();
   return changed && !first;
 }
@@ -72,10 +83,10 @@ export function render() { keepFocus(draw); }
 
 export function routeFromHash() {
   const [h, sub, sub2] = location.hash.replace('#/', '').split('/');
+  closeDetails();
   UI.tab = VIEWS[h] ? h : 'dashboard';
-  UI.personId = UI.tab === 'pessoas' && sub ? decodeURIComponent(sub) : null;
+  if (UI.tab === 'pessoas' && sub) UI.personId = sub;
   // Futuro: #/futuro/meta/<id> (meta) ou #/futuro/<id> (aplicação).
-  const fut = UI.tab === 'futuro' && sub;
-  UI.goalId = fut && sub === 'meta' && sub2 ? decodeURIComponent(sub2) : null;
-  UI.potId = fut && sub !== 'meta' ? decodeURIComponent(sub) : null;
+  if (UI.tab === 'futuro' && sub === 'meta') UI.goalId = sub2 || null;
+  else if (UI.tab === 'futuro' && sub) UI.potId = sub;
 }

@@ -27,12 +27,13 @@ import { ruleName } from '../core/rec-insights.js';
 import { STATE, UI, loadState } from '../core/state.js';
 import { budgetAlert, variableSpend } from '../core/budget.js';
 import { render } from '../router.js';
+import { onSubmit } from '../ui/form.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { catDotHtml, fitAmountInput } from '../ui/widgets.js';
 import { accountDotHtml, openAccountsSheet } from './accounts.js';
-import { catOrder, confirmReconciled, dateFieldHtml, limitChips, noteFieldHtml, singleChoice, tagFieldHtml, wireDate, wireTags } from './form-parts.js';
-import { ensureSupportCat, peopleByRecent, personAvatarHtml } from './people.js';
+import { catOps, catOrder, confirmReconciled, dateFieldHtml, limitChips, noteFieldHtml, singleChoice, tagFieldHtml, wireDate, wireTags, withOwnCat } from './form-parts.js';
+import { peopleByRecent, personAvatarHtml, supportCatOps } from './people.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const short = (iso) => `${Number(iso.slice(8, 10))} ${MONTH_NAMES[Number(iso.slice(5, 7)) - 1].slice(0, 3).toLowerCase()}`;
@@ -60,8 +61,9 @@ export function openTransactionSheet(existing, forcedType, draft) {
   const d = draft || {};
   const type = forcedType || (existing ? existing.type : 'expense');
   if (type === 'transfer') { openTransferSheet(null, { draft: d }); return; }
-  const cats = catList(type);
-  const multi = STATE.accounts.length > 1;
+  const cats = withOwnCat(catList(type), existing && existing.type === type ? existing.category : '', type);
+  const offBook = !!(existing && existing.offBook); // apoio de antes do app: não saiu de nenhuma conta
+  const multi = STATE.accounts.length > 1 && !offBook;
   const accId = d.accountId || (existing && existing.accountId) || (UI.tab === 'transacoes' && UI.txAccount) || STATE.accounts[0].id;
   const dateVal = d.date || (existing ? existing.date : todayISO());
   const amountVal = d.amount !== undefined ? d.amount : (existing ? existing.amount : '');
@@ -292,8 +294,7 @@ export function openTransactionSheet(existing, forcedType, draft) {
     syncMore();
   }
 
-  body.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit(body, async () => {
     const active = qs('#txCatChips .chip.active', body);
     const record = {
       ...(existing || {}),
@@ -303,16 +304,19 @@ export function openTransactionSheet(existing, forcedType, draft) {
       amount: parseFloat(form.amount.value),
       description: form.description.value.trim(),
       date: form.date.value || todayISO(),
-      accountId: getAcc() || accId
+      accountId: offBook ? null : getAcc() || accId
     };
     if (!record.amount || record.amount <= 0) { showToast('Indica o valor', 'warn'); form.amount.focus(); return; }
     // Só o que mexe no saldo (valor, tipo, conta ou dia) pode desacertar um dia já conferido.
-    const moved = !existing || existing.amount !== record.amount || existing.type !== record.type || existing.accountId !== record.accountId || existing.date !== record.date;
-    if (moved && !(await confirmReconciled([...(existing && !existing.offBook ? [{ accountId: existing.accountId, date: existing.date }] : []), { accountId: record.accountId, date: record.date }]))) return;
+    const moved = !offBook && (!existing || existing.amount !== record.amount || existing.type !== record.type || existing.accountId !== record.accountId || existing.date !== record.date);
+    const ops = moved ? await confirmReconciled([...(existing ? [{ accountId: existing.accountId, date: existing.date }] : []), { accountId: record.accountId, date: record.date, fresh: !existing }]) : [];
+    if (!ops) return;
     const note = form.note.value.trim();
     if (note) record.note = note; else delete record.note;
-    if (forId) { await ensureSupportCat(); record.category = SUPPORT_CAT; record.personId = forId; }
-    if (sub && catSubs(record.category, type).includes(sub)) record.sub = sub; else delete record.sub;
+    if (forId) { ops.push(...supportCatOps()); record.category = SUPPORT_CAT; record.personId = forId; }
+    // A subcategoria só se guarda se existir na categoria; a de uma categoria já apagada fica como estava.
+    const gone = cats.some((c) => c.gone && c.name === record.category);
+    if (sub && catSubs(record.category, type).includes(sub)) record.sub = sub; else if (!gone) delete record.sub;
     const tags = tagCtl.get();
     if (tags.length) record.tags = tags; else delete record.tags;
     // É uma recorrente por marcar: liga-se a ela (fica paga/recebida, sem segundo movimento).
@@ -321,11 +325,11 @@ export function openTransactionSheet(existing, forcedType, draft) {
     // Repete-se: cria a regra (eu confirmo) e este movimento conta como a primeira vez.
     if (!link && repeat && repeat.checked) {
       const ruleId = DB.uid();
-      await DB.put('recurring', {
+      ops.push(['put', 'recurring', {
         id: ruleId, type, category: record.category, amount: record.amount, description: record.description,
         frequency: 'monthly', accountId: record.accountId, startDate: record.date, endDate: null,
-        active: true, autoPost: false, variable: false, nextIndex: 0, ...(forId ? { personId: forId } : {}), ...(record.sub ? { sub: record.sub } : {})
-      });
+        active: true, autoPost: false, variable: false, nextIndex: 0, createdAt: todayISO(), ...(forId ? { personId: forId } : {}), ...(record.sub ? { sub: record.sub } : {})
+      }]);
       record.recurringId = ruleId;
       record.recurringDate = record.date;
     }
@@ -333,7 +337,7 @@ export function openTransactionSheet(existing, forcedType, draft) {
     const mKey = record.date.slice(0, 7);
     const tracked = type === 'expense' && !record.recurringId;
     const before = tracked ? variableSpend(mKey)[record.category] || 0 : 0;
-    await DB.put('transactions', record);
+    await DB.batch([...ops, ['put', 'transactions', record]]);
     await loadState();
     const alert = tracked ? budgetAlert(record.category, mKey, before, variableSpend(mKey)[record.category] || 0) : null;
     closeSheet();
@@ -471,21 +475,21 @@ export function openTransferSheet(existing = null, opts = {}) {
     openTransactionSheet(null, btn.dataset.type, { amount: form.amount.value, date: form.date.value, accountId: getFrom() });
   }));
 
-  body.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit(body, async () => {
     const amount = parseFloat(form.amount.value);
     const from = getFrom(), to = getTo();
     if (!from || !to || from === to) { showToast('Escolhe duas contas diferentes', 'warn'); return; }
     if (!amount || amount <= 0) { showToast('Indica o valor', 'warn'); return; }
     const date = form.date.value || todayISO();
     const moved = !existing || existing.amount !== amount || existing.fromId !== from || existing.toId !== to || existing.date !== date;
-    const touched = [from, to].map((id) => ({ accountId: id, date }));
+    const touched = [from, to].map((id) => ({ accountId: id, date, fresh: !existing }));
     if (existing) [existing.fromId, existing.toId].forEach((id) => touched.push({ accountId: id, date: existing.date }));
-    if (moved && !(await confirmReconciled(touched))) return;
-    await DB.put('transfers', {
+    const ops = moved ? await confirmReconciled(touched) : [];
+    if (!ops) return;
+    await DB.batch([...ops, ['put', 'transfers', {
       ...(existing || {}), id: existing ? existing.id : DB.uid(), fromId: from, toId: to, amount,
-      date: form.date.value || todayISO(), note: form.note.value.trim(), createdAt: existing && existing.createdAt ? existing.createdAt : new Date().toISOString()
-    });
+      date, note: form.note.value.trim(), createdAt: existing && existing.createdAt ? existing.createdAt : new Date().toISOString()
+    }]]);
     await loadState();
     closeSheet();
     if (opts.from === 'accounts') openAccountsSheet();
@@ -516,11 +520,6 @@ const CAUSES = {
 };
 const lastMonthEnd = () => { const n = new Date(); return localISO(new Date(n.getFullYear(), n.getMonth(), 0)); };
 
-/** Garante a categoria (do tipo certo) onde entra o que não foi registado; devolve o nome. */
-async function ensureCat(name, type) {
-  if (!STATE.categories.some((c) => c.type === type && c.name === name)) await DB.put('categories', { id: DB.uid(), name, type, color: 'c0' });
-  return name;
-}
 
 /** Conferir o saldo de uma conta com o real. `opts.from === 'accounts'`: volta à folha das contas no fim. */
 export function openCheckSheet(accountId, opts = {}) {
@@ -536,7 +535,7 @@ export function openCheckSheet(accountId, opts = {}) {
   const body = el(`
     <form class="stack" id="checkForm">
       <p class="t-sub center"><label for="ckReal" id="ckQ">${c.q}</label></p>
-      <div class="amount-field"><span class="cur">Kz</span><input id="ckReal" type="number" inputmode="decimal" step="0.01" name="real" value="${bal}" required></div>
+      <div class="amount-field"><span class="cur">Kz</span><input id="ckReal" type="number" inputmode="decimal" step="0.01"${acc.type === 'bank' ? '' : ' min="0"'} name="real" value="${acc.type === 'bank' ? bal : Math.max(0, bal)}" required></div>
       <div class="chip-group center-row" id="ckDate">
         <button type="button" class="chip active" data-d="${today}" aria-pressed="true">Hoje</button>
         <button type="button" class="chip" data-d="${eom}" aria-pressed="false">Fim de ${MONTH_NAMES[Number(eom.slice(5, 7)) - 1].toLowerCase()}</button>
@@ -615,7 +614,7 @@ export function openCheckSheet(accountId, opts = {}) {
   const setDate = (d) => {
     date = d;
     bal = balanceOn(acc.id, date);
-    if (!realTouched) { syncing = true; form.real.value = bal; form.real.dispatchEvent(new Event('input')); syncing = false; }
+    if (!realTouched) { syncing = true; form.real.value = acc.type === 'bank' ? bal : Math.max(0, bal); form.real.dispatchEvent(new Event('input')); syncing = false; }
     qs('#ckQ', body).textContent = date === today ? c.q : `Quanto tinhas em ${acc.name} no fim de ${short(date)}?`;
     update();
   };
@@ -639,22 +638,20 @@ export function openCheckSheet(accountId, opts = {}) {
   });
   update();
 
-  body.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit(body, async () => {
     const diff = diffOf();
     if (diff === null) { showToast('Indica o valor', 'warn'); return; }
     // Conferir um dia anterior ao já conferido, com diferença, muda esse saldo: avisa e a conta fica conferida até este dia.
     if (diff && acc.checkedAt && date < acc.checkedAt && !(await confirmReconciled([{ accountId: acc.id, date }]))) return;
-    if (diff) {
-      if (choice === 'fix') await DB.put('transactions', adjustTx(DB.uid(), acc.id, diff, date));
-      else {
-        const type = diff > 0 ? 'income' : 'expense';
-        await DB.put('transactions', { id: DB.uid(), type, amount: Math.abs(diff), category: await ensureCat(catOf(), type), description: UNRECORDED[type], date, accountId: acc.id });
-      }
+    const ops = [];
+    if (diff && choice === 'fix') ops.push(['put', 'transactions', adjustTx(DB.uid(), acc.id, diff, date)]);
+    else if (diff) {
+      const type = diff > 0 ? 'income' : 'expense', category = catOf();
+      ops.push(...catOps(category, type), ['put', 'transactions', { id: DB.uid(), type, amount: Math.abs(diff), category, description: UNRECORDED[type], date, accountId: acc.id }]);
     }
-    const fresh = accountById(acc.id) || acc; // confirmReconciled pode ter tirado o conferido
+    const fresh = accountById(acc.id) || acc;
     const checkedAt = !diff && fresh.checkedAt && fresh.checkedAt > date ? fresh.checkedAt : date;
-    await DB.put('accounts', { ...fresh, checkedAt });
+    await DB.batch([...ops, ['put', 'accounts', { ...fresh, checkedAt }]]);
     await loadState();
     closeSheet();
     if (opts.from === 'accounts') openAccountsSheet();

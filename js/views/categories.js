@@ -4,15 +4,18 @@
    ========================================================= */
 
 import { CAT_ICON_NAMES, CAT_ICON_ORDER, catIconSvg, guessCatIcon } from '../core/cat-icons.js';
-import { CATEGORY_PALETTE } from '../core/constants.js';
+import { CATEGORY_PALETTE, SUPPORT_CAT } from '../core/constants.js';
 import { COLOR_NAMES, colorVar } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { catList } from '../core/finance-selectors.js';
-import { STATE, loadState } from '../core/state.js';
+import { STATE, UI, emptyFilter, loadState } from '../core/state.js';
 import { render } from '../router.js';
+import { onSubmit, onTap } from '../ui/form.js';
 import { askConfirm, closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { catDotHtml } from '../ui/widgets.js';
+
+const isSupport = (c) => c.type === 'expense' && c.name === SUPPORT_CAT;
 
 function categoryRow(c) {
   const subs = c.subs || [];
@@ -55,19 +58,24 @@ export function openCategoriesSheet() {
 }
 
 export function openCategorySheet(existing, forcedType) {
-  const type = forcedType || (existing ? existing.type : 'expense');
+  // Os movimentos guardam a categoria pelo nome e pelo tipo: depois de criada, o tipo já não muda (ficavam sem categoria).
+  const type = existing ? existing.type : forcedType || 'expense';
+  // "Apoio a pessoas" é o que liga o apoio à página de cada pessoa: não muda de nome nem se junta a outra.
+  const fixed = !!existing && isSupport(existing);
+  const others = fixed ? [] : STATE.categories.filter((c) => existing && c.type === type && c.id !== existing.id && !isSupport(c));
   let color = existing ? existing.color : CATEGORY_PALETTE[0];
   let icon = existing && existing.icon ? existing.icon : null; // null = segue o nome
   const body = el(`
     <form class="stack" id="categoryForm">
       <div class="cat-preview"><div class="cat-dot cat-dot--lg" id="catPreview"></div></div>
-      <div class="segmented" id="catTypeSeg">
+      ${existing ? '' : `<div class="segmented" id="catTypeSeg">
         <button type="button" class="${type === 'expense' ? 'active expense' : ''}" data-type="expense">Saída</button>
         <button type="button" class="${type === 'income' ? 'active income' : ''}" data-type="income">Entrada</button>
-      </div>
+      </div>`}
       <div class="field">
         <label>Nome da categoria</label>
-        <input class="input" type="text" name="name" placeholder="Ex: Assinaturas" value="${existing ? escapeHtml(existing.name) : ''}" maxlength="24" required autofocus>
+        <input class="input" type="text" name="name" placeholder="Ex: Assinaturas" value="${existing ? escapeHtml(existing.name) : ''}" maxlength="24" required ${fixed ? 'readonly' : 'autofocus'}>
+        ${fixed ? '<p class="t-foot">O nome não muda: é o que junta aqui o apoio que dás em Pessoas.</p>' : ''}
       </div>
       <div class="field">
         <label>Cor</label>
@@ -86,9 +94,9 @@ export function openCategorySheet(existing, forcedType) {
           ${CAT_ICON_ORDER.map((k) => `<button type="button" class="icon-grid__btn" data-icon="${k}" aria-label="${CAT_ICON_NAMES[k]}">${catIconSvg(k)}</button>`).join('')}
         </div>
       </div>
-      ${existing && STATE.categories.filter((c) => c.type === type && c.id !== existing.id).length ? `
+      ${others.length ? `
         <details class="kp-more"><summary>Juntar a outra categoria</summary><div class="field">
-          <select class="input" name="mergeInto"><option value="">Escolher categoria…</option>${STATE.categories.filter((c) => c.type === type && c.id !== existing.id).map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}</select>
+          <select class="input" name="mergeInto"><option value="">Escolher categoria…</option>${others.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}</select>
           <button type="button" class="btn btn-block mt-2" id="mergeBtn">Juntar</button>
         </div></details>` : ''}
       <div class="sheet-actions">
@@ -163,7 +171,7 @@ export function openCategorySheet(existing, forcedType) {
 
   const mergeBtn = qs('#mergeBtn', body);
   if (mergeBtn) {
-    mergeBtn.addEventListener('click', async () => {
+    onTap(mergeBtn, async () => {
       const target = STATE.categories.find((c) => c.id === body.mergeInto.value);
       if (!target) { showToast('Escolhe a categoria de destino', 'warn'); return; }
       const ok = await askConfirm(`Passar todos os movimentos de <b>${escapeHtml(existing.name)}</b> para <b>${escapeHtml(target.name)}</b> e apagar “${escapeHtml(existing.name)}”?`, 'Juntar');
@@ -176,9 +184,8 @@ export function openCategorySheet(existing, forcedType) {
     });
   }
 
-  body.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const name = e.target.name.value.trim();
+  onSubmit(body, async () => {
+    const name = body.name.value.trim();
     if (!name) { showToast('Indica um nome', 'warn'); return; }
     const dup = STATE.categories.find((c) => c.type === type && c.name.toLowerCase() === name.toLowerCase() && (!existing || c.id !== existing.id));
     if (dup) { showToast('Já existe uma categoria com este nome', 'warn'); return; }
@@ -187,12 +194,13 @@ export function openCategorySheet(existing, forcedType) {
     if (subs.some((r) => !r.name)) { showToast('Dá um nome a cada subcategoria (ou tira-a)', 'warn'); return; }
     if (new Set(subs.map((r) => r.name.toLowerCase())).size !== subs.length) { showToast('Há subcategorias repetidas', 'warn'); return; }
     const record = { id: existing ? existing.id : DB.uid(), name, type, color, icon: icon || guessCatIcon(name), subs: subs.map((r) => r.name) };
-    await DB.put('categories', record);
     // O que muda nos movimentos: o nome da categoria e as subcategorias renomeadas (ou tiradas: null).
     const subMap = {};
     subs.forEach((r) => { if (r.orig && r.orig !== r.name) subMap[r.orig] = r.name; });
     removed.forEach((n) => { subMap[n] = null; });
-    if (existing && existing.type === type && (existing.name !== name || Object.keys(subMap).length)) await updateCategoryRefs(existing, name, subMap);
+    const refs = existing && (existing.name !== name || Object.keys(subMap).length) ? categoryRefOps(existing, name, subMap) : [];
+    await DB.batch([['put', 'categories', record], ...refs]);
+    if (refs.length) UI.txFilter = emptyFilter(); // um filtro com o nome antigo não encontrava nada
     await loadState();
     closeSheet();
     openCategoriesSheet();
@@ -205,27 +213,26 @@ export function openCategorySheet(existing, forcedType) {
 
 /**
  * Os movimentos, regras e limites guardam a categoria (e a subcategoria) pelo nome: ao renomear, acompanham.
- * subMap: { nomeAntigo: nomeNovo } para subcategorias renomeadas, ou { nome: null } para as tiradas.
+ * subMap: { nomeAntigo: nomeNovo } para subcategorias renomeadas, ou { nome: null } para as tiradas. Devolve as gravações.
  */
-async function updateCategoryRefs(old, newName, subMap = {}) {
+function categoryRefOps(old, newName, subMap = {}) {
   const patch = (x) => {
     const out = { ...x, category: newName };
     if (x.sub && x.sub in subMap) { if (subMap[x.sub]) out.sub = subMap[x.sub]; else delete out.sub; }
     return out;
   };
-  for (const t of STATE.transactions.filter((x) => x.type === old.type && x.category === old.name)) {
-    await DB.put('transactions', patch(t));
-  }
-  for (const r of STATE.recurring.filter((x) => x.type === old.type && x.category === old.name)) {
-    await DB.put('recurring', patch(r));
-  }
+  const ops = [];
+  ['transactions', 'recurring'].forEach((store) => STATE[store].filter((x) => x.type === old.type && x.category === old.name)
+    .forEach((x) => ops.push(['put', store, patch(x)])));
   if (old.type === 'expense' && newName !== old.name) {
-    for (const p of STATE.budgetPlans.filter((x) => x.limits && x.limits[old.name])) {
-      const limits = { ...p.limits, [newName]: p.limits[old.name] };
+    STATE.budgetPlans.filter((x) => x.limits && x.limits[old.name]).forEach((p) => {
+      // Ao juntar, os dois limites somam-se.
+      const limits = { ...p.limits, [newName]: (p.limits[newName] || 0) + p.limits[old.name] };
       delete limits[old.name];
-      await DB.put('budgetPlans', { ...p, limits });
-    }
+      ops.push(['put', 'budgetPlans', { ...p, limits }]);
+    });
   }
+  return ops;
 }
 
 /** Passa movimentos, regras recorrentes e limite de orçamento de `src` para `dst` e elimina `src`.
@@ -233,20 +240,7 @@ async function updateCategoryRefs(old, newName, subMap = {}) {
 async function mergeCategories(src, dst) {
   const subs = [...(dst.subs || [])];
   (src.subs || []).forEach((s) => { if (!subs.includes(s)) subs.push(s); });
-  if (subs.length !== (dst.subs || []).length) await DB.put('categories', { ...dst, subs });
-  for (const t of STATE.transactions.filter((x) => x.type === src.type && x.category === src.name)) {
-    await DB.put('transactions', { ...t, category: dst.name });
-  }
-  for (const r of STATE.recurring.filter((x) => x.type === src.type && x.category === src.name)) {
-    await DB.put('recurring', { ...r, category: dst.name });
-  }
-  if (src.type === 'expense') {
-    for (const p of STATE.budgetPlans.filter((x) => x.limits && x.limits[src.name])) {
-      const limits = { ...p.limits, [dst.name]: (p.limits[dst.name] || 0) + p.limits[src.name] };
-      delete limits[src.name];
-      await DB.put('budgetPlans', { ...p, limits });
-    }
-  }
-  await DB.delete('categories', src.id);
+  await DB.batch([['put', 'categories', { ...dst, subs }], ...categoryRefOps(src, dst.name), ['delete', 'categories', src.id]]);
+  UI.txFilter = emptyFilter();
   await loadState();
 }

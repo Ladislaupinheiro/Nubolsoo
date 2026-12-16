@@ -7,15 +7,17 @@ import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { MONTH_NAMES } from '../core/constants.js';
 import { catList, suggestCategory } from '../core/finance-selectors.js';
 import { formatNum, todayISO } from '../core/format.js';
-import { FREQUENCY_LABELS, autoPostedText, firstIndexAfter, isAuto, processRecurring, settleOccurrence } from '../core/recurring.js';
+import { FREQUENCY_LABELS, autoPostedText, firstIndexFrom, isAuto, movedDates, paused, processRecurring, resumed, settleOccurrence, settlePlan } from '../core/recurring.js';
 import { STATE, loadState } from '../core/state.js';
 import { linkTx } from '../core/rec-match.js';
+import { usualAmount } from '../core/rec-insights.js';
 import { render } from '../router.js';
+import { onSubmit, onTap } from '../ui/form.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { catDotHtml, fitAmountInput } from '../ui/widgets.js';
 import { accountDotHtml } from './accounts.js';
-import { catOrder, limitChips, moreFieldsHtml } from './form-parts.js';
+import { catOrder, confirmReconciled, limitChips, moreFieldsHtml, withOwnCat } from './form-parts.js';
 
 const WEEKDAY = ['ao domingo', 'à segunda', 'à terça', 'à quarta', 'à quinta', 'à sexta', 'ao sábado'];
 
@@ -31,7 +33,7 @@ function whenText(startISO, freq) {
 export function openRecurringFormSheet(existing, forcedType, draft) {
   const type = forcedType || (existing ? existing.type : 'expense');
   const income = type === 'income';
-  const cats = catList(type);
+  const cats = withOwnCat(catList(type), existing && existing.type === type ? existing.category : '', type);
   const d = draft || {};
   const freq = d.frequency || (existing ? existing.frequency : 'monthly');
   const accId = d.accountId || (existing ? existing.accountId : STATE.accounts[0].id);
@@ -165,15 +167,15 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
     openRecurringFormSheet(existing, btn.dataset.type, draftNow);
   }));
 
-  body.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const f = e.target;
+  onSubmit(body, async () => {
+    const f = body;
     const amount = parseFloat(f.amount.value);
     if (!amount || amount <= 0) { showToast('Indica o valor', 'warn'); return; }
     if (f.end.value && f.end.value < f.start.value) { showToast('A data final é anterior ao início', 'warn'); return; }
     const chip = qs('#recCatChips .chip.active', body);
     const c = collect();
-    const record = {
+    const today = todayISO();
+    let record = {
       ...(existing || {}),
       id: existing ? existing.id : DB.uid(),
       type,
@@ -184,17 +186,28 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
       accountId: c.accountId,
       startDate: f.start.value,
       endDate: f.end.value || null,
-      active: existing ? f.active.checked : true,
       autoPost: c.auto,
-      variable: f.variable.checked,
-      nextIndex: existing ? existing.nextIndex || 0 : 0
+      variable: f.variable.checked
     };
-    // Mudar início/frequência recalcula as datas; o que já foi lançado não se duplica.
-    if (existing && (existing.startDate !== record.startDate || existing.frequency !== record.frequency)) {
-      const done = STATE.transactions.filter((t) => t.recurringId === existing.id).map((t) => t.recurringDate).sort().pop();
-      record.nextIndex = done ? firstIndexAfter(record, done) : 0;
+    const ops = [];
+    if (!existing) {
+      // Uma automática começa neste mês: o que é de antes já está no saldo com que começaste.
+      Object.assign(record, { active: true, createdAt: today, nextIndex: firstIndexFrom(record, `${today.slice(0, 7)}-01`) });
+    } else {
+      if (existing.category !== record.category || existing.type !== record.type) delete record.sub;
+      const moved = existing.startDate !== record.startDate || existing.frequency !== record.frequency;
+      if (moved) {
+        // Mudar o dia ou o ritmo: o que já estava pago continua pago, na data nova do mesmo período.
+        const to = movedDates(existing, record);
+        ops.push(...to.ops);
+        record.skipped = to.skipped;
+      }
+      // As datas mudaram, ou só agora é automática: regista a partir de hoje, sem repor as vezes que já passaram.
+      if (moved || isAuto(record) !== isAuto(existing)) record.nextIndex = firstIndexFrom(record, today);
+      const was = existing.active !== false, on = f.active.checked;
+      if (was !== on) record = on ? resumed(record, today) : paused(record, today);
     }
-    await DB.put('recurring', record);
+    await DB.batch([...ops, ['put', 'recurring', record]]);
     await loadState();
     const created = await processRecurring();
     closeSheet();
@@ -212,7 +225,7 @@ export function openSettleOccurrenceSheet(rule, date) {
     <form class="stack">
       <div class="field">
         <label>${income ? 'Valor recebido' : 'Valor pago'} <span class="opt">(${escapeHtml(rule.description || rule.category)})</span></label>
-        <input class="input amount-input" name="amount" type="number" inputmode="decimal" step="0.01" min="0" value="${rule.amount}" required>
+        <input class="input amount-input" name="amount" type="number" inputmode="decimal" step="0.01" min="0" value="${usualAmount(rule)}" required>
       </div>
       <div class="sheet-actions">
         <button type="submit" class="btn btn-accent btn-block">${income ? 'Recebi' : 'Paguei'}</button>
@@ -220,11 +233,12 @@ export function openSettleOccurrenceSheet(rule, date) {
     </form>
   `);
   fitAmountInput(body.amount);
-  body.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit(body, async () => {
     const amount = parseFloat(body.amount.value);
     if (!amount || amount <= 0) { showToast('Indica o valor', 'warn'); return; }
-    await settleOccurrence(rule.id, date, amount);
+    const ops = await confirmReconciled([{ ...settlePlan(rule, date), fresh: true }]);
+    if (!ops) return;
+    await settleOccurrence(rule.id, date, amount, ops);
     closeSheet();
     render();
     showToast(income ? 'Recebido e registado' : 'Pago e registado');
@@ -253,18 +267,12 @@ export function openLinkSheet(rule, date, tx, settle) {
         <button type="button" class="btn btn-block" data-link="no">Não, ${income ? 'recebi' : 'paguei'} outro</button>
       </div>
     </div>`);
-  body.addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-link]');
-    if (!b) return;
-    if (b.dataset.link === 'yes') {
-      await linkTx(tx, rule, date);
-      closeSheet();
-      render();
-      showToast(`Ligado: ${rule.description || rule.category} ${income ? 'recebido' : 'pago'}`);
-      return;
-    }
+  onTap(qs('[data-link="yes"]', body), async () => {
+    await linkTx(tx, rule, date);
     closeSheet();
-    settle();
+    render();
+    showToast(`Ligado: ${rule.description || rule.category} ${income ? 'recebido' : 'pago'}`);
   });
+  onTap(qs('[data-link="no"]', body), async () => { closeSheet(); await settle(); });
   openSheet('Já registaste isto?', body);
 }

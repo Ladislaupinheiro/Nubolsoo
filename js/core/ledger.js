@@ -11,6 +11,7 @@
      pillar 'out' (saída)   — group fixed (de uma recorrente) | daily | support (apoio a pessoas) | people (emprestar, devolver)
      pillar 'reserve' | 'saving' | 'invest' — guardar (+) ou tirar (−), pela intenção da aplicação (potPillar)
      pillar null — fora da linha: entre contas, acertos, o apoio de um kilape perdoado (o dinheiro já saiu ao emprestar)
+                   e o apoio de antes de usares o app (não saiu das tuas contas)
    `value`: o valor na linha (positivo nas entradas/saídas; com sinal nos pilares de guardar).
    `spend`/`income`: o gasto e a receita do consumo (sem pessoas), para categorias, orçamento e pesquisa.
    ========================================================= */
@@ -18,19 +19,28 @@
 import { KIND_SIGN, addDays } from './kilapes.js';
 import { daysInMonth, shiftMonth, todayISO } from './format.js';
 import { accountBalance, accountById } from './finance-selectors.js';
-import { monthItems } from './recurring.js';
+import { recItems } from './rec-insights.js';
 import { potById, potPillar } from './savings.js';
 import { SUPPORT_CAT } from './constants.js';
 import { personById } from './people.js';
 import { STATE } from './state.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
+/**
+ * Quando um registo foi criado (ISO), para ordenar os do mesmo dia: pela data de criação ou, nos movimentos, pela hora
+ * que o próprio id leva no início (DB.uid).
+ */
+export function bornAt(rec) {
+  if (rec.createdAt && rec.createdAt.length > 10) return rec.createdAt;
+  const ms = String(rec.id).length >= 12 ? parseInt(String(rec.id).slice(0, 8), 36) : 0;
+  return ms > 1.6e12 && ms < 2.8e12 ? new Date(ms).toISOString() : rec.createdAt || String(rec.id);
+}
 const sum = (list, f) => r2(list.reduce((s, x) => s + f(x), 0));
 /** Minúsculas e sem acentos, para a pesquisa não depender de "ç", "ã", etc. */
 export const norm = (v) => String(v == null ? '' : v).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
-/** Um gasto que conta (despesa, sem acertos e sem o apoio de um kilape perdoado). */
-export const isSpend = (t) => t.type === 'expense' && t.kind !== 'adjust' && !t.forgiveId;
+/** Um gasto que conta (despesa, sem acertos, sem o apoio de um kilape perdoado nem o de antes do app). */
+export const isSpend = (t) => t.type === 'expense' && t.kind !== 'adjust' && !t.forgiveId && !t.offBook;
 /** Uma receita que conta (sem acertos). */
 const isEarning = (t) => t.type === 'income' && t.kind !== 'adjust';
 
@@ -49,7 +59,7 @@ export function txEntry(t) {
   const sign = t.type === 'income' ? 1 : -1;
   const line = txLine(t);
   return {
-    src: 'tx', id: t.id, date: t.date, order: t.createdAt || t.id, rec: t, amount: t.amount,
+    src: 'tx', id: t.id, date: t.date, order: bornAt(t), rec: t, amount: t.amount,
     kind: t.kind === 'adjust' ? 'adjust' : t.type,
     cash: t.offBook || t.forgiveId ? 0 : sign * t.amount,
     ...line, value: line.pillar ? t.amount : 0,
@@ -59,7 +69,7 @@ export function txEntry(t) {
 }
 
 const plain = (src, rec, kind, cash, line = { pillar: null, group: '' }, value = 0) => ({
-  src, id: rec.id, date: rec.date, order: rec.createdAt || rec.id, rec, amount: rec.amount, kind, cash, ...line, value, spend: 0, income: 0
+  src, id: rec.id, date: rec.date, order: bornAt(rec), rec, amount: rec.amount, kind, cash, ...line, value, spend: 0, income: 0
 });
 /** Kilapes: emprestar e devolver saem; pedir emprestado e receber de volta entram (grupo Pessoas). */
 const KILAPE_PILLAR = { lend: 'out', pay: 'out', borrow: 'in', receive: 'in' };
@@ -67,8 +77,18 @@ const KILAPE_PILLAR = { lend: 'out', pay: 'out', borrow: 'in', receive: 'in' };
 /**
  * Todas as entradas, da mais recente para a mais antiga. Com `accountId`, só as que mexem nessa conta
  * (e `cash` é o efeito nela); sem conta, transferências valem 0 (o dinheiro não sai de ti).
+ * O resultado fica guardado até os dados mudarem (cada ecrã pede-o dezenas de vezes): é só para ler.
  */
 export function ledger(accountId = null) {
+  const from = ['transactions', 'transfers', 'savingMoves', 'kilapes', 'savings', 'goals'].map((k) => STATE[k]);
+  const size = from.map((l) => l.length).join();
+  if (size !== memo.size || from.some((l, i) => l !== memo.from[i])) memo = { from, size, by: new Map() };
+  if (!memo.by.has(accountId)) memo.by.set(accountId, Object.freeze(buildLedger(accountId)));
+  return memo.by.get(accountId);
+}
+let memo = { from: [], size: '', by: new Map() };
+
+function buildLedger(accountId) {
   const out = [];
   const inScope = (acc) => !accountId || acc === accountId;
   STATE.transactions.forEach((t) => { if (!accountId || t.accountId === accountId) out.push(txEntry(t)); });
@@ -216,8 +236,8 @@ export function barScale(values) {
 
 /** O que falta pagar este mês nas recorrentes (contas fixas): { count, total }. */
 export function billsDue(mKey) {
-  const items = monthItems(mKey).filter((i) => !i.paid && i.rule.type === 'expense');
-  return { count: items.length, total: sum(items, (i) => i.rule.amount) };
+  const items = recItems(mKey).filter((i) => !i.paid && !i.income);
+  return { count: items.length, total: sum(items, (i) => i.amount) };
 }
 
 /* ----------------------- Pesquisa ----------------------- */

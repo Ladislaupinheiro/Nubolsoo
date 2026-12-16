@@ -17,7 +17,7 @@ import {
 } from '../core/icons.js';
 import {
   addDays, addMonths, dueText, entriesFor, loansFor, openLoans, paymentInstallmentText,
-  personBalance, planSchedule
+  personBalance, personDue, planSchedule
 } from '../core/kilapes.js';
 import {
   agoText, currentYear, dayMonth, firstRecord, initials, lastReminder, longDate, monthYear, peopleCounts,
@@ -25,14 +25,17 @@ import {
   reminderText, settledSince, shortName, statementLines, statementText, supportByMonth, supportPurposes,
   supportTx, supportYear, termsText, topSupported, whatsappUrl, whenText
 } from '../core/people.js';
-import { settleOccurrence } from '../core/recurring.js';
+
 import { STATE, UI, loadState } from '../core/state.js';
 import { render } from '../router.js';
+import { onSubmit, onTap, saving } from '../ui/form.js';
 import { askConfirm, closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { divergingColumnsHtml, pctLabel, wireTips } from '../ui/viz.js';
 import { emptyArtHtml, fitAmountInput } from '../ui/widgets.js';
-import { accountChipsHtml, dateFieldHtml, photoPickerHtml, singleChoice, wireDate, wirePhoto } from './form-parts.js';
+import {
+  accountChipsHtml, catOps, confirmReconciled, dateFieldHtml, photoPickerHtml, reconciledHits, reconciledNote, singleChoice, uncheckOps, wireDate, wirePhoto
+} from './form-parts.js';
 import { ask, listText, more, plural } from '../ui/text.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -109,7 +112,7 @@ function slidesFor(filter) {
   // A próxima prestação combinada (a teu favor ou tua).
   const next = peopleRows('kilapes').filter((r) => r.due && r.due.plan && r.due.days >= 0).sort((a, b) => a.due.days - b.due.days)[0];
   if (next) {
-    const mine = next.balance > 0;
+    const mine = next.due.entry.kind === 'lend';
     slides.prox = {
       label: mine ? 'Próxima prestação a receber' : 'A tua próxima prestação', value: `${mine ? '+' : ''}${formatKz(next.due.plan.nextAmount)}`, pos: mine,
       line: `${escapeHtml(shortName(next.person.name))}, ${whenText(next.due.nextDate)} · ${next.due.plan.covered} de ${next.due.plan.n}`
@@ -202,15 +205,17 @@ function rowHtml(r, inLate = false) {
   let sub = '', value = '', small = '', cls = '', action = '';
   if (r.kilape) {
     const owes = balance > 0;
+    // Com dívidas dos dois lados, o prazo pode ser do lado contrário ao do saldo.
+    const dueToMe = due ? due.entry.kind === 'lend' : owes;
     if (isLate(r)) {
       // Em atraso: a ação está logo ali (Recebi/Paguei), com o valor na linha de baixo.
       // No grupo "Em atraso" o título já o diz: basta há quanto tempo.
-      sub = `${formatNum(Math.abs(balance))} · <span class="pp-late">${iconOver}${inLate ? `há ${plural(-due.days, 'dia', 'dias')}` : 'em atraso'}</span>`;
-      action = `<button type="button" class="btn-soft" data-action="pp-settle" data-id="${p.id}">${owes ? 'Recebi' : 'Paguei'}</button>`;
+      sub = `${formatNum(due.plan ? due.plan.nextAmount : due.remaining)} · <span class="pp-late">${iconOver}${inLate ? `há ${plural(-due.days, 'dia', 'dias')}` : 'em atraso'}</span>`;
+      action = `<button type="button" class="btn-soft" data-action="pp-settle" data-id="${p.id}" data-kind="${due.entry.kind}">${dueToMe ? 'Recebi' : 'Paguei'}</button>`;
     } else if (due && due.plan) {
-      sub = `${owes ? 'Prestação' : 'A tua prestação'} ${whenText(due.nextDate)} · ${due.plan.covered} de ${due.plan.n}`;
+      sub = `${dueToMe ? 'Prestação' : 'A tua prestação'} ${whenText(due.nextDate)} · ${due.plan.covered} de ${due.plan.n}`;
     } else if (due) {
-      sub = `${owes ? 'Deve-te' : 'Deves'} · ${dueText(due.days, due.nextDate)}`;
+      sub = `${dueToMe ? 'Deve-te' : 'Deves'}${dueToMe === owes ? '' : ` ${formatNum(due.remaining)}`} · ${dueText(due.days, due.nextDate)}`;
     } else {
       sub = `${owes ? 'Deve-te' : 'Deves'} · sem prazo`;
     }
@@ -460,7 +465,6 @@ function statsHtml(p, sup) {
 
 /* ======================= Peças das folhas ======================= */
 
-async function savePerson(person) { await DB.put('people', person); }
 
 const newPersonRecord = (name) => ({ id: DB.uid(), name, phone: '', note: '', photo: null, relation: '', reminders: [], createdAt: todayISO() });
 
@@ -483,10 +487,7 @@ function lastAccountFor(personId) {
 const accName = (id) => { const a = STATE.accounts.find((x) => x.id === id); return a ? a.name : ''; };
 const dateWord = (iso) => (iso === todayISO() ? 'hoje' : iso === addDays(todayISO(), -1) ? 'ontem' : shortDate(iso));
 
-export async function ensureSupportCat() {
-  if (STATE.categories.some((c) => c.type === 'expense' && c.name === SUPPORT_CAT)) return;
-  await DB.put('categories', { id: DB.uid(), name: SUPPORT_CAT, type: 'expense', color: 'c7', icon: 'care' });
-}
+export const supportCatOps = () => catOps(SUPPORT_CAT, 'expense', { color: 'c7', icon: 'care' });
 
 /* ----------------------- Prazo de um empréstimo ----------------------- */
 const DUE_QUICK = [['7d', '1 semana'], ['eom', 'Fim do mês'], ['pick', 'Escolher…']];
@@ -720,8 +721,7 @@ export function openRegisterSheet(opts = {}) {
   form.monthly.addEventListener('change', updateSum);
   setKind(kind);
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit(form, async () => {
     const value = amount();
     if (value <= 0) { showToast('Indica o valor', 'warn'); form.amount.focus(); return; }
     let t = null;
@@ -733,32 +733,33 @@ export function openRegisterSheet(opts = {}) {
     const date = form.date.value || todayISO();
 
     if (kind === 'support') {
-      await ensureSupportCat();
       const f = getFor();
       const description = f === 'Outro' ? form.purpose.value.trim() : f || '';
       const offBook = form.offBook.checked;
       const accountId = offBook ? null : getAcc() || (STATE.accounts[0] && STATE.accounts[0].id);
+      const ops = await confirmReconciled([{ accountId, date, fresh: true }]);
+      if (!ops) return;
+      ops.push(...supportCatOps());
+      const tx = { id: DB.uid(), type: 'expense', category: SUPPORT_CAT, amount: value, description, date, accountId, personId: person.id };
       if (form.monthly.checked && !offBook) {
         const rule = {
           id: DB.uid(), type: 'expense', category: SUPPORT_CAT, amount: value, description: description || `Apoio a ${shortName(person.name)}`,
           frequency: 'monthly', accountId, startDate: date, endDate: null, active: true, autoPost: false, variable: false, nextIndex: 0,
-          personId: person.id
+          personId: person.id, createdAt: todayISO()
         };
-        await DB.put('recurring', rule);
-        await loadState();
-        await settleOccurrence(rule.id, date, value);
-      } else {
-        await DB.put('transactions', {
-          id: DB.uid(), type: 'expense', category: SUPPORT_CAT, amount: value, description, date, accountId, personId: person.id,
-          ...(offBook ? { offBook: true } : {})
-        });
-      }
+        // Este apoio já é a primeira vez da recorrente.
+        ops.push(['put', 'recurring', rule], ['put', 'transactions', { ...tx, description: rule.description, recurringId: rule.id, recurringDate: date }]);
+      } else ops.push(['put', 'transactions', offBook ? { ...tx, offBook: true } : tx]);
+      await DB.batch(ops);
     } else {
-      await DB.put('kilapes', {
-        id: DB.uid(), personId: person.id, kind, amount: value, date, accountId: getAcc() || null,
+      const accountId = getAcc() || null;
+      const ops = await confirmReconciled([{ accountId, date, fresh: true }]);
+      if (!ops) return;
+      await DB.batch([...ops, ['put', 'kilapes', {
+        id: DB.uid(), personId: person.id, kind, amount: value, date, accountId,
         note: form.note.value.trim(), createdAt: new Date().toISOString(),
         ...(t.due ? { due: t.due } : {}), ...(t.plan ? { plan: t.plan } : {})
-      });
+      }]]);
     }
     await loadState();
     openPerson(person.id);
@@ -771,18 +772,23 @@ export function openRegisterSheet(opts = {}) {
 
 /* ======================= Recebi / Paguei ======================= */
 
-export function openSettleSheet(personId) {
+/** `side`: 'lend' ou 'borrow' quando se vem de um prazo (o que vence é desse lado, mesmo que o saldo seja do outro). */
+export function openSettleSheet(personId, side = '') {
   const p = personById(personId);
   if (!p) return;
   const bal = personBalance(p.id);
   if (bal === 0) return;
-  const owes = bal > 0;
-  const total = Math.abs(bal);
+  const owes = side ? side === 'lend' : bal > 0;
+  const mine = openLoans(p.id).filter((l) => l.entry.kind === (owes ? 'lend' : 'borrow'));
+  const total = owes === bal > 0 ? Math.abs(bal) : r2(mine.reduce((s, l) => s + l.remaining, 0));
   const first = escapeHtml(shortName(p.name));
   const kind = owes ? 'receive' : 'pay';
-  const planLoan = openLoans(p.id).find((l) => l.plan && l.entry.kind === (owes ? 'lend' : 'borrow'));
+  const planLoan = mine.find((l) => l.plan);
   const inst = planLoan ? Math.min(planLoan.plan.nextAmount, total) : 0;
-  const start = inst || total;
+  // Vindo de um prazo: começa no que vence, se for só uma parte do que há para acertar.
+  const due = side && !inst ? personDue(p.id, side) : null;
+  const now = due && due.remaining < total ? due.remaining : 0;
+  const start = inst || now || total;
 
   const body = el(`
     <form class="stack" id="ppSettle">
@@ -790,6 +796,7 @@ export function openSettleSheet(personId) {
       <div class="amount-field${owes ? ' income' : ''}"><span class="cur">Kz</span><input type="number" inputmode="decimal" step="0.01" min="0" name="amount" value="${start}" required aria-label="Valor em kwanzas"></div>
       <div class="chip-group center-row" id="ppQuick">
         ${inst ? `<button type="button" class="chip" data-v="${inst}">Prestação <small>${formatKz(inst).replace('Kz ', '')}</small></button>` : ''}
+        ${now ? `<button type="button" class="chip" data-v="${now}">O que vence <small>${formatNum(now)}</small></button>` : ''}
         <button type="button" class="chip" data-v="${total}">Tudo <small>${formatKz(total).replace('Kz ', '')}</small></button>
         <button type="button" class="chip" data-v="">Outro</button>
       </div>
@@ -836,7 +843,10 @@ export function openSettleSheet(personId) {
           : `Fica paga a <b>${which.toLowerCase()}</b>${when ? `, ${when}` : ''}.`;
     }));
     const rest = r2(total - a);
-    out.innerHTML = `${iconCheck}<span>${inst ? inst + ' ' : ''}${rest > 0 ? `Depois disto, ${owes ? 'falta' : 'ainda deves'} <b>${formatKz(rest)}</b>.` : `Ficam quites.`}</span>`;
+    const after = r2(bal + (owes ? -a : a));
+    const end = rest > 0 ? `Depois disto, ${owes ? 'falta' : 'ainda deves'} <b>${formatKz(rest)}</b>.`
+      : after === 0 ? 'Ficam quites.' : `Depois disto, ${after > 0 ? `${first} deve-te` : `deves a ${first}`} <b>${formatKz(Math.abs(after))}</b>.`;
+    out.innerHTML = `${iconCheck}<span>${inst ? inst + ' ' : ''}${end}</span>`;
   };
   form.amount.addEventListener('input', () => { syncQuick(); result(); });
   form.date.addEventListener('input', result);
@@ -844,19 +854,18 @@ export function openSettleSheet(personId) {
   syncQuick();
   result();
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit(form, async () => {
     let a = parseFloat(form.amount.value) || 0;
     if (a <= 0) { showToast('Indica o valor', 'warn'); return; }
     a = Math.min(a, total);
-    await DB.put('kilapes', {
-      id: DB.uid(), personId: p.id, kind, amount: a, date: form.date.value || todayISO(), accountId: getAcc() || null,
-      note: '', createdAt: new Date().toISOString()
-    });
+    const date = form.date.value || todayISO(), accountId = getAcc() || null;
+    const ops = await confirmReconciled([{ accountId, date, fresh: true }]);
+    if (!ops) return;
+    await DB.batch([...ops, ['put', 'kilapes', { id: DB.uid(), personId: p.id, kind, amount: a, date, accountId, note: '', createdAt: new Date().toISOString() }]]);
     await loadState();
     closeSheet();
     render();
-    showToast(a >= total ? `Quites com ${shortName(p.name)}!` : owes ? 'Recebimento registado' : 'Pagamento registado');
+    showToast(personBalance(p.id) === 0 ? `Quites com ${shortName(p.name)}!` : owes ? 'Recebimento registado' : 'Pagamento registado');
   });
   openSheet(owes ? `Recebi de ${first}` : `Paguei a ${first}`, body);
 }
@@ -905,16 +914,17 @@ export function openForgiveSheet(personId) {
     sync();
   });
   form.amount.addEventListener('input', sync);
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit(form, async () => {
     const v = value();
     if (v <= 0) { showToast('Indica quanto perdoas', 'warn'); return; }
-    await ensureSupportCat();
-    // O perdão e a despesa de apoio passam pela mesma conta: o saldo fica igual.
+    // O perdão e a despesa de apoio passam pela mesma conta: o saldo fica igual. Gravam-se juntos: um nunca existe sem o outro.
     const accountId = (lend[0] && lend[0].entry.accountId) || (STATE.accounts[0] && STATE.accounts[0].id) || null;
     const entryId = DB.uid(), txId = DB.uid(), date = todayISO();
-    await DB.put('kilapes', { id: entryId, personId: p.id, kind: 'forgive', amount: v, date, accountId, note: '', txId, createdAt: new Date().toISOString() });
-    await DB.put('transactions', { id: txId, type: 'expense', category: SUPPORT_CAT, amount: v, description: 'Kilape perdoado', date, accountId, personId: p.id, forgiveId: entryId });
+    await DB.batch([
+      ...supportCatOps(),
+      ['put', 'kilapes', { id: entryId, personId: p.id, kind: 'forgive', amount: v, date, accountId, note: '', txId, createdAt: new Date().toISOString() }],
+      ['put', 'transactions', { id: txId, type: 'expense', category: SUPPORT_CAT, amount: v, description: 'Kilape perdoado', date, accountId, personId: p.id, forgiveId: entryId }]
+    ]);
     await loadState();
     closeSheet();
     render();
@@ -978,16 +988,17 @@ export function openRemindSheet(personId, mode = 'remind') {
     }));
     qs('[name="withStatement"]', body).addEventListener('change', sync);
   }
-  const record = async () => {
+  const record = () => saving(async () => {
     if (!remind) return;
     const today = todayISO();
-    await savePerson({ ...p, reminders: [...(p.reminders || []).filter((d) => d !== today), today] });
+    const now = personById(p.id) || p;
+    await DB.put('people', { ...now, reminders: [...(now.reminders || []).filter((d) => d !== today), today] });
     await loadState();
     closeSheet();
     render();
-  };
+  });
   qs('#ppWa', body).addEventListener('click', () => { setTimeout(record, 300); });
-  qs('#ppCopy', body).addEventListener('click', async () => {
+  onTap(qs('#ppCopy', body), async () => {
     try { await navigator.clipboard.writeText(text()); showToast('Texto copiado'); } catch (err) { showToast('Não foi possível copiar', 'warn'); return; }
     await record();
   });
@@ -1025,20 +1036,24 @@ export function openEntrySheet(entryId) {
   const getAcc = qs('#ppAcc', form) ? singleChoice(form, '#ppAcc .chip', 'acc') : () => k.accountId || '';
   const linkedTx = k.txId ? STATE.transactions.find((t) => t.id === k.txId) : null;
   const done = async (msg) => { await loadState(); closeSheet(); render(); showToast(msg); };
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit(form, async () => {
     const amount = parseFloat(form.amount.value) || 0;
     if (amount <= 0) { showToast('Indica o valor', 'warn'); return; }
-    const date = form.date.value || k.date;
-    await DB.put('kilapes', { ...k, amount, date, accountId: getAcc() || null, note: form.note.value.trim() });
-    if (linkedTx) await DB.put('transactions', { ...linkedTx, amount, date });
+    const date = form.date.value || k.date, accountId = getAcc() || null;
+    // Um perdão não mexe no saldo: o que "volta" sai logo como apoio.
+    const moved = !linkedTx && (amount !== k.amount || date !== k.date || accountId !== (k.accountId || null));
+    const ops = moved ? await confirmReconciled([{ accountId: k.accountId, date: k.date }, { accountId, date }]) : [];
+    if (!ops) return;
+    ops.push(['put', 'kilapes', { ...k, amount, date, accountId, note: form.note.value.trim() }]);
+    if (linkedTx) ops.push(['put', 'transactions', { ...linkedTx, amount, date }]);
+    await DB.batch(ops);
     await done('Movimento atualizado');
   });
-  qs('#ppEntryDel', form).addEventListener('click', async () => {
-    const detail = k.kind === 'forgive' ? 'O apoio ligado também sai, e a pessoa volta a dever este valor.' : 'Não dá para desfazer.';
+  onTap(qs('#ppEntryDel', form), async () => {
+    const hit = linkedTx ? [] : reconciledHits([{ accountId: k.accountId, date: k.date }]);
+    const detail = (k.kind === 'forgive' ? 'O apoio ligado também sai, e a pessoa volta a dever este valor.' : 'Não dá para desfazer.') + reconciledNote(hit);
     if (!(await askConfirm(`Apagar “${ENTRY_LABEL[k.kind]} ${formatKz(k.amount)}”?`, 'Apagar', true, detail))) return;
-    await DB.delete('kilapes', k.id);
-    if (linkedTx) await DB.delete('transactions', linkedTx.id);
+    await DB.batch([...uncheckOps(hit), ['delete', 'kilapes', k.id], ...(linkedTx ? [['delete', 'transactions', linkedTx.id]] : [])]);
     await done('Movimento apagado');
   });
   openSheet('Um movimento', body);
@@ -1056,8 +1071,7 @@ export function openLoanTermsSheet(entryId) {
     </form>`);
   const form = body;
   const terms = wireTerms(form, () => k.amount, k);
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit(form, async () => {
     const t = terms.read();
     if (t.error) { showToast(t.error, 'warn'); return; }
     const rec = { ...k };
@@ -1105,12 +1119,11 @@ export function openPersonEditSheet(personId) {
     form.relation.value = on ? c.dataset.rel : '';
   }));
   form.relation.addEventListener('input', () => qsa('#ppRel .chip', form).forEach((x) => x.classList.toggle('active', x.dataset.rel === form.relation.value.trim())));
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit(form, async () => {
     const name = form.name.value.trim();
     if (!name) { showToast('Indica o nome', 'warn'); return; }
     if (STATE.people.some((x) => x.id !== p.id && x.name.toLowerCase() === name.toLowerCase())) { showToast('Já existe alguém com este nome', 'warn'); return; }
-    await savePerson({ ...p, name, relation: form.relation.value.trim(), phone: form.phone.value.trim(), note: form.note.value.trim(), photo: photoCtl.get() });
+    await DB.put('people', { ...p, name, relation: form.relation.value.trim(), phone: form.phone.value.trim(), note: form.note.value.trim(), photo: photoCtl.get() });
     await loadState();
     if (creating) {
       openPerson(p.id);
@@ -1134,14 +1147,18 @@ export async function deletePerson(personId) {
     entries.length ? `Os ${plural(entries.length, 'movimento', 'movimentos')} de kilapes saem, e os saldos das contas voltam ao que eram.` : '',
     support.length ? `O apoio (${formatKz(support.reduce((s, t) => s + t.amount, 0))}) fica nos movimentos, sem o nome.` : ''
   ].filter(Boolean).join(' ');
-  if (!(await askConfirm(`Apagar ${escapeHtml(p.name)}?`, 'Apagar', true, parts))) return;
-  for (const k of entries) {
-    await DB.delete('kilapes', k.id);
-    if (k.txId) await DB.delete('transactions', k.txId);
-  }
-  for (const t of support) { const rest = { ...t }; delete rest.personId; await DB.put('transactions', rest); }
-  for (const r of STATE.recurring.filter((x) => x.personId === p.id)) { const rest = { ...r }; delete rest.personId; await DB.put('recurring', rest); }
-  await DB.delete('people', p.id);
+  const hit = reconciledHits(entries.filter((k) => !k.txId).map((k) => ({ accountId: k.accountId, date: k.date })));
+  if (!(await askConfirm(`Apagar ${escapeHtml(p.name)}?`, 'Apagar', true, parts + reconciledNote(hit)))) return;
+  const nameless = (store, list) => list.map((x) => { const rest = { ...x }; delete rest.personId; return ['put', store, rest]; });
+  const linkedIds = new Set(entries.filter((k) => k.txId).map((k) => k.txId));
+  await DB.batch([
+    ...uncheckOps(hit),
+    ...entries.map((k) => ['delete', 'kilapes', k.id]),
+    ...[...linkedIds].map((id) => ['delete', 'transactions', id]),
+    ...nameless('transactions', STATE.transactions.filter((t) => t.personId === p.id && !linkedIds.has(t.id))),
+    ...nameless('recurring', STATE.recurring.filter((r) => r.personId === p.id)),
+    ['delete', 'people', p.id]
+  ]);
   await loadState();
   UI.personId = null;
   history.replaceState(null, '', '#/pessoas');

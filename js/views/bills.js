@@ -14,7 +14,7 @@ import { accountById } from '../core/finance-selectors.js';
 import { formatKz, formatNum, shiftMonth, todayISO } from '../core/format.js';
 import { iconCheck, iconChevronLeft, iconChevronRight, iconOver, iconPlus } from '../core/icons.js';
 import {
-  isIncome, isLive, monthBalance, monthlyValue, nextMonths, recItems, recurringSplit, ruleHistory, ruleName, ruleYearTotal, suggestions, usualAmount, valueChanges
+  isIncome, isLive, monthBalance, monthlyValue, nextMonths, openItems, recItems, recurringSplit, ruleHistory, ruleName, ruleYearTotal, suggestions, usualAmount, valueChanges
 } from '../core/rec-insights.js';
 import { isAuto, ruleRhythm } from '../core/recurring.js';
 import { STATE, UI } from '../core/state.js';
@@ -136,14 +136,15 @@ const balanceTitle = (mKey, today) => (mKey > today.slice(0, 7) ? `O que entra e
 function itemRow(i) {
   const { rule, date, paid, auto, income } = i;
   let when = `${rule.frequency === 'weekly' ? `${whenShort(rule).replace(/^(às|aos) /, '').replace(/s$/, '')}, ` : ''}dia ${day(date)}`;
-  if (!paid && i.late) when = `<span class="rc-late">${iconOver}${income ? 'ainda não entrou' : 'em atraso'}</span>`;
+  const old = i.late && date.slice(0, 7) < todayISO().slice(0, 7) ? ` desde dia ${day(date)}` : '';
+  if (!paid && i.late) when = `<span class="rc-late">${iconOver}${income ? 'ainda não entrou' : 'em atraso'}${old}</span>`;
   else if (!paid && i.isToday) when = '<span class="rc-today">hoje</span>';
   const acc = STATE.accounts.length > 1 && rule.accountId ? accountById(rule.accountId) : null;
   if (acc && !paid && !i.late) when += ` · ${escapeHtml(acc.name)}`;
   if (rule.variable && !paid) when += ' · o valor varia';
   let action;
   if (paid) action = `<button type="button" class="paid-tag" data-action="pay-occurrence" data-id="${rule.id}" data-date="${date}" aria-label="Desfazer: ${nameHtml(rule)}">${iconCheck}${income ? 'entrou' : 'paga'}</button>`;
-  else if (auto) action = '<span class="rc-auto">automática</span>';
+  else if (auto && !i.late) action = '<span class="rc-auto">automática</span>';
   else action = `<button type="button" class="${income ? 'pay-btn' : 'pay-btn pay-btn--out'}" data-action="pay-occurrence" data-id="${rule.id}" data-date="${date}">${income ? 'Recebi' : 'Paguei'}</button>`;
   return `
     <div class="rc-row${paid ? ' is-done' : ''}">
@@ -168,7 +169,7 @@ function todoCard(mKey, items, today) {
   const inLeft = open.filter((i) => i.income).reduce((s, i) => s + i.amount, 0);
   const outLeft = open.filter((i) => !i.income).reduce((s, i) => s + i.amount, 0);
   const late = open.filter((i) => i.late).length;
-  const title = past ? 'O que ficou por marcar?' : future ? `O que vem em ${low(mKey)}?` : 'O que falta este mês?';
+  const title = past ? (mKey === UI.billsMonth ? 'O que ficou por marcar?' : `O que ficou por marcar em ${low(mKey)}?`) : future ? `O que vem em ${low(mKey)}?` : 'O que falta este mês?';
   const money = [inLeft ? `receber ${formatKz(inLeft)}` : '', outLeft ? `pagar ${formatKz(outLeft)}` : ''].filter(Boolean).join(' e ');
   let text;
   if (future) text = `${plural(items.length, 'recorrente', 'recorrentes')}: ${money}.`;
@@ -190,7 +191,7 @@ function todoCard(mKey, items, today) {
     <section class="card" aria-label="${title}">
       ${ask(title, text)}
       <div class="rc-list">${open.map(itemRow).join('')}${doneRow}</div>
-      ${future ? '' : more(balanceTitle(mKey, today), 'data-action="rec-balance"')}
+      ${future || mKey !== UI.billsMonth ? '' : more(balanceTitle(mKey, today), 'data-action="rec-balance"')}
     </section>`);
 }
 
@@ -275,7 +276,7 @@ function nextParts(today) {
   const t = nx.tight;
   const rows = nx.months.map((m) => ({
     label: mon3(m.key), in: m.in, out: m.out, yearly: m.yearly, net: m.net, current: m === t && (m.yearly > 0 || nx.months.some((x) => x.net !== m.net)),
-    tip: `${monthName(m.key)}: entram ${formatKz(m.in)}, saem ${formatKz(m.out)}${m.yearly ? ` (${m.yearlyItems.map((y) => ruleName(y.rule)).join(', ')})` : ''}; sobram ${formatKz(m.net)}`
+    tip: `${monthName(m.key)}: entram ${formatKz(m.in)}, saem ${formatKz(m.out)}${m.yearly ? ` (${m.yearlyItems.map((y) => nameHtml(y.rule)).join(', ')})` : ''}; sobram ${formatKz(m.net)}`
   }));
   const bits = [];
   const yi = t.yearlyItems.length ? t.yearlyItems.reduce((a, b) => (b.amount > a.amount ? b : a)) : null;
@@ -291,7 +292,14 @@ function nextParts(today) {
     tip = `Guardando ${formatKz(per)} por mês até lá, ${low(big.date.slice(0, 7))} fica igual aos outros.`;
     save = `<button type="button" class="btn btn-block rc-soft" data-action="rec-goal" data-name="${nameHtml(big.rule)}" data-amount="${big.amount}" data-date="${big.date}" data-close-sheet>Criar uma meta para isso</button>`;
   }
-  return { nx, rows, answerText: bits[0] || 'Os próximos meses são iguais a este.', more: bits.slice(1).join(' '), tip, save };
+  if (!bits.length) {
+    const now = monthBalance(recItems(today.slice(0, 7), today));
+    const first = nx.months[0], same = nx.months.every((m) => m.in === first.in && m.out === first.out);
+    const lo = Math.min(...nx.months.map((m) => m.net)), hi = Math.max(...nx.months.map((m) => m.net));
+    bits.push(same && first.in === now.inTotal && first.out === now.outTotal ? 'Os próximos meses são iguais a este.'
+      : lo === hi ? `Em cada um dos próximos meses sobram ${formatKz(lo)}.` : `Conforme o mês, sobram entre ${formatKz(lo)} e ${formatKz(hi)}.`);
+  }
+  return { nx, rows, answerText: bits[0], more: bits.slice(1).join(' '), tip, save };
 }
 
 function nextCard(today) {
@@ -421,6 +429,9 @@ export function renderBills(main) {
   wrap.appendChild(el(navHtml(mKey, today)));
   // Primeiro o que pede ação (marcar); depois quanto fica livre num mês normal e o que vem aí.
   const items = recItems(mKey, today);
+  // No mês atual, também o que ficou por marcar no mês passado: continua por pagar (o Início e a previsão contam-no).
+  const before = mKey === cur ? openItems(today).filter((i) => i.date.slice(0, 7) < cur) : [];
+  if (before.length) wrap.appendChild(todoCard(shiftMonth(cur, -1), before, today));
   if (items.length) wrap.appendChild(todoCard(mKey, items, today));
   else wrap.appendChild(el(`<section class="card">${ask(`O que vem em ${low(mKey)}?`, 'Nenhuma recorrente cai neste mês.')}</section>`));
   const free = freeCard(today);
@@ -446,8 +457,9 @@ function renderRule(main, rule, today) {
   const rhythm = ruleRhythm(rule);
   const kicker = [rhythm.charAt(0).toUpperCase() + rhythm.slice(1), acc ? `${income ? 'para o' : 'do'} ${escapeHtml(acc.name)}` : '', isAuto(rule) ? 'regista-se sozinha' : income ? 'marcas quando entra' : 'marcas quando pagas'].filter(Boolean).join(' · ');
 
-  // Estado: a vez por marcar mais antiga (atrasada) ou a próxima.
-  const pending = hist.find((h) => h.state === 'missed') || hist.find((h) => h.state === 'open');
+  // Estado: primeiro a vez deste mês (atrasada ou por chegar), depois a mais recente que ficou por marcar.
+  const open = hist.filter((h) => !h.tx);
+  const pending = open.find((h) => h.date.slice(0, 7) === cur) || open[open.length - 1];
   let status = '', bad = false;
   if (!live) status = rule.endDate && rule.endDate < today ? `Terminou a ${dateText(rule.endDate)}` : 'Pausada: não aparece nos meses';
   else if (pending && pending.state === 'missed') { bad = !income; status = income ? `Ainda não entrou (era dia ${day(pending.date)})` : `Atrasada desde ${dateText(pending.date)}`; }
@@ -455,7 +467,9 @@ function renderRule(main, rule, today) {
     const n = Math.round((Date.parse(pending.date) - Date.parse(today)) / 864e5);
     status = n === 0 ? `${income ? 'Entra' : 'Paga-se'} hoje` : `${income ? 'Entra' : 'Paga-se'} daqui a ${plural(n, 'dia', 'dias')}, a ${dateText(pending.date)}`;
   }
-  const canMark = live && pending && !isAuto(rule) && (pending.state === 'missed' || pending.date.slice(0, 7) === cur);
+  // Uma automática regista-se sozinha; só pede um toque se apagaste o movimento que ela criou.
+  const canMark = live && pending && (pending.state === 'missed' || !isAuto(rule));
+  const off = live ? (rule.skipped || []).filter((d) => d.slice(0, 7) === cur && !hist.some((h) => h.date === d)).sort().pop() : '';
   const markLabel = pending && pending.date > today ? (income ? `Já entrou: Recebi` : `Já paguei`) : `${income ? 'Recebi' : 'Paguei'} ${formatKz(usualAmount(rule))}`;
 
   const sp = recurringSplit(today);
@@ -468,7 +482,10 @@ function renderRule(main, rule, today) {
       <p class="an-kicker">${kicker}</p>
       <p class="an-big ${income ? 'rc-pos' : ''}"><span>${income ? '+Kz' : 'Kz'}</span> ${formatNum(usualAmount(rule))}${rule.variable ? '<small class="rc-approx"> em média</small>' : ''}</p>
       ${status ? `<p class="rc-status${bad ? ' is-bad' : ''}">${bad ? iconOver : ''}${status}</p>` : ''}
-      ${canMark ? `<button type="button" class="btn btn-accent btn-block" data-action="pay-occurrence" data-id="${rule.id}" data-date="${pending.date}">${markLabel}</button>` : ''}
+      ${canMark ? `<button type="button" class="btn btn-accent btn-block" data-action="pay-occurrence" data-id="${rule.id}" data-date="${pending.date}">${markLabel}</button>
+      <button type="button" class="btn btn-ghost btn-block" data-action="rec-skip" data-id="${rule.id}" data-date="${pending.date}">Esta vez não ${income ? 'entra' : 'pago'}</button>` : ''}
+      ${off ? `<p class="card__b">A vez de ${dateText(off)} não conta.</p>
+      <button type="button" class="btn btn-ghost btn-block" data-action="rec-skip" data-undo="1" data-id="${rule.id}" data-date="${off}">Afinal conta</button>` : ''}
       <div class="mv-tiles an-tiles${tile2 ? ' an-tiles--3' : ''}">
         <div><span>Em ${cur.slice(0, 4)}</span><b>${short(ruleYearTotal(rule, cur.slice(0, 4)))}</b></div>
         ${tile2}
@@ -519,8 +536,8 @@ function renderRule(main, rule, today) {
     const lbl = (h) => (rule.frequency === 'weekly' ? `${day(h.date)}/${Number(h.date.slice(5, 7))}` : rule.frequency === 'yearly' ? h.date.slice(0, 4) : mon3(h.date.slice(0, 7)));
     const chart = divergingColumnsHtml(hist.map((h) => ({ label: lbl(h), value: h.amount || 0, current: h === paidH[paidH.length - 1], tip: `${lbl(h)}: ${h.tx ? formatKz(h.amount) : 'ainda não'}` })), short, income ? {} : { spend: true });
     let text;
-    if (ch && ch.kind === 'change') text = `${ch.to > ch.from ? 'Subiu' : 'Desceu'} de <b>${formatKz(ch.from)} para ${formatKz(ch.to)}</b> em ${low(ch.since)}${ch.pct != null ? ` (${ch.pct > 0 ? '+' : '−'}${Math.abs(ch.pct)}%)` : ''}: ${ch.to > ch.from ? 'mais' : 'menos'} ${formatKz(Math.abs(ch.perMonth) * 12)} por ano.`;
-    else if (ch && ch.kind === 'range') text = `Varia entre <b>${formatKz(ch.min)} e ${formatKz(ch.max)}</b>; em média ${formatKz(usualAmount(rule))}.`;
+    if (ch && ch.kind === 'change') text = `${ch.to > ch.from ? 'Subiu' : 'Desceu'} de <b>${formatKz(ch.from)} para ${formatKz(ch.to)}</b> em ${low(ch.since)}${ch.pct != null ? ` (${ch.pct > 0 ? '+' : '−'}${Math.abs(ch.pct)}%)` : ''}: ${ch.to > ch.from ? 'mais' : 'menos'} ${formatKz(Math.abs(ch.perYear))} por ano.`;
+    else if (ch && ch.kind === 'range') text = `Varia entre <b>${formatKz(ch.min)} e ${formatKz(ch.max)}</b>; em média ${formatKz(ch.avg)}.${rule.variable ? '' : ' Muda quase sempre: em Editar, liga “O valor varia” e as contas passam a usar a média.'}`;
     else text = `Sempre <b>${formatKz(paidH[paidH.length - 1].amount)}</b>.`;
     const stale = ch && ch.stale;
     const card = el(`

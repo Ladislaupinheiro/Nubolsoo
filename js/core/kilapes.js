@@ -7,7 +7,8 @@
      pay     — paguei               → devo menos
      forgive — perdoei o resto      → deixa de me dever; o valor passa a apoio (movimento de despesa ligado: txId)
    Cada empréstimo (lend/borrow) tem o seu prazo: `due` (de uma vez, até uma data), `plan` (prestações:
-   { amount, every: 'week'|'month', first }) ou nenhum. Os acertos abatem primeiro o empréstimo mais antigo.
+   { amount, every: 'week'|'month', first }) ou nenhum. Os acertos abatem primeiro o empréstimo mais antigo; o que
+   for pago a mais fica guardado e abate o próximo. Quando o saldo chega a 0, fecham todos, dos dois lados.
    Saldo > 0: a pessoa deve-me.  Saldo < 0: eu devo à pessoa.  0: quites.
    ========================================================= */
 
@@ -76,18 +77,38 @@ const installmentsCovered = (paid, amount, plan, n) => (paid >= amount - 0.005 ?
  */
 export function loansFor(personId, today = todayISO(), extra = []) {
   const loans = [];
+  const OTHER = { lend: 'borrow', borrow: 'lend' };
+  // O que foi pago a mais de cada lado ({ entry, amount }): ainda não há empréstimo que o gaste.
+  const over = { lend: [], borrow: [] };
+  const openOf = (l) => r2(l.entry.amount - l.paid);
+  /** Abate até `amount` num empréstimo; devolve o que sobra. */
+  const pay = (l, entry, amount) => {
+    const take = r2(Math.min(openOf(l), amount));
+    if (take <= 0) return amount;
+    l.payments.push({ entry, amount: take, from: l.paid, to: r2(l.paid + take) });
+    l.paid = r2(l.paid + take);
+    return r2(amount - take);
+  };
+  let balance = 0;
   entriesFor(personId, extra).forEach((k) => {
-    if (isLoan(k)) { loans.push({ entry: k, paid: 0, payments: [] }); return; }
-    let left = k.amount;
-    for (const l of loans) {
-      if (left <= 0.005) break;
-      if (l.entry.kind !== SETTLES[k.kind]) continue;
-      const open = r2(l.entry.amount - l.paid);
-      if (open <= 0) continue;
-      const take = r2(Math.min(open, left));
-      l.payments.push({ entry: k, amount: take, from: l.paid, to: r2(l.paid + take) });
-      l.paid = r2(l.paid + take);
-      left = r2(left - take);
+    balance = r2(balance + KIND_SIGN[k.kind] * k.amount);
+    if (isLoan(k)) {
+      const l = { entry: k, paid: 0, payments: [] };
+      loans.push(l);
+      over[k.kind].forEach((o) => { o.amount = pay(l, o.entry, o.amount); });
+      over[k.kind] = over[k.kind].filter((o) => o.amount > 0);
+    } else {
+      const side = SETTLES[k.kind];
+      let left = k.amount;
+      loans.filter((l) => l.entry.kind === side).forEach((l) => { left = pay(l, k, left); });
+      // Pagar de volta o que a outra pessoa tinha dado a mais.
+      over[OTHER[side]].forEach((o) => { const t = Math.min(o.amount, left); o.amount = r2(o.amount - t); left = r2(left - t); });
+      over[OTHER[side]] = over[OTHER[side]].filter((o) => o.amount > 0);
+      if (left > 0) over[side].push({ entry: k, amount: left });
+    }
+    if (balance === 0) {
+      loans.forEach((l) => pay(l, k, openOf(l)));
+      over.lend = []; over.borrow = [];
     }
   });
   return loans.map((l) => describeLoan(l, today));
@@ -122,9 +143,9 @@ function describeLoan(l, today) {
 
 export function openLoans(personId) { return loansFor(personId).filter((l) => l.remaining > 0); }
 
-/** O empréstimo em aberto mais urgente da pessoa (atrasos primeiro), ou null se nenhum tem data. */
-export function personDue(personId) {
-  const dated = openLoans(personId).filter((l) => l.days !== null);
+/** O empréstimo em aberto mais urgente da pessoa (atrasos primeiro; `kind`: só os 'lend' ou só os 'borrow'), ou null se nenhum tem data. */
+export function personDue(personId, kind) {
+  const dated = openLoans(personId).filter((l) => l.days !== null && (!kind || l.entry.kind === kind));
   return dated.length ? dated.reduce((a, b) => (b.days < a.days ? b : a)) : null;
 }
 

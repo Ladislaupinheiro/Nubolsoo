@@ -16,3 +16,8 @@ export function qsa(sel, ctx) { return Array.from((ctx || document).querySelecto
 export function escapeHtml(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
+
+/** Um erro que foi tratado, mas que não se esconde: aparece na consola e nas verificações. */
+export function reportProblem(err) {
+  if (typeof reportError === 'function') reportError(err); else console.error(err);
+}

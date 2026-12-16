@@ -528,6 +528,8 @@ html[data-theme='dark'] .sheet .profile-card { background: var(--sheet-field); }
 .btn svg { width: 20px; height: 20px; }
 .btn:active { transform: scale(0.97); opacity: 0.85; }
 .btn:disabled { opacity: 0.4; pointer-events: none; }
+/* A gravar: só se nota se demorar (a gravação normal nem chega a ver-se). */
+form[aria-busy="true"] [type="submit"] { opacity: 0.55; transition: opacity var(--t-base) 250ms; }
 .btn-accent {
   background: var(--accent); color: var(--accent-ink);
 }
@@ -680,6 +682,13 @@ input[readonly] { color: var(--text-2); }
 .amount-field input { -moz-appearance: textfield; appearance: textfield; }
 input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .amount-field.income input { color: var(--pos); }
+/* Trocar o sinal: só nos campos que aceitam negativos. */
+.sign-btn {
+  flex: none; width: 44px; height: 44px; border: 0; border-radius: 14px;
+  background: var(--surface-2); color: var(--text-2); font: inherit; font-size: var(--fs-answer); font-weight: 700;
+}
+.sign-wrap { display: flex; gap: 8px; align-items: center; }
+.sign-wrap .input { flex: 1; min-width: 0; }
 /* Valor por extenso por baixo do campo (ajuda a não errar nos zeros) */
 .amount-words {
   min-height: 18px; margin-top: -2px;

@@ -11,7 +11,7 @@
 import { shiftMonth } from './format.js';
 import { addDays } from './kilapes.js';
 import { norm } from './ledger.js';
-import { monthItems } from './recurring.js';
+import { monthItems, unlinked } from './recurring.js';
 import { usualAmount } from './rec-insights.js';
 import { STATE, loadState } from './state.js';
 
@@ -61,11 +61,15 @@ export function matchOccurrence(t) {
   return best ? { rule: best.rule, date: best.date } : null;
 }
 
-/** O movimento já registado, sem ligação, que é desta ocorrência (o mais parecido e de data mais perto), ou null. */
+/**
+ * O movimento já registado, sem ligação, que é desta ocorrência (o mais parecido e de data mais perto), ou null.
+ * O que ficou de uma recorrente apagada também serve: apagar e voltar a criar a renda não a conta duas vezes.
+ */
 export function candidateTx(rule, date) {
   let best = null;
+  const rules = new Set(STATE.recurring.map((r) => r.id));
   STATE.transactions.forEach((t) => {
-    if (t.recurringId || t.kind === 'adjust' || t.forgiveId || t.offBook) return;
+    if (rules.has(t.recurringId) || t.kind === 'adjust' || t.forgiveId || t.offBook) return;
     const gap = Math.abs(daysBetween(date, t.date));
     if (gap > windowDays(rule)) return;
     const s = score(rule, t);
@@ -82,10 +86,7 @@ export async function linkTx(tx, rule, date) {
 
 /** Desliga um movimento da recorrente: a ocorrência volta a ficar por marcar; o movimento fica. */
 export async function unlinkTx(tx) {
-  const rest = { ...tx };
-  delete rest.recurringId;
-  delete rest.recurringDate;
-  await DB.put('transactions', rest);
+  await DB.put('transactions', unlinked(tx));
   await loadState();
 }
 

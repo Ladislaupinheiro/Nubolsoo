@@ -78,7 +78,7 @@ function renderMonth(wrap) {
   const cmp = compareToNormal(mKey, today, all);
   wrap.appendChild(flowCard(mKey, flow, partial));
   if (cmp) wrap.appendChild(diffCard(mKey, cmp));
-  else if (partial) wrap.appendChild(soonCard(first, all, today));
+  else if (partial) wrap.appendChild(soonCard(first || cur, all, today));
   wrap.appendChild(whereCard(mKey, cmp, today, all));
 }
 
@@ -224,7 +224,7 @@ function soonCard(first, all, today) {
   const done = Math.min(100, Math.max(4, ((new Date(today) - new Date(startDate)) / 864e5 / span) * 100));
   const left = Math.round((new Date(mEnd) - new Date(today)) / 864e5);
   const items = [
-    [shiftMonth(today.slice(0, 7), 1), 'O que está diferente do normal?', 'Compara cada mês com os anteriores, categoria a categoria.'],
+    [shiftMonth(firstFull, 1), 'O que está diferente do normal?', 'Compara cada mês com os anteriores, categoria a categoria.'],
     [shiftMonth(firstFull, 1), 'Quanto custa o teu mês?', 'Precisa de um mês completo de movimentos.'],
     [shiftMonth(firstFull, 6), 'O teu custo de vida está a subir?', 'Com 6 meses já se vê para onde vai.']
   ];

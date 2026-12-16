@@ -10,6 +10,7 @@ import { iconCheck, iconChevronLeft, iconPlus, iconShield, iconTrend } from '../
 import { STATE, loadState } from '../core/state.js';
 import { render } from '../router.js';
 import { trapFocus } from '../ui/a11y.js';
+import { onSubmit } from '../ui/form.js';
 import { brandMarkHtml, fitAmountInput } from '../ui/widgets.js';
 import { renderTopbar } from './topbar.js';
 
@@ -127,8 +128,7 @@ export function startOnboarding() {
         qsa('.onb__choice', root).forEach((x) => x.classList.toggle('active', x === b));
         data.choice = ACCOUNT_CHOICES.find((c) => c.type === b.dataset.type);
       }));
-      form.addEventListener('submit', async (e) => {
-        e.preventDefault();
+      onSubmit(form, async () => {
         data.opening = form.opening.value;
         await finishSetup(data);
         show(3);
@@ -149,18 +149,18 @@ export function startOnboarding() {
 
 /** Grava o nome, transforma a conta criada por omissão na conta escolhida e marca a introdução como feita. */
 async function finishSetup(data) {
-  if (data.name) {
-    await DB.put('settings', { ...(STATE.profile || {}), key: 'profile', name: data.name, photo: STATE.profile ? STATE.profile.photo || null : null });
-  }
   const opening = parseFloat(data.opening);
-  await DB.put('accounts', {
-    ...STATE.accounts[0],
-    name: data.choice.name,
-    type: data.choice.type,
-    color: data.choice.color,
-    openingBalance: Number.isFinite(opening) ? opening : 0
-  });
-  await DB.put('settings', { key: KEY, done: true, at: Date.now() });
+  await DB.batch([
+    ...(data.name ? [['put', 'settings', { ...(STATE.profile || {}), key: 'profile', name: data.name, photo: STATE.profile ? STATE.profile.photo || null : null }]] : []),
+    ['put', 'accounts', {
+      ...STATE.accounts[0],
+      name: data.choice.name,
+      type: data.choice.type,
+      color: data.choice.color,
+      openingBalance: Number.isFinite(opening) ? opening : 0
+    }],
+    ['put', 'settings', { key: KEY, done: true, at: Date.now() }]
+  ]);
   await loadState();
   render();
   renderTopbar();

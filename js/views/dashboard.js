@@ -9,13 +9,13 @@ import { MONTH_NAMES } from '../core/constants.js';
 import { duePeople } from '../core/people.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { monthBalanceSeries } from '../core/finance-selectors.js';
-import { monthForecast, monthLine, monthTotals, totalBalanceOn } from '../core/analysis.js';
+import { fullMonthsBefore, monthForecast, monthLine, monthTotals, totalBalanceOn } from '../core/analysis.js';
 import { balanceOn } from '../core/ledger.js';
 import { goalInfo, goalWarnings, maturityDays, potValue } from '../core/savings.js';
 import { currentMonthKey, daysInMonth, formatKz, formatNum, localISO, shiftMonth } from '../core/format.js';
 import { iconAlert, iconCheck, iconChevronRight, iconOver, iconShield } from '../core/icons.js';
-import { monthItems } from '../core/recurring.js';
-import { cashPlan, ruleName } from '../core/rec-insights.js';
+import { daysBetween } from '../core/kilapes.js';
+import { cashPlan, openItems, ruleName } from '../core/rec-insights.js';
 import { backupLabel, backupReminderDue } from '../data-io.js';
 import { STATE } from '../core/state.js';
 import { catDotHtml, countUp } from '../ui/widgets.js';
@@ -29,6 +29,7 @@ import { plural, ask, more, compact as short } from '../ui/text.js';
 
 const monthShort = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1].slice(0, 3).toLowerCase();
 const monthLow = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1].toLowerCase();
+const dayOf = (iso) => Number(iso.slice(8, 10));
 
 /** Último saldo mostrado no herói — o próximo render anima a partir daqui. */
 let lastHeroBalance = null;
@@ -40,7 +41,7 @@ let lastHeroBalance = null;
  */
 function monthAhead(mKey) {
   const days = daysInMonth(mKey);
-  const today = Number(localISO().slice(8, 10));
+  const today = dayOf(localISO());
   const f = monthForecast();
   const cp = cashPlan();
   const left = days - today;
@@ -51,12 +52,11 @@ function monthAhead(mKey) {
     future.push({ day: d, value: Math.round(base - share(d)) });
   }
   const valueOn = (d) => (d <= today ? f.balance : future[d - today - 1].value);
-  const open = cp ? monthItems(mKey).filter((it) => !it.paid && !it.auto) : [];
-  const bills = open.filter((it) => it.rule.type !== 'income');
+  const bills = cp ? openItems().filter((it) => !it.income && (!it.auto || it.late)) : [];
   const marks = cp ? cp.marks.filter((m) => m.day > today).map((m) => ({ day: m.day, value: valueOn(m.day) })) : [];
   const end = future.length ? future[future.length - 1].value : f.balance;
   const low = future.reduce((m, x) => (x.value < m.value ? x : m), { day: today, value: f.balance });
-  return { days, today, future, marks, end, low, bills, billsSum: bills.reduce((s, it) => s + it.rule.amount, 0), cp, anchor: cp && cp.anchor };
+  return { days, today, future, marks, end, low, bills, early: f.early, billsSum: bills.reduce((s, it) => s + it.amount, 0), cp, anchor: cp && cp.anchor };
 }
 
 
@@ -87,6 +87,12 @@ function forecastText(mKey) {
       more: `No total chega, mas ${escapeHtml(short1.name)} não tem os ${formatKz(short1.short)}${who}. Passa dinheiro de outra conta antes do dia ${short1.minDay}.`
     };
   }
+  if (ahead.early) {
+    return {
+      ahead, icon: '', title: 'Ainda é cedo para prever o mês.', text: 'Com mais uns dias de movimentos, digo-te se chega.',
+      more: `${fixed} Sem contar com o dia a dia, ficas com <b>${formatKz(ahead.end)}</b> a ${last}.`
+    };
+  }
   let extra = '';
   if (ahead.anchor && ahead.low.day < ahead.anchor.day && ahead.low.value < ahead.end * 0.85) extra = ` O mais baixo é no dia ${ahead.low.day} (${short(ahead.low.value)}), antes de entrar ${escapeHtml(ahead.anchor.name)}.`;
   return { ahead, icon: iconCheck, title: 'Chega até ao fim do mês.', text: `Ficas com cerca de ${short(ahead.end)} a ${last}.`, more: `${fixed} Ao ritmo de agora, ficas com cerca de <b>${formatKz(ahead.end)}</b> a ${last}.${extra}` };
@@ -106,7 +112,7 @@ function heroEl(mKey) {
 
   // O saldo "conta" até ao valor novo (na primeira abertura parte de 0; depois, do último valor mostrado).
   const from = lastHeroBalance === null ? 0 : lastHeroBalance;
-  if (from !== bal) countUp(qs('[data-hero-value]', hero), from, bal, (v) => `${v < 0 ? '−' : ''}${formatNum(Math.abs(Math.round(v)))}`);
+  if (from !== bal) countUp(qs('[data-hero-value]', hero), from, bal, (v) => formatNum(v === bal ? v : Math.round(v)));
   lastHeroBalance = bal;
   return hero;
 }
@@ -129,13 +135,13 @@ export function openMonthAheadSheet() {
       <span>${ahead.days} ${monthShort(mKey)}</span>
     </div>`;
   const bills = ahead.bills.slice(0, 5).map((it) => `
-    <div class="kv-row"><span>${escapeHtml(ruleName(it.rule))}</span><small>dia ${Number(it.date.slice(8, 10))}</small><b>−${formatNum(it.rule.amount)}</b></div>`).join('');
+    <div class="kv-row"><span>${escapeHtml(ruleName(it.rule))}</span><small>${it.date.slice(0, 7) === mKey ? `dia ${dayOf(it.date)}` : `desde ${dayOf(it.date)} ${monthShort(it.date)}`}</small><b>−${formatNum(it.amount)}</b></div>`).join('');
   const body = el(`
     <div class="stack">
       <div><p class="card__a">${f.title}</p><p class="card__b">${f.more}</p></div>
       ${chart}
       ${bills ? `<div><p class="card__q">Ainda por marcar</p><div class="rows">${bills}</div>
-        ${more(ahead.bills.length > 5 ? `Ver as ${ahead.bills.length} recorrentes` : 'Ver as recorrentes', 'data-action="nav-more" data-tab="recorrentes"')}</div>` : ''}
+        ${more(ahead.bills.length > 5 ? `Ver as ${ahead.bills.length} recorrentes` : 'Ver as recorrentes', 'data-action="nav-more" data-now="1" data-tab="recorrentes"')}</div>` : ''}
     </div>`);
   openSheet(`Até ${ahead.days} de ${monthLow(mKey)}`, body);
   qsa('[data-viz]', body).forEach(wireTips);
@@ -146,27 +152,25 @@ export function openMonthAheadSheet() {
 const soft = (label, attrs) => `<button type="button" class="btn-soft" ${attrs} data-close-sheet>${label}</button>`;
 
 /** Tudo o que pede ação, do mais urgente para o menos. days: < 0 em atraso, 0 hoje, null sem data. */
-function todoItems(mKey) {
-  const today = Number(localISO().slice(8, 10));
+function todoItems() {
+  const iso = localISO(), today = dayOf(iso);
   const items = [];
-  monthItems(mKey).filter((it) => !it.paid && !it.auto).forEach((it) => {
-    const { rule, date, overdue } = it;
-    const income = rule.type === 'income';
-    const dayNum = Number(date.slice(8, 10));
-    const days = overdue ? Math.min(-1, dayNum - today) : dayNum - today;
+  openItems(iso, 7).filter((it) => !it.auto || it.late).forEach((it) => {
+    const { rule, date, income, late } = it;
+    const days = daysBetween(iso, date);
     items.push({
-      rank: overdue ? 0 : 2 + days, days,
+      rank: late ? 0 : 2 + days, days,
       tile: catDotHtml(rule.category || 'Outros', rule.type, '', rule.description),
       title: escapeHtml(rule.description || rule.category),
-      when: overdue ? 'em atraso' : days === 0 ? 'hoje' : days === 1 ? 'amanhã' : `dia ${dayNum}`,
-      tone: overdue ? 'bad' : '',
-      value: `${income ? '+' : ''}${formatNum(rule.amount)}`,
+      when: late ? 'em atraso' : days === 0 ? 'hoje' : days === 1 ? 'amanhã' : `dia ${dayOf(date)}${date.slice(0, 7) === iso.slice(0, 7) ? '' : ` de ${monthLow(date)}`}`,
+      tone: late ? 'bad' : '',
+      value: `${rule.variable ? '≈ ' : ''}${income ? '+' : ''}${formatNum(it.amount)}`,
       button: soft(income ? 'Recebi' : 'Paguei', `data-action="pay-occurrence" data-id="${rule.id}" data-date="${date}"`)
     });
   });
   // Kilapes com prazo (ou prestação) nos próximos 7 dias, ou já em atraso
-  duePeople(7).forEach(({ person: p, balance, due }) => {
-    const owesMe = balance > 0;
+  duePeople(7).forEach(({ person: p, due }) => {
+    const owesMe = due.entry.kind === 'lend';
     const days = due.days;
     const name = escapeHtml(p.name);
     items.push({
@@ -175,8 +179,8 @@ function todoItems(mKey) {
       title: due.plan ? (owesMe ? `Prestação de ${name}` : `A tua prestação a ${name}`) : owesMe ? `${name} deve-te` : `Deves a ${name}`,
       when: days < 0 ? 'em atraso' : days === 0 ? 'hoje' : days === 1 ? 'amanhã' : `daqui a ${days} dias`,
       tone: days < 0 ? 'bad' : '',
-      value: formatNum(due.plan ? due.plan.nextAmount : Math.abs(balance)),
-      button: soft(owesMe ? 'Recebi' : 'Paguei', `data-action="pp-settle" data-id="${p.id}"`)
+      value: formatNum(due.plan ? due.plan.nextAmount : due.remaining),
+      button: soft(owesMe ? 'Recebi' : 'Paguei', `data-action="pp-settle" data-id="${p.id}" data-kind="${due.entry.kind}"`)
     });
   });
   // Dinheiro vivo e carteiras não ficam abaixo de zero: falta registar algo. Conferir resolve.
@@ -210,7 +214,7 @@ function todoItems(mKey) {
       value: '',
       button: from
         ? soft('Passar', `data-action="rec-transfer" data-from="${from.id}" data-to="${x.id}" data-amount="${amount}"`)
-        : soft('Ver', 'data-action="nav-more" data-tab="recorrentes"')
+        : soft('Ver', 'data-action="nav-more" data-now="1" data-tab="recorrentes"')
     });
   });
   // Aplicações a vencer (7 dias) ou vencidas há pouco
@@ -289,7 +293,7 @@ function todoCard(items) {
 
 /** Tudo o que há para tratar, por grupos (abre por cima do Início). */
 export function openTodoSheet() {
-  const items = todoItems(currentMonthKey());
+  const items = todoItems();
   const groups = [
     ['Em atraso', items.filter((t) => t.days !== null && t.days < 0)],
     ['Hoje e esta semana', items.filter((t) => t.days !== null && t.days >= 0 && t.days <= 7)],
@@ -313,8 +317,8 @@ function monthCard(mKey, withSteps) {
   if (!l.count && !plan) return null;
   const row = (label, value, attrs, cls = '') => `
     <button type="button" class="in-line${cls}" ${attrs}><span>${label}</span><b>${value}</b>${iconChevronRight}</button>`;
-  // Um mês normal: a média do que sobrou nos 5 meses anteriores com movimentos.
-  const past = [5, 4, 3, 2, 1].map((i) => monthTotals(shiftMonth(mKey, -i))).filter((x) => x.in || x.out).map((x) => x.left);
+  // Um mês normal: a média do que sobrou nos 5 meses inteiros anteriores com movimentos.
+  const past = fullMonthsBefore(mKey, 5).map((k) => monthTotals(k)).filter((x) => x.in || x.out).map((x) => x.left);
   const avg = past.length ? Math.round(past.reduce((t, v) => t + v, 0) / past.length / 1000) * 1000 : null;
   const answerText = l.left >= 0 ? `Sobraram ${formatKz(l.left)} até hoje.` : `Saiu mais ${formatKz(-l.left)} do que entrou.`;
   const normal = avg == null ? '' : avg >= 0 ? `Num mês normal sobram ${formatKz(avg)}.` : `Num mês normal faltam ${formatKz(-avg)}.`;
@@ -323,11 +327,11 @@ function monthCard(mKey, withSteps) {
     <section class="card" aria-label="Como vai o teu mês">
       ${ask('Como vai o teu mês?', l.count ? answerText : 'Ainda sem movimentos este mês.', l.count ? normal : '')}
       <div class="in-lines">
-        ${row('Entrou', `<span class="t-pos">+${formatNum(l.in.total)}</span>`, 'data-action="nav" data-tab="transacoes"')}
-        ${row('Saiu', `−${formatNum(l.out.total)}`, 'data-action="nav" data-tab="analises"')}
+        ${row('Entrou', `<span class="t-pos">+${formatNum(l.in.total)}</span>`, 'data-action="nav" data-now="1" data-tab="transacoes"')}
+        ${row('Saiu', `${l.out.total ? '−' : ''}${formatNum(l.out.total)}`, 'data-action="nav" data-now="1" data-tab="analises"')}
         ${saved ? row(saved > 0 ? 'Guardaste' : 'Tiraste do Futuro', formatNum(Math.abs(saved)), 'data-action="nav" data-tab="futuro"') : ''}
-        ${plan ? row('Podes gastar', `${formatNum(o.left < 0 ? 0 : o.perDay)} <small>por dia</small>`, 'data-action="nav" data-tab="orcamento"', o.left < 0 || o.status === 'ahead' ? ' in-line--warn' : '')
-          : !withSteps && l.count ? row('Quanto podes gastar?', '<small>faz o plano</small>', 'data-action="nav" data-tab="orcamento"') : ''}
+        ${plan ? row('Podes gastar', `${formatNum(o.left < 0 ? 0 : o.perDay)} <small>por dia</small>`, 'data-action="nav" data-now="1" data-tab="orcamento"', o.left < 0 || o.status === 'ahead' ? ' in-line--warn' : '')
+          : !withSteps && l.count ? row('Quanto podes gastar?', '<small>faz o plano</small>', 'data-action="nav" data-now="1" data-tab="orcamento"') : ''}
       </div>
     </section>`);
 }
@@ -361,5 +365,5 @@ export function renderDashboard(main) {
   main.appendChild(wrap);
   wrap.appendChild(heroEl(mKey));
   const steps = firstStepsCard();
-  [steps, todoCard(todoItems(mKey)), monthCard(mKey, !!steps)].filter(Boolean).forEach((c) => wrap.appendChild(c));
+  [steps, todoCard(todoItems()), monthCard(mKey, !!steps)].filter(Boolean).forEach((c) => wrap.appendChild(c));
 }

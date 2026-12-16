@@ -1,7 +1,8 @@
 /* =========================================================
    sw.js — Service Worker (cache-first, app shell offline)
    ========================================================= */
-const CACHE_NAME = 'nubolso-v72';
+const PREFIX = 'nubolso-';
+const CACHE_NAME = PREFIX + 'v74';
 const APP_SHELL = [
   './',
   './index.html',
@@ -37,6 +38,7 @@ const APP_SHELL = [
   './js/ui/a11y.js',
   './js/ui/toast.js',
   './js/ui/sheet.js',
+  './js/ui/form.js',
   './js/ui/widgets.js',
   './js/ui/text.js',
   './js/ui/viz.js',
@@ -72,7 +74,8 @@ self.addEventListener('install', (event) => {
   // dando ao utilizador a oportunidade de aceitar ou adiar a atualização.
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
+      // 'reload': vai mesmo à rede. Um ficheiro velho guardado pelo navegador não pode entrar na versão nova.
+      .then((cache) => cache.addAll(APP_SHELL.map((url) => new Request(url, { cache: 'reload' }))))
   );
 });
 
@@ -85,26 +88,22 @@ self.addEventListener('message', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k.startsWith(PREFIX) && k !== CACHE_NAME).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
 
+/* O app corre sempre de uma só versão, a que foi instalada inteira: os ficheiros guardados nunca se atualizam um a um
+   (uma mistura de ficheiros novos e velhos podia não abrir). Uma versão nova entra toda de uma vez, quando a aceitas. */
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-
+  const { request } = event;
+  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const network = fetch(event.request)
-        .then((response) => {
-          if (response && response.status === 200 && (response.type === 'basic' || response.type === 'cors')) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-          }
-          return response;
-        })
-        .catch(() => cached || caches.match('./index.html'));
-      return cached || network;
+    caches.open(CACHE_NAME).then(async (cache) => {
+      // A página abre com atalhos na morada (?action=new-tx): é sempre a mesma.
+      const hit = await cache.match(request, { ignoreSearch: request.mode === 'navigate' })
+        || (request.mode === 'navigate' ? await cache.match('./index.html') : null);
+      return hit || fetch(request);
     })
   );
 });

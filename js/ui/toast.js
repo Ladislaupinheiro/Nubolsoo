@@ -14,7 +14,7 @@ let toastTimer = null;
  * ou falhou) ou 'info' (sem ícone). `undo`: função opcional; mostra "Desfazer" e dá mais tempo para lá tocar —
  * com o foco ou o rato em cima, o tempo para.
  */
-export function showToast(msg, kind = 'ok', undo = null) {
+export function showToast(msg, kind = 'ok', undo = null, ms = undo ? 5000 : 2200) {
   qsa('.toast').forEach((t) => t.remove());
   const t = el(`<div class="toast toast--${kind}${undo ? ' toast--undo' : ''}">${kind === 'ok' ? iconCheck : kind === 'warn' ? iconAlert : ''}<span>${escapeHtml(msg)}</span>${undo ? '<button type="button" class="toast__undo">Desfazer</button>' : ''}</div>`);
   const leave = () => {
@@ -22,7 +22,7 @@ export function showToast(msg, kind = 'ok', undo = null) {
     t.addEventListener('animationend', () => t.remove());
     setTimeout(() => t.remove(), 400);
   };
-  const wait = () => { clearTimeout(toastTimer); toastTimer = setTimeout(leave, undo ? 5000 : 2200); };
+  const wait = () => { clearTimeout(toastTimer); toastTimer = setTimeout(leave, ms); };
   if (undo) {
     t.querySelector('.toast__undo').addEventListener('click', () => {
       clearTimeout(toastTimer);

@@ -4,12 +4,13 @@
    NOTA HONESTA: o PIN impede que outra pessoa abra a app no teu telemóvel, mas NÃO cifra os dados guardados.
    ========================================================= */
 
-import { el, escapeHtml, qs, qsa } from '../core/dom.js';
+import { el, escapeHtml, qs, qsa, reportProblem } from '../core/dom.js';
 import { iconAlert, iconOver } from '../core/icons.js';
 import { hashPin, randomSalt } from '../core/security.js';
 import { STATE } from '../core/state.js';
 import { render } from '../router.js';
 import { announce, trapFocus } from '../ui/a11y.js';
+import { onSubmit, onTap } from '../ui/form.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { brandMarkHtml } from '../ui/widgets.js';
@@ -38,7 +39,7 @@ export function openSecuritySheet() {
       <button type="button" class="btn btn-block btn-danger" data-action="open-pin-form" data-mode="disable">Desativar bloqueio</button>
     </div>
   `);
-  qsa('#lockAfterSeg button', body).forEach((btn) => btn.addEventListener('click', async () => {
+  qsa('#lockAfterSeg button', body).forEach((btn) => onTap(btn, async () => {
     const record = { ...STATE.security, lockAfterMs: Number(btn.dataset.ms) };
     await DB.put('settings', record);
     STATE.security = record;
@@ -64,6 +65,7 @@ export function openPinFormSheet(mode) {
         </div>
         <div class="field"><label>${mode === 'change' ? 'Novo PIN' : 'PIN'}</label><input class="input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" name="pin1" required autocomplete="off"></div>
         <div class="field"><label>Confirmar PIN</label><input class="input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" name="pin2" required autocomplete="off"></div>
+        <p class="t-foot">Guarda-o bem: <b>não há como recuperar o PIN</b>. Se o esqueceres, só voltas a entrar apagando o app e restaurando uma cópia de segurança.</p>
       ` : ''}
       <div class="sheet-actions">
         <button type="submit" class="btn ${mode === 'disable' ? 'btn-danger' : 'btn-accent'} btn-block">${mode === 'disable' ? 'Desativar bloqueio' : mode === 'change' ? 'Guardar novo PIN' : 'Ativar bloqueio'}</button>
@@ -82,9 +84,8 @@ export function openPinFormSheet(mode) {
     setLen(mode === 'change' ? pinLength() : 4);
   }
 
-  body.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const f = e.target;
+  onSubmit(body, async () => {
+    const f = body;
 
     if (needsCurrent) {
       const currentHash = await hashPin(f.current.value, STATE.security.pinSalt);
@@ -117,6 +118,11 @@ export function openPinFormSheet(mode) {
 /* ----------------------- Bloqueio automático ----------------------- */
 let hiddenAt = null;
 
+/** Corre `fn` já, ou assim que o PIN for posto (ex.: o atalho "Novo movimento" no ícone). */
+let onUnlock = [];
+export function whenUnlocked(fn) { if (document.getElementById('lockScreen')) onUnlock.push(fn); else fn(); }
+export const isPinSet = hasPin;
+
 /** Liga o bloqueio ao ciclo de vida da app: ao voltar do segundo plano, pede o PIN se passou o tempo escolhido. */
 export function setupAutoLock() {
   document.addEventListener('visibilitychange', () => {
@@ -144,9 +150,9 @@ async function clearFails() { await DB.put('settings', { key: 'lockout', fails: 
 
 /* ----------------------- Ecrã de bloqueio ----------------------- */
 const ICON_BACKSPACE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1Z"/><path d="M17 9.5l-5 5M12 9.5l5 5"/></svg>';
+/** Tapa tudo até ao PIN. O que estava aberto fica por baixo, como o deixaste: um formulário a meio não se perde. */
 export function showLockScreen() {
   if (document.getElementById('lockScreen')) return;
-  closeSheet();
   document.body.classList.add('locked');
   const len = pinLength();
   const first = ((STATE.profile && STATE.profile.name) || '').trim().split(/\s+/)[0];
@@ -209,6 +215,9 @@ export function showLockScreen() {
       overlay.remove();
       document.body.classList.remove('locked');
       release();
+      const next = onUnlock;
+      onUnlock = [];
+      next.forEach((fn) => fn());
     } else {
       const l = await registerFail();
       errorEl.style.visibility = 'visible';
@@ -227,7 +236,12 @@ export function showLockScreen() {
     if (entered.length >= len) return;
     entered += key;
     updateDots();
-    if (entered.length === len) setTimeout(attempt, 140); else announce(`${entered.length} de ${len}`);
+    if (entered.length === len) setTimeout(() => attempt().catch((err) => {
+      // A base de dados falhou a meio: volta a pedir o PIN, em vez de ficar preso.
+      reportProblem(err);
+      entered = '';
+      updateDots();
+    }), 140); else announce(`${entered.length} de ${len}`);
   };
   keypad.addEventListener('click', (e) => { const btn = e.target.closest('button[data-key]'); if (btn) press(btn.dataset.key); });
   // No computador, o PIN escreve-se no teclado.
