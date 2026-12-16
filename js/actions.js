@@ -43,9 +43,27 @@ import { candidateTx, unlinkTx } from './core/rec-match.js';
 import { isOccurrencePaid, settleOccurrence, unsettleOccurrence } from './core/recurring.js';
 import { suggestionStart, suggestions } from './core/rec-insights.js';
 
+/* Tocar duas vezes nunca faz duas vezes: uma ação só volta a correr quando a anterior acabou, e um formulário
+   acabado de enviar não se envia outra vez. Vale para todas as folhas (a captura corre antes do submit de cada uma). */
+const running = new Set();
+const sentAt = new WeakMap();
+
+document.addEventListener('submit', (e) => {
+  const now = Date.now();
+  if (now - (sentAt.get(e.target) || 0) < 700) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  sentAt.set(e.target, now);
+}, true);
+
 document.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-action]');
   if (!t) return;
+  const key = JSON.stringify(t.dataset);
+  if (running.has(key)) { e.preventDefault(); return; }
+  running.add(key);
+  try { await runAction(e, t); } finally { running.delete(key); }
+});
+
+async function runAction(e, t) {
   const action = t.dataset.action;
 
   if (action === 'nav') { e.preventDefault(); setTab(t.dataset.tab); return; }
@@ -236,11 +254,13 @@ document.addEventListener('click', async (e) => {
   if (action === 'delete-account') {
     const id = t.dataset.id;
     if (STATE.accounts.length <= 1) { showToast('Precisas de pelo menos uma conta', 'warn'); return; }
-    if (STATE.transactions.some((x) => x.accountId === id) || STATE.transfers.some((x) => x.fromId === id || x.toId === id) || STATE.recurring.some((x) => x.accountId === id)) {
-      showToast('Esta conta tem movimentos: não dá para a apagar.', 'warn'); return;
+    if (STATE.transactions.some((x) => x.accountId === id) || STATE.transfers.some((x) => x.fromId === id || x.toId === id)
+      || [STATE.recurring, STATE.kilapes, STATE.savingMoves].some((list) => list.some((x) => x.accountId === id))) {
+      showToast('Esta conta já está em uso: não dá para a apagar.', 'warn'); return;
     }
     if (await askConfirm('Apagar esta conta?', 'Apagar', true, `${escapeHtml(STATE.accounts.find((a) => a.id === id)?.name || '')} sai da lista. Não dá para desfazer.`)) {
       await DB.delete('accounts', id);
+      if (UI.txAccount === id) UI.txAccount = null;
       await loadState();
       closeSheet();
       openAccountsSheet();
@@ -291,14 +311,13 @@ document.addEventListener('click', async (e) => {
   if (action === 'bi-cat-close') { UI.biCat = null; render(); window.scrollTo(0, 0); return; }
   if (action === 'bi-cat-tx') {
     const cat = t.dataset.cat, month = t.dataset.month;
-    setTab('transacoes');
-    UI.txAccount = null;
-    UI.txMonth = month;
-    UI.txFilter = { ...emptyFilter(), cats: [cat], subs: t.dataset.sub !== undefined ? [subKey(cat, t.dataset.sub)] : [] };
-    render();
+    setTab('transacoes', {
+      txAccount: null, txMonth: month,
+      txFilter: { ...emptyFilter(), cats: [cat], subs: t.dataset.sub !== undefined ? [subKey(cat, t.dataset.sub)] : [] }
+    });
     return;
   }
-  if (action === 'bi-cat-plan') { const cat = t.dataset.cat; setTab('orcamento'); UI.budgetMonth = currentMonthKey(); UI.budgetCat = cat; render(); return; }
+  if (action === 'bi-cat-plan') { setTab('orcamento', { budgetMonth: currentMonthKey(), budgetCat: t.dataset.cat }); return; }
 
   if (action === 'open-categories-sheet') { openCategoriesSheet(); return; }
   if (action === 'open-tags-sheet') { openTagsSheet(); return; }
@@ -316,7 +335,7 @@ document.addEventListener('click', async (e) => {
     if (await askConfirm('Apagar esta categoria?', 'Apagar', true, detail)) {
       await DB.delete('categories', t.dataset.id);
       await loadState();
-      closeSheet();
+      openCategoriesSheet();
       render();
       showToast('Categoria apagada');
     }
@@ -333,7 +352,7 @@ document.addEventListener('click', async (e) => {
 
   if (action === 'export-data') { await exportData(); return; }
   if (action === 'trigger-import') { qs('#importInput').click(); return; }
-  if (action === 'wipe-data') { wipeAllData(); return; }
+  if (action === 'wipe-data') { await wipeAllData(); return; }
   if (action === 'install-app') {
     if (window.deferredInstallPrompt) {
       window.deferredInstallPrompt.prompt();
@@ -349,7 +368,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (action === 'update-later') { hideUpdateBanner(); return; }
-});
+}
 
 // Linhas tocáveis que não são <button> (têm um botão lá dentro): Enter e Espaço abrem como um toque.
 document.addEventListener('keydown', (e) => {
@@ -362,5 +381,6 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('change', (e) => {
   if (e.target.id === 'importInput' && e.target.files[0]) {
     importDataFromFile(e.target.files[0]);
+    e.target.value = ''; // para o mesmo ficheiro poder ser escolhido outra vez
   }
 });

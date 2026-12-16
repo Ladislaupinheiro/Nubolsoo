@@ -52,8 +52,18 @@ export const CAT_ICONS = {
   dots: '<circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/>'
 };
 
-/** Ordem do seletor de ícones (as mais comuns primeiro). */
-export const CAT_ICON_ORDER = ['cart', 'utensils', 'coffee', 'car', 'bus', 'fuel', 'home', 'bolt', 'droplet', 'wifi', 'phone', 'heart', 'pill', 'cap', 'book', 'ticket', 'music', 'game', 'shirt', 'care', 'users', 'baby', 'paw', 'dumbbell', 'sparkle', 'gift', 'plane', 'tools', 'receipt', 'bank', 'briefcase', 'laptop', 'trend', 'coins', 'piggy', 'sprout', 'church', 'wallet', 'card', 'cash', 'tag', 'dots'];
+/** O nome de cada ícone (lido em voz alta), pela ordem do seletor: os mais comuns primeiro. */
+export const CAT_ICON_NAMES = {
+  cart: 'Carrinho de compras', utensils: 'Talheres', coffee: 'Café', car: 'Carro', bus: 'Autocarro',
+  fuel: 'Combustível', home: 'Casa', bolt: 'Luz', droplet: 'Água', wifi: 'Internet', phone: 'Telemóvel',
+  heart: 'Saúde', pill: 'Comprimido', cap: 'Estudos', book: 'Livro', ticket: 'Bilhete', music: 'Música',
+  game: 'Jogos', shirt: 'Roupa', care: 'Coração', users: 'Pessoas', baby: 'Bebé', paw: 'Animais',
+  dumbbell: 'Ginásio', sparkle: 'Brilho', gift: 'Presente', plane: 'Avião', tools: 'Ferramentas',
+  receipt: 'Recibo', bank: 'Banco', briefcase: 'Pasta de trabalho', laptop: 'Computador',
+  trend: 'Gráfico a subir', coins: 'Moedas', piggy: 'Mealheiro', sprout: 'Planta', church: 'Igreja',
+  wallet: 'Carteira', card: 'Cartão', cash: 'Notas', tag: 'Etiqueta', dots: 'Outros'
+};
+export const CAT_ICON_ORDER = Object.keys(CAT_ICON_NAMES);
 
 const RULES = [
   [/acerto/, 'adjust'],

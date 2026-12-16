@@ -55,7 +55,7 @@ export function openTagSheet(tag) {
   const body = el(`
     <form class="stack" id="tagForm">
       <p class="t-foot">${usage(g)}</p>
-      <button type="button" class="btn btn-accent btn-block" data-action="tx-find" data-q="#${escapeHtml(tag)}">Ver os movimentos</button>
+      <button type="button" class="btn btn-block" data-action="tx-find" data-q="#${escapeHtml(tag)}">Ver os movimentos</button>
       <div class="field">
         <label for="tagName">Nome</label>
         <input class="input" id="tagName" type="text" name="name" maxlength="30" value="${escapeHtml(tag)}" autocomplete="off" autocapitalize="off">

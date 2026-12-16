@@ -52,9 +52,11 @@ export function renderTopbar() {
       : MENU_TABS.includes(UI.tab)
         ? `<button type="button" class="topbar__back" data-action="nav" data-tab="dashboard" aria-label="Voltar ao Início">${iconChevronLeft}</button>`
         : '';
-  // Título pequeno da barra compacta (aparece ao fazer scroll — ver main.js).
+  // Título pequeno da barra compacta (aparece ao fazer scroll — ver main.js) e do separador do navegador.
+  const plain = isHome ? 'Início' : detail ? detail.name : biCat ? UI.biCat : budgetCat ? UI.budgetCat : recRule ? recName : meta.title;
   const compact = document.getElementById('navcompact');
-  if (compact) compact.textContent = isHome ? 'Início' : detail ? detail.name : biCat ? UI.biCat : budgetCat ? UI.budgetCat : recRule ? recName : meta.title;
+  if (compact) compact.textContent = plain;
+  document.title = `${plain} · Nubolso`;
   topbar.classList.toggle('topbar--home', isHome);
   topbar.innerHTML = `
     <div class="topbar__row">
@@ -62,7 +64,7 @@ export function renderTopbar() {
         ${lead}
         <div class="topbar__heading">
           ${isHome ? `<div class="topbar__kicker">${todayKicker()}</div>` : ''}
-          <h1 class="topbar__title">${title}</h1>
+          <h1 class="topbar__title" tabindex="-1">${title}</h1>
         </div>
       </div>
       <div class="topbar__actions">

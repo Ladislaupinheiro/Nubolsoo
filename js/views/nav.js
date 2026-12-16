@@ -6,7 +6,7 @@
 import { NAV_ITEMS, THEME_LABELS } from '../core/constants.js';
 import { el, escapeHtml, qs } from '../core/dom.js';
 import { iconAlert, iconWallet, iconChevronRight, iconDownload, iconLock, iconMoon, iconSun, iconTag, iconHash, iconTrash, iconUpload } from '../core/icons.js';
-import { STATE, UI } from '../core/state.js';
+import { STATE, UI, closeDetails } from '../core/state.js';
 import { render } from '../router.js';
 import { avatarHtml } from '../ui/widgets.js';
 import { backupAgeDays, backupLabel } from '../data-io.js';
@@ -29,15 +29,10 @@ export function renderBottomNav() {
   }).join('');
 }
 
-export function setTab(tab) {
-  UI.tab = tab;
-  UI.personId = null;
-  UI.potId = null;
-  UI.goalId = null;
-  UI.txSearch = false;
-  UI.biCat = null;
-  UI.recRule = null;
-  UI.budgetCat = null;
+/** Muda de ecrã, no primeiro nível. `view`: o que já deve vir aberto lá (ex.: { budgetCat: 'Saúde' }). */
+export function setTab(tab, view = {}) {
+  closeDetails();
+  Object.assign(UI, view, { tab });
   location.hash = '#/' + tab;
   render();
   window.scrollTo(0, 0);

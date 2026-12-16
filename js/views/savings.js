@@ -8,9 +8,9 @@
    quando vence e o histórico. Cada título é a pergunta que o cartão responde; a frase no fim é a resposta.
    ========================================================= */
 
-import { CAT_ICON_ORDER, catIconSvg, guessCatIcon } from '../core/cat-icons.js';
+import { CAT_ICON_NAMES, CAT_ICON_ORDER, catIconSvg, guessCatIcon } from '../core/cat-icons.js';
 import { CATEGORY_PALETTE } from '../core/constants.js';
-import { colorVar, nextColor, tintStyle } from '../core/colors.js';
+import { COLOR_NAMES, colorVar, nextColor, tintStyle } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { budgetOverview } from '../core/budget.js';
 import { currentMonthKey, formatKz, formatNum, monthsBack, shiftMonth, shortDate, todayISO } from '../core/format.js';
@@ -606,7 +606,7 @@ function maturityCard(p, s, days, goal) {
   const opts = [];
   if (!goal && em) {
     const rem = goalInfo(em).remaining;
-    opts.push(`<button type="button" class="sv-opt sv-opt--main" data-action="pot-set-goal" data-id="${p.id}" data-goal="${em.id}"><b>Juntar ao ${escapeHtml(em.name.toLowerCase().startsWith('fundo') ? em.name.charAt(0).toLowerCase() + em.name.slice(1) : em.name)}</b><small>${s.value >= rem ? `Fica completo (faltam ${formatNum(rem)})` : `Faltam ${formatNum(rem)} para o completar`}</small></button>`);
+    opts.push(`<button type="button" class="sv-opt sv-opt--main" data-action="pot-set-goal" data-id="${p.id}" data-goal="${em.id}"><b>Juntar à reserva</b><small>${s.value >= rem ? `Fica completa (faltam ${formatNum(rem)})` : `Faltam ${formatNum(rem)} para a completar`}</small></button>`);
   } else if (!goal) {
     opts.push(`<button type="button" class="sv-opt sv-opt--main" data-action="pot-goal" data-id="${p.id}"><b>Ligar a uma meta</b><small>Para saberes para que serve</small></button>`);
   }
@@ -615,7 +615,7 @@ function maturityCard(p, s, days, goal) {
   let text = goal ? `Serve ${escapeHtml(goal.name)}. Se renovares, continua a contar para a meta.` : 'Este dinheiro não tem meta.';
   if (!goal && em) {
     const gi = goalInfo(em);
-    text += ` O ${escapeHtml(em.name.charAt(0).toLowerCase() + em.name.slice(1))} está a <b>${Math.floor(gi.pct)}%</b>: com este dinheiro ${s.value >= gi.remaining ? 'fica completo' : 'fica mais perto'}, e já sem prazo para o levantar.`;
+    text += ` A tua reserva está a <b>${Math.floor(gi.pct)}%</b>: com este dinheiro ${s.value >= gi.remaining ? 'fica completa' : 'fica mais perto'}.`;
   }
   return el(`
     <section class="card sv-due-card" aria-label="${when}">
@@ -669,7 +669,8 @@ const DEADLINE_OPTS = [['', 'Sem prazo'], ['6', '6 meses'], ['12', '1 ano'], ['2
 
 /**
  * Folha de meta. Enquanto não houver fundo de emergência, a opção aparece recomendada.
- * `draft` (nova meta): { name, target, deadline, emergency } já preenchidos (ex.: guardar para uma anual das Recorrentes).
+ * `draft` (nova meta): { name, target, deadline, emergency } já preenchidos (ex.: guardar para uma anual das Recorrentes);
+ * `potId`: a aplicação que fica logo ligada a ela.
  */
 export function openGoalSheet(goalId, draft = {}) {
   const existing = goalId ? goalById(goalId) : null;
@@ -702,8 +703,8 @@ export function openGoalSheet(goalId, draft = {}) {
         <input class="input hidden" type="date" name="deadline" min="${todayISO()}">
       </div>
       ${moreFieldsHtml('Ícone e cor', `
-        <div class="chip-group" id="goalColors">${CATEGORY_PALETTE.map((c) => `<button type="button" class="color-swatch${c === color ? ' active' : ''}" data-color="${c}" style="background:${colorVar(c)}" aria-label="Cor ${c.slice(1)}"></button>`).join('')}</div>
-        <div class="icon-grid" id="goalIcons">${CAT_ICON_ORDER.map((k) => `<button type="button" class="icon-grid__btn" data-icon="${k}" aria-label="${k}">${catIconSvg(k)}</button>`).join('')}</div>`)}
+        <div class="chip-group" id="goalColors">${CATEGORY_PALETTE.map((c) => `<button type="button" class="color-swatch${c === color ? ' active' : ''}" data-color="${c}" style="background:${colorVar(c)}" aria-label="${COLOR_NAMES[c]}"></button>`).join('')}</div>
+        <div class="icon-grid" id="goalIcons">${CAT_ICON_ORDER.map((k) => `<button type="button" class="icon-grid__btn" data-icon="${k}" aria-label="${CAT_ICON_NAMES[k]}">${catIconSvg(k)}</button>`).join('')}</div>`)}
       <div class="sheet-actions"><button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : 'Criar meta'}</button></div>
     </form>`);
   const form = body;
@@ -763,8 +764,10 @@ export function openGoalSheet(goalId, draft = {}) {
       createdAt: existing ? existing.createdAt : todayISO()
     };
     await DB.put('goals', record);
+    const pot = !existing && draft.potId ? potById(draft.potId) : null;
+    if (pot) await DB.put('savings', { ...pot, goalId: record.id });
     await loadState();
-    if (existing) { closeSheet(); render(); showToast('Meta atualizada'); } else { openGoal(record.id); showToast('Meta criada · toca em Guardar para começar'); }
+    if (existing) { closeSheet(); render(); showToast('Meta atualizada'); } else { openGoal(record.id); showToast(pot ? `Meta criada, com ${pot.name}` : 'Meta criada · toca em Guardar para começar'); }
   });
 
   openSheet(existing ? 'Editar meta' : 'Nova meta', body);
@@ -795,7 +798,7 @@ export function openPotSheet(potId, presetGoal) {
         <div class="hscroll" id="svType">${INVEST_TYPES.map((t) => `<button type="button" class="chip${t.key === type ? ' active' : ''}" data-type="${t.key}">${catIconSvg(t.icon)}${t.label}</button>`).join('')}</div>
         <span id="svTypeHint"></span>
       </div>
-      <div class="field"><label>Nome</label><input class="input" type="text" name="name" maxlength="30" placeholder="Ex: Depósito BAI, Poupança BFA, Dinheiro em casa" value="${existing ? escapeHtml(existing.name) : ''}" required></div>
+      <div class="field"><label>Nome</label><input class="input" type="text" name="name" maxlength="30" placeholder="Ex: Depósito BAI, Poupança BFA" value="${existing ? escapeHtml(existing.name) : ''}" required></div>
       <div class="grid-2" id="svYield">
         <div class="field"><label>Taxa anual <span class="opt">(%)</span></label><input class="input" type="number" inputmode="decimal" step="0.01" min="0" name="rate" placeholder="Ex: 12" value="${existing && existing.rate ? existing.rate : ''}"></div>
         <div class="field"><label>Vencimento <span class="opt">(opc.)</span></label><input class="input" type="date" name="maturity" value="${existing && existing.maturity ? existing.maturity : ''}"></div>
@@ -823,8 +826,8 @@ export function openPotSheet(potId, presetGoal) {
         </div>
       </div>`}
       ${moreFieldsHtml('Ícone e cor', `
-        <div class="chip-group" id="svColors">${CATEGORY_PALETTE.map((c) => `<button type="button" class="color-swatch${c === color ? ' active' : ''}" data-color="${c}" style="background:${colorVar(c)}" aria-label="Cor ${c.slice(1)}"></button>`).join('')}</div>
-        <div class="icon-grid" id="svIcons">${CAT_ICON_ORDER.map((k) => `<button type="button" class="icon-grid__btn" data-icon="${k}" aria-label="${k}">${catIconSvg(k)}</button>`).join('')}</div>`)}
+        <div class="chip-group" id="svColors">${CATEGORY_PALETTE.map((c) => `<button type="button" class="color-swatch${c === color ? ' active' : ''}" data-color="${c}" style="background:${colorVar(c)}" aria-label="${COLOR_NAMES[c]}"></button>`).join('')}</div>
+        <div class="icon-grid" id="svIcons">${CAT_ICON_ORDER.map((k) => `<button type="button" class="icon-grid__btn" data-icon="${k}" aria-label="${CAT_ICON_NAMES[k]}">${catIconSvg(k)}</button>`).join('')}</div>`)}
       <div class="sheet-actions"><button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : fromGoal ? 'Guardar' : 'Criar aplicação'}</button></div>
     </form>`);
   const form = body;
@@ -968,7 +971,7 @@ export function openPotGoalSheet(potId) {
     showToast(b.dataset.goal ? 'Ligada à meta' : 'Sem meta');
     if (b.dataset.goal) toastIfWarned(p);
   }));
-  qs('#svNewGoal', body).addEventListener('click', () => { closeSheet(); setTimeout(() => openGoalSheet(), 280); });
+  qs('#svNewGoal', body).addEventListener('click', () => openGoalSheet(null, { potId: p.id }));
   openSheet('Para que meta?', body);
 }
 

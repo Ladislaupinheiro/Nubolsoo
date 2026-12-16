@@ -6,7 +6,7 @@
 
 import { accountIconKey, catIconSvg } from '../core/cat-icons.js';
 import { CATEGORY_PALETTE, MONTH_NAMES, UNRECORDED, adjustTx } from '../core/constants.js';
-import { colorVar, tintStyle } from '../core/colors.js';
+import { COLOR_NAMES, colorVar, tintStyle } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { accountById, catList, isAdjust } from '../core/finance-selectors.js';
 import { totalBalanceOn } from '../core/analysis.js';
@@ -154,7 +154,7 @@ export function openAccountSheet(existing) {
       <details class="kp-more">
         <summary>Cor</summary>
         <div class="chip-group" id="accColorChips">
-          ${CATEGORY_PALETTE.map((c) => `<button type="button" class="color-swatch ${(existing ? existing.color : CATEGORY_PALETTE[0]) === c ? 'active' : ''}" data-color="${c}" style="background:${colorVar(c)}" aria-label="Cor ${c.slice(1)}"></button>`).join('')}
+          ${CATEGORY_PALETTE.map((c) => `<button type="button" class="color-swatch ${(existing ? existing.color : CATEGORY_PALETTE[0]) === c ? 'active' : ''}" data-color="${c}" style="background:${colorVar(c)}" aria-label="${COLOR_NAMES[c]}"></button>`).join('')}
         </div>
       </details>
       <div class="sheet-actions">

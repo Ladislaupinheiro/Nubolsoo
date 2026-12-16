@@ -7,7 +7,7 @@
 
 import { applyTheme, getStoredThemePref } from './core/theme.js';
 import { loadState, STATE } from './core/state.js';
-import { render, routeFromHash } from './router.js';
+import { drawn, render, routeFromHash } from './router.js';
 import { renderTopbar } from './views/topbar.js';
 import { openTransactionSheet } from './views/tx-form.js';
 import { openGoalSheet } from './views/savings.js';
@@ -15,6 +15,9 @@ import { setupAutoLock, showLockScreen } from './views/security-sheet.js';
 import { showUpdateBanner } from './app-update.js';
 import { autoPostedText, processRecurring } from './core/recurring.js';
 import { showToast } from './ui/toast.js';
+import { autoLabels, hasLayer, setupInput } from './ui/a11y.js';
+import { closeSheet } from './ui/sheet.js';
+import { chartWidth } from './ui/viz.js';
 import { autoFormatAmounts } from './ui/widgets.js';
 import { requestPersistentStorage } from './data-io.js';
 import { shouldOnboard, startOnboarding } from './views/onboarding.js';
@@ -27,7 +30,19 @@ window.addEventListener('beforeinstallprompt', (e) => {
   window.deferredInstallPrompt = e;
 });
 
-window.addEventListener('hashchange', () => { routeFromHash(); render(); });
+window.addEventListener('hashchange', () => {
+  if (location.hash === drawn.hash) return;
+  closeSheet();
+  routeFromHash();
+  render();
+});
+
+// Os gráficos desenham-se à largura do ecrã: ao rodar o telemóvel, desenham-se outra vez.
+let chartW = chartWidth(), resizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { if (chartWidth() !== chartW && !hasLayer()) { chartW = chartWidth(); render(); } }, 150);
+});
 
 // Barra compacta: aparece quando o título grande sai do ecrã.
 let scrolledFlag = false;
@@ -38,6 +53,8 @@ window.addEventListener('scroll', () => {
 
 (async function init() {
   autoFormatAmounts();
+  autoLabels();
+  setupInput();
   applyTheme(getStoredThemePref());
   if (window.matchMedia) {
     window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
@@ -109,6 +126,7 @@ window.addEventListener('scroll', () => {
 // Ao voltar à app (ex.: aberta há dias em segundo plano), gera os recorrentes entretanto vencidos.
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible') return;
+  await loadState(); // o que entretanto foi registado noutra janela já conta
   const posted = await processRecurring();
   if (!posted.length) return;
   render();

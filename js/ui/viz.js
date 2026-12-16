@@ -5,6 +5,15 @@
    (o atual e os extremos); o resto aparece ao tocar (data-tip).
    ========================================================= */
 
+/**
+ * Largura útil de um gráfico dentro de um cartão: o ecrã menos as margens. Cada gráfico
+ * desenha-se a esta medida, para as colunas baterem com os rótulos por baixo e a letra ficar do mesmo tamanho.
+ */
+export function chartWidth() {
+  const screen = typeof window === 'undefined' ? 390 : window.innerWidth;
+  return Math.min(Math.max(screen, 320), 560) - 72; // 560 = --app-max (telemóvel deitado); 72 = margem do ecrã (20) e do cartão (16), dos dois lados
+}
+
 /** Caminho suave que não "ultrapassa" os pontos (interpolação monótona — Fritsch–Carlson). */
 function smoothPath(pts) {
   const n = pts.length;
@@ -66,7 +75,7 @@ export function monthLineSvg(values, days, forecast, opts = {}) {
  * marks: [{ day, value }]; opts: { days, ink, fill, aria, endLabel, lowLabel }.
  */
 export function heroMonthHtml(real, future, marks, opts = {}) {
-  const W = 318, H = 92, top = 18, bottom = 8;
+  const W = chartWidth(), H = 92, top = 18, bottom = 8;
   const days = opts.days;
   const all = real.concat(future.map((f) => f.value));
   let lo = Math.min(...all), hi = Math.max(...all);
@@ -108,7 +117,7 @@ export function divergingColumnsHtml(rows, fmt, opts = {}) {
   const maxPos = Math.max(0, ref, ...lines.map((l) => l.value), ...rows.map((x) => x.value));
   const maxNeg = Math.max(0, ...rows.map((x) => -x.value));
   // Espaço por baixo da linha só quando há meses negativos (para a barra e o rótulo).
-  const W = 318, H = maxNeg ? 150 : 128, top = 22, bottom = maxNeg ? 22 : 2, r = 4;
+  const W = chartWidth(), H = maxNeg ? 150 : 128, top = 22, bottom = maxNeg ? 22 : 2, r = 4;
   const span = maxPos + maxNeg || 1;
   const scale = (H - top - bottom) / span;
   const base = top + maxPos * scale;
@@ -136,7 +145,7 @@ export function divergingColumnsHtml(rows, fmt, opts = {}) {
   }).join('');
   return `
     <div class="${opts.spend ? 'viz viz--spend' : 'viz'}" data-viz>
-      <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${rows.map((x) => x.tip).join('; ')}" style="overflow:visible">
+      <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${rows.map((x) => x.tip).join('; ')}" style="overflow:visible">
         <line x1="0" y1="${base}" x2="${W}" y2="${base}" class="viz-axis"/>
         ${ref ? `<line x1="0" y1="${base - ref * scale}" x2="${W}" y2="${base - ref * scale}" class="viz-ref"/>` : ''}
         ${lines.map((l) => `<line x1="0" y1="${base - l.value * scale}" x2="${W}" y2="${base - l.value * scale}" class="${l.cls}"/>`).join('')}
@@ -168,7 +177,7 @@ function colPath(x0, w, yTop, yBase) {
  */
 const SERIES = ['viz-s1', 'viz-s2', 'viz-s3'];
 export function stackedColumnsHtml(rows, names) {
-  const W = 318, H = 132, top = 6, gap = 2;
+  const W = chartWidth(), H = 132, top = 6, gap = 2;
   const max = Math.max(1, ...rows.map((x) => x.parts.reduce((s, v) => s + v, 0)));
   const usable = H - top - gap * (names.length - 1);
   const slot = W / rows.length;
@@ -188,7 +197,7 @@ export function stackedColumnsHtml(rows, names) {
   return `
     <div class="viz" data-viz>
       <div class="viz-legend">${names.map((n, j) => `<span><i class="${SERIES[j]}"></i>${n}</span>`).join('')}</div>
-      <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${rows.map((x) => x.tip).join('; ')}" style="overflow:visible">
+      <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${rows.map((x) => x.tip).join('; ')}" style="overflow:visible">
         <line x1="0" y1="${H}" x2="${W}" y2="${H}" class="viz-axis"/>
         ${cols}
       </svg>
@@ -201,7 +210,7 @@ export function stackedColumnsHtml(rows, names) {
  * Rótulos só no último ponto, no máximo e no mínimo; o resto aparece ao tocar.
  */
 export function lineChartHtml(rows, fmt) {
-  const W = 318, H = 132, top = 22, bottom = 18;
+  const W = chartWidth(), H = 132, top = 22, bottom = 18;
   const vals = rows.map((x) => x.value);
   let lo = Math.min(...vals), hi = Math.max(...vals);
   if (hi - lo < 1) { hi += 1; lo -= 1; }
@@ -222,7 +231,7 @@ export function lineChartHtml(rows, fmt) {
   const hits = rows.map((x, i) => `<g data-tip="${x.tip}"><rect x="${slot * i}" y="0" width="${slot}" height="${H}" fill="transparent"/></g>`).join('');
   return `
     <div class="viz" data-viz>
-      <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${rows.map((x) => x.tip).join('; ')}" style="overflow:visible">
+      <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${rows.map((x) => x.tip).join('; ')}" style="overflow:visible">
         <path d="${area}" class="viz-area"/>
         <path d="${smoothPath(pts)}" class="viz-stroke"/>
         <circle cx="${pts[last][0]}" cy="${pts[last][1]}" r="5" class="viz-dot"/>
@@ -238,7 +247,7 @@ export function lineChartHtml(rows, fmt) {
  * é o que sobra. As anuais ficam na ponta de baixo, mais claras. rows: [{ label, in, out, yearly, net, tip, current }].
  */
 export function inOutColumnsHtml(rows, fmt) {
-  const W = 318, top = 20, gap = 3;
+  const W = chartWidth(), top = 20, gap = 3;
   const max = Math.max(1, ...rows.map((r) => Math.max(r.in, r.out)));
   const s = 88 / max;
   const mid = top + Math.max(...rows.map((r) => r.in)) * s;
@@ -257,7 +266,7 @@ export function inOutColumnsHtml(rows, fmt) {
   }).join('');
   return `
     <div class="viz" data-viz>
-      <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${rows.map((r) => r.tip).join('; ')}" style="overflow:visible">
+      <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${rows.map((r) => r.tip).join('; ')}" style="overflow:visible">
         <line x1="0" y1="${mid + gap / 2}" x2="${W}" y2="${mid + gap / 2}" class="viz-axis"/>
         ${cols}
       </svg>
@@ -271,7 +280,7 @@ export function inOutColumnsHtml(rows, fmt) {
  * p = monthPace() de core/budget.js; plan = total do plano (0 = sem plano).
  */
 export function burnupHtml(p, plan, fmt, opts = {}) {
-  const W = 318, H = 140, top = 18, n = p.dim, t = p.tDay;
+  const W = chartWidth(), H = 140, top = 18, n = p.dim, t = p.tDay;
   const live = p.proj != null && t < n;
   const end = live ? p.proj : p.spent;
   // Uma projeção muito alta não pode esmagar o resto: acima de 1,6× o plano, a linha sai pelo topo.
@@ -308,7 +317,7 @@ export function burnupHtml(p, plan, fmt, opts = {}) {
   }).join('');
   return `
     <div class="viz" data-viz>
-      <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${opts.aria || ''}" style="overflow:visible">
+      <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${opts.aria || ''}" style="overflow:visible">
         <line x1="0" y1="${H}" x2="${W}" y2="${H}" class="viz-axis"/>
         ${plan ? `<path d="M0 ${y(0)} L${W} ${y(plan)}" class="viz-pace"/><line x1="0" y1="${y(plan)}" x2="${W}" y2="${y(plan)}" class="viz-plan"/><text x="0" y="${y(plan) - 8}" class="viz-label viz-label--plan viz-halo">plano ${fmt(plan)}</text>` : ''}
         ${live ? `<line x1="${x(t)}" y1="0" x2="${x(t)}" y2="${H}" class="viz-today"/>` : ''}
@@ -331,7 +340,7 @@ export function burnupHtml(p, plan, fmt, opts = {}) {
  * Marca o ponto em que chega à meta (lima a tempo, âmbar depois do prazo); se não chega no eixo, o valor no fim.
  */
 export function goalPathHtml(d, fmt, opts = {}) {
-  const W = 318, H = 140, top = 18, last = d.n - 1;
+  const W = chartWidth(), H = 140, top = 18, last = d.n - 1;
   const now = d.values[d.cur] || 0;
   const endProj = d.rate > 0 ? now + d.rate * (last - d.cur) : now;
   const hi = Math.max(1, d.target * 1.12, ...d.values, Math.min(endProj, d.target * 1.4));
@@ -360,7 +369,7 @@ export function goalPathHtml(d, fmt, opts = {}) {
   }).join('');
   return `
     <div class="viz" data-viz>
-      <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${opts.aria || ''}" style="overflow:visible">
+      <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${opts.aria || ''}" style="overflow:visible">
         <line x1="0" y1="${H}" x2="${W}" y2="${H}" class="viz-axis"/>
         ${need}
         <line x1="0" y1="${y(d.target)}" x2="${W}" y2="${y(d.target)}" class="viz-plan"/>
@@ -379,7 +388,7 @@ export function goalPathHtml(d, fmt, opts = {}) {
 
 /** Colunas do gasto de cada mês, com o plano desse mês num traço; a vermelho, os meses que passaram o plano. */
 export function planColumnsHtml(rows, fmt) {
-  const W = 318, H = 128, top = 20;
+  const W = chartWidth(), H = 128, top = 20;
   const max = Math.max(1, ...rows.map((r) => Math.max(r.value, r.plan || 0)));
   const s = (H - top) / max;
   const slot = W / rows.length;
@@ -394,7 +403,7 @@ export function planColumnsHtml(rows, fmt) {
   }).join('');
   return `
     <div class="viz viz--spend" data-viz>
-      <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${rows.map((r) => r.tip).join('; ')}" style="overflow:visible">
+      <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${rows.map((r) => r.tip).join('; ')}" style="overflow:visible">
         <line x1="0" y1="${H}" x2="${W}" y2="${H}" class="viz-axis"/>
         ${cols}
       </svg>

@@ -4,7 +4,7 @@
    ========================================================= */
 
 import { todayISO } from './core/format.js';
-import { STATE, loadState } from './core/state.js';
+import { STATE, loadState, resetView } from './core/state.js';
 import { render } from './router.js';
 import { askConfirm, closeSheet } from './ui/sheet.js';
 import { startOnboarding } from './views/onboarding.js';
@@ -91,6 +91,7 @@ export async function importDataFromFile(file) {
   try {
     await DB.importAll(data);
     await loadState();
+    resetView();
     closeSheet();
     render();
     showToast('Cópia restaurada');
@@ -102,8 +103,9 @@ export async function importDataFromFile(file) {
 /* ----------------------- Apagar tudo ----------------------- */
 export async function wipeAllData() {
   if (!(await askConfirm('Apagar todos os dados?', 'Apagar tudo', true, 'Movimentos, contas, metas, pessoas… tudo sai desta app, para sempre. Se tiveres dúvidas, faz antes uma cópia de segurança.'))) return;
-  await Promise.all(['transactions', 'budgetPlans', 'goals', 'savings', 'savingMoves', 'categories', 'people', 'kilapes', 'accounts', 'transfers', 'recurring', 'settings'].map((s) => DB.clear(s)));
+  await DB.clearAll();
   await loadState();
+  resetView();
   closeSheet();
   render();
   startOnboarding();

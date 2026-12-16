@@ -14,7 +14,9 @@ export function renderFab() {
   const show = UI.tab !== 'ajustes' && !qs('#main [data-first-use]');
   document.body.classList.toggle('has-fab', show);
   if (!show) { host.innerHTML = ''; return; }
+  // O botão fica o mesmo de ecrã para ecrã (só entra com movimento quando aparece).
+  if (!host.firstChild) host.innerHTML = `<button type="button" class="fab" data-action="open-tx-sheet" aria-label="Novo movimento">${iconPlus}</button>`;
   // Numa conta (Movimentos), o movimento novo já vem com ela escolhida.
-  const acc = UI.tab === 'transacoes' && UI.txAccount ? ` data-account="${UI.txAccount}"` : '';
-  host.innerHTML = `<button type="button" class="fab" data-action="open-tx-sheet"${acc} aria-label="Novo movimento">${iconPlus}</button>`;
+  const btn = host.firstChild;
+  if (UI.tab === 'transacoes' && UI.txAccount) btn.dataset.account = UI.txAccount; else delete btn.dataset.account;
 }

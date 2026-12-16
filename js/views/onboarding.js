@@ -9,6 +9,7 @@ import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { iconCheck, iconChevronLeft, iconPlus, iconShield, iconTrend } from '../core/icons.js';
 import { STATE, loadState } from '../core/state.js';
 import { render } from '../router.js';
+import { trapFocus } from '../ui/a11y.js';
 import { brandMarkHtml, fitAmountInput } from '../ui/widgets.js';
 import { renderTopbar } from './topbar.js';
 
@@ -20,9 +21,9 @@ const ACCOUNT_CHOICES = [
   { type: 'wallet', label: 'Digital', hint: 'Multicaixa Express…', name: 'Carteira digital', color: 'c4' }
 ];
 
-/** Deve mostrar-se? Só numa app ainda vazia e nunca concluída. */
+/** Deve mostrar-se? Só numa app ainda vazia (com a conta por omissão, que as boas-vindas transformam na tua) e nunca concluída. */
 export async function shouldOnboard() {
-  if (STATE.transactions.length > 0) return false;
+  if (STATE.transactions.length > 0 || STATE.accounts.length > 1) return false;
   const s = await DB.get('settings', KEY);
   return !(s && s.done);
 }
@@ -35,9 +36,10 @@ export function startOnboarding() {
     choice: ACCOUNT_CHOICES[0],
     opening: firstAcc && firstAcc.openingBalance ? String(firstAcc.openingBalance) : ''
   };
-  const root = el(`<div class="onb" id="onboarding" role="dialog" aria-modal="true" aria-label="Boas-vindas"></div>`);
+  const root = el(`<div class="onb" id="onboarding" role="dialog" aria-modal="true" aria-label="Boas-vindas" tabindex="-1"></div>`);
   document.body.appendChild(root);
   document.body.classList.add('onb-open');
+  const release = trapFocus(root);
 
   const back = (n) => `<button type="button" class="onb__back" data-go="${n}" aria-label="Voltar">${iconChevronLeft}</button>`;
   // Passo n de 2: o texto e duas barras (a lima marca onde estás).
@@ -65,7 +67,7 @@ export function startOnboarding() {
         <h1 class="display onb__title">Como te chamas?</h1>
         <p class="onb__lead">Para o app te tratar pelo nome.</p>
         <div class="onb__body">
-          <input class="input input--xl" type="text" name="name" placeholder="O teu nome" maxlength="30" autocomplete="given-name" enterkeyhint="next" value="${escapeHtml(data.name)}">
+          <input class="input input--xl" type="text" name="name" placeholder="O teu nome" maxlength="30" autocomplete="given-name" enterkeyhint="next" aria-label="O teu nome" value="${escapeHtml(data.name)}">
         </div>
         <div class="onb__foot">
           <button type="submit" class="btn btn-accent btn-block">Continuar</button>
@@ -80,7 +82,7 @@ export function startOnboarding() {
         <h1 class="display onb__title">Onde está o teu dinheiro?</h1>
         <p class="onb__lead">Começa pela que usas mais. As outras juntas depois, em Ajustes.</p>
         <div class="onb__body">
-          <div class="onb__choices">
+          <div class="onb__choices" role="group" aria-label="Onde está o teu dinheiro?">
             ${ACCOUNT_CHOICES.map((c) => `
               <button type="button" class="onb__choice ${c.type === data.choice.type ? 'active' : ''}" data-type="${c.type}">
                 <span class="cat-dot" style="${tintStyle(c.color)}">${catIconSvg(accountIconKey(c.type))}</span>
@@ -107,6 +109,9 @@ export function startOnboarding() {
   function show(n) {
     root.innerHTML = STEPS[n]();
     root.scrollTop = 0;
+    const title = qs('h1', root);
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
     qsa('[data-go]', root).forEach((b) => b.addEventListener('click', () => show(Number(b.dataset.go))));
 
     const form = qs('[data-step-form]', root);
@@ -135,7 +140,8 @@ export function startOnboarding() {
   function close() {
     root.classList.add('is-leaving');
     document.body.classList.remove('onb-open');
-    setTimeout(() => root.remove(), 380);
+    release();
+    setTimeout(() => root.remove(), 320);
   }
 
   show(0);
@@ -147,10 +153,8 @@ async function finishSetup(data) {
     await DB.put('settings', { ...(STATE.profile || {}), key: 'profile', name: data.name, photo: STATE.profile ? STATE.profile.photo || null : null });
   }
   const opening = parseFloat(data.opening);
-  const base = STATE.accounts.length === 1 ? STATE.accounts[0] : null;
   await DB.put('accounts', {
-    ...(base || {}),
-    id: base ? base.id : DB.uid(),
+    ...STATE.accounts[0],
     name: data.choice.name,
     type: data.choice.type,
     color: data.choice.color,

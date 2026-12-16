@@ -346,7 +346,7 @@ function firstStepsCard() {
       ${ask('Por onde começar?', `${left === 1 ? 'Falta 1 passo' : `Faltam ${left} passos`}: menos de 5 minutos.`)}
       <div class="rows">
       ${steps.map((s, i) => `
-        <div class="todo-row step-row${s.done ? ' is-done' : ''}" ${s.done ? '' : `${s.attrs} role="button"`}>
+        <div class="todo-row step-row${s.done ? ' is-done' : ''}" ${s.done ? '' : `${s.attrs} role="button" tabindex="0"`}>
           <span class="step-num">${s.done ? iconCheck : i + 1}</span>
           <div class="todo-row__body"><div class="todo-row__title">${s.title}</div><div class="todo-row__sub">${s.sub}</div></div>
           ${s.done ? '' : iconChevronRight}

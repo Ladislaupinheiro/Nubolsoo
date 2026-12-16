@@ -2,9 +2,10 @@
    router.js — Router baseado no hash da URL: decide o separador ativo e orquestra a renderização de cada vista.
    ========================================================= */
 
-import { NAV_ITEMS } from './core/constants.js';
+import { MENU_TABS, NAV_ITEMS } from './core/constants.js';
 import { qs } from './core/dom.js';
 import { UI } from './core/state.js';
+import { keepFocus } from './ui/a11y.js';
 import { renderBI } from './views/bi.js';
 import { renderBills } from './views/bills.js';
 import { renderBudget } from './views/budget.js';
@@ -27,7 +28,11 @@ const VIEWS = {
   ajustes: renderSettings
 };
 
-let lastTab = null;
+/* O ecrã e a sua profundidade (0 = separador, 1 = detalhe) no último desenho: decidem como o próximo entra. */
+let lastView = null;
+let lastDepth = 0;
+/** A morada já desenhada: quem muda de ecrã desenha logo, e o hashchange que vem a seguir não repete o trabalho. */
+export const drawn = { hash: null };
 
 /** Dentro de uma página de detalhe (categoria, recorrente, pesquisa) a escolha de nível sai: o ‹ voltar chega. */
 const inDetail = () => UI.txSearch || UI.biCat || UI.budgetCat || UI.recRule;
@@ -42,18 +47,28 @@ function subTabsHtml() {
   }).join('')}</div>`;
 }
 
-export function render() {
+function draw() {
   renderTopbar();
   renderBottomNav();
   const main = qs('#main');
   main.innerHTML = subTabsHtml();
-  // Ao mudar de ecrã, o conteúdo entra com uma subida suave; ao re-renderizar o mesmo ecrã, não.
-  const viewKey = UI.tab + '/' + (UI.personId || UI.goalId || UI.potId || '');
-  main.classList.toggle('view-enter', viewKey !== lastTab);
-  lastTab = viewKey;
+  // Só um ecrã novo entra com movimento: um separador sobe, um detalhe vem da direita e voltar vem da esquerda.
+  const detail = UI.personId || UI.goalId || UI.potId || inDetail();
+  const view = `${UI.tab}/${detail || ''}`;
+  const depth = detail || MENU_TABS.includes(UI.tab) ? 1 : 0;
+  const changed = view !== lastView;
+  main.className = !changed ? '' : depth > lastDepth ? 'view-enter view-enter--in' : depth < lastDepth ? 'view-enter view-enter--back' : 'view-enter';
+  const first = lastView === null;
+  lastView = view;
+  lastDepth = depth;
+  drawn.hash = location.hash;
   (VIEWS[UI.tab] || renderDashboard)(main);
   renderFab();
+  return changed && !first;
 }
+
+/** Desenha o ecrã atual, sem perder o foco de quem usa o teclado ou um leitor de ecrã. */
+export function render() { keepFocus(draw); }
 
 export function routeFromHash() {
   const [h, sub, sub2] = location.hash.replace('#/', '').split('/');

@@ -39,6 +39,17 @@ export let UI = {
   themeResolved: 'dark'
 };
 
+/** Fecha as páginas de detalhe e a pesquisa: volta ao primeiro nível de cada ecrã. */
+export function closeDetails() {
+  Object.assign(UI, { personId: null, potId: null, goalId: null, txSearch: false, biCat: null, recRule: null, budgetCat: null });
+}
+
+/** Os dados são outros (cópia restaurada, tudo apagado): nada do que estava escolhido no ecrã se mantém. */
+export function resetView() {
+  closeDetails();
+  Object.assign(UI, { txAccount: null, txFilter: emptyFilter(), txQuery: '', txLimit: 80 });
+}
+
 /* ----------------------- Carregamento inicial ----------------------- */
 export async function loadState() {
   const [transactions, budgetPlans, goals, savings, savingMoves, categories, security, kilapes, people, profile, accounts, transfers, recurring] = await Promise.all([
@@ -64,12 +75,13 @@ export async function loadState() {
   STATE.recDismissed = ((await DB.get('settings', 'recDismissed')) || {}).keys || [];
 
   if (STATE.categories.length === 0) {
+    // As tabelas leem-se pela ordem do id: numerado, as categorias aparecem sempre por esta ordem (a mais usada primeiro).
+    const base = DB.uid();
     const seeds = [
-      ...DEFAULT_EXPENSE_CATS.map((c) => ({ id: DB.uid(), name: c.name, type: 'expense', color: c.color, subs: [...c.subs] })),
-      ...DEFAULT_INCOME_CATS.map((c) => ({ id: DB.uid(), name: c.name, type: 'income', color: c.color }))
-    ];
-    for (const s of seeds) await DB.put('categories', s);
-    STATE.categories = seeds;
+      ...DEFAULT_EXPENSE_CATS.map((c) => ({ name: c.name, type: 'expense', color: c.color, subs: [...c.subs] })),
+      ...DEFAULT_INCOME_CATS.map((c) => ({ name: c.name, type: 'income', color: c.color }))
+    ].map((c, i) => ({ id: base + String(i).padStart(2, '0'), ...c }));
+    STATE.categories = await DB.seed('categories', seeds);
   }
 
   await ensureAccounts();
@@ -78,7 +90,5 @@ export async function loadState() {
 /** Garante que existe pelo menos uma conta (primeira utilização). */
 async function ensureAccounts() {
   if (STATE.accounts.length > 0) return;
-  const rec = { id: DB.uid(), name: 'Carteira', type: 'cash', openingBalance: 0, color: 'c6' };
-  await DB.put('accounts', rec);
-  STATE.accounts = [rec];
+  STATE.accounts = await DB.seed('accounts', [{ id: DB.uid(), name: 'Carteira', type: 'cash', openingBalance: 0, color: 'c6' }]);
 }

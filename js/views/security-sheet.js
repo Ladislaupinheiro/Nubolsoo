@@ -8,6 +8,8 @@ import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { iconAlert, iconOver } from '../core/icons.js';
 import { hashPin, randomSalt } from '../core/security.js';
 import { STATE } from '../core/state.js';
+import { render } from '../router.js';
+import { announce, trapFocus } from '../ui/a11y.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { brandMarkHtml } from '../ui/widgets.js';
@@ -92,6 +94,7 @@ export function openPinFormSheet(mode) {
       await DB.delete('settings', 'security');
       STATE.security = null;
       closeSheet();
+      render();
       showToast('Bloqueio desativado');
       return;
     }
@@ -104,6 +107,7 @@ export function openPinFormSheet(mode) {
     await DB.put('settings', record);
     STATE.security = record;
     closeSheet();
+    render();
     showToast(mode === 'change' ? 'PIN atualizado' : 'Bloqueio ativado');
   });
 
@@ -147,7 +151,7 @@ export function showLockScreen() {
   const len = pinLength();
   const first = ((STATE.profile && STATE.profile.name) || '').trim().split(/\s+/)[0];
   const overlay = el(`
-    <div class="lock-screen" id="lockScreen">
+    <div class="lock-screen" id="lockScreen" role="dialog" aria-modal="true" aria-label="Nubolso bloqueado" tabindex="-1">
       <div class="lock-screen__inner">
         ${brandMarkHtml('brand-mark--sm')}
         <h1 class="display">${first ? `Olá, ${escapeHtml(first)}` : 'Nubolso'}</h1>
@@ -164,8 +168,10 @@ export function showLockScreen() {
     </div>
   `);
   document.body.appendChild(overlay);
+  const release = trapFocus(overlay);
 
   let entered = '';
+  let locked = false; // demasiadas tentativas: nem o toque nem o teclado contam até passar o tempo
   let timer = null;
   const dots = qsa('#lockDots span', overlay);
   const errorEl = qs('#lockError', overlay);
@@ -174,16 +180,17 @@ export function showLockScreen() {
   const keypad = qs('#lockKeypad', overlay);
 
   const updateDots = () => dots.forEach((d, i) => d.classList.toggle('filled', i < entered.length));
+  const setLocked = (v) => { locked = v; keypad.classList.toggle('is-off', v); qsa('button', keypad).forEach((b) => { b.disabled = v; }); };
 
   async function refreshLockout() {
     const l = await getLockout();
     const left = Math.ceil((l.until - Date.now()) / 1000);
     clearInterval(timer);
     if (left > 0) {
-      keypad.style.opacity = '.35'; keypad.style.pointerEvents = 'none';
+      setLocked(true);
       const tick = () => {
         const s = Math.ceil((l.until - Date.now()) / 1000);
-        if (s <= 0) { clearInterval(timer); keypad.style.opacity = ''; keypad.style.pointerEvents = ''; subEl.classList.remove('is-wait'); subEl.textContent = 'Introduz o teu PIN'; return; }
+        if (s <= 0) { clearInterval(timer); setLocked(false); subEl.classList.remove('is-wait'); subEl.textContent = 'Introduz o teu PIN'; return; }
         subEl.classList.add('is-wait');
         subEl.innerHTML = `${iconAlert}Muitas tentativas. Espera ${s >= 60 ? Math.ceil(s / 60) + ' min' : s + ' s'}.`;
       };
@@ -198,8 +205,10 @@ export function showLockScreen() {
     if (hash === STATE.security.pinHash) {
       clearInterval(timer);
       await clearFails();
+      document.removeEventListener('keydown', onKey);
       overlay.remove();
       document.body.classList.remove('locked');
+      release();
     } else {
       const l = await registerFail();
       errorEl.style.visibility = 'visible';
@@ -211,14 +220,17 @@ export function showLockScreen() {
     }
   }
 
-  keypad.addEventListener('click', (e) => {
-    const btn = e.target.closest('button[data-key]');
-    if (!btn) return;
+  const press = (key) => {
+    if (locked) return;
     errorEl.style.visibility = 'hidden';
-    if (btn.dataset.key === 'back') { entered = entered.slice(0, -1); updateDots(); return; }
+    if (key === 'back') { entered = entered.slice(0, -1); updateDots(); return; }
     if (entered.length >= len) return;
-    entered += btn.dataset.key;
+    entered += key;
     updateDots();
-    if (entered.length === len) setTimeout(attempt, 140);
-  });
+    if (entered.length === len) setTimeout(attempt, 140); else announce(`${entered.length} de ${len}`);
+  };
+  keypad.addEventListener('click', (e) => { const btn = e.target.closest('button[data-key]'); if (btn) press(btn.dataset.key); });
+  // No computador, o PIN escreve-se no teclado.
+  const onKey = (e) => { if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('back'); };
+  document.addEventListener('keydown', onKey);
 }

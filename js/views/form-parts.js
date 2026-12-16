@@ -177,6 +177,8 @@ export function wireTags(root, initial = [], onChange = () => {}) {
   // pointerdown: escolhe antes do blur do campo juntar o texto a meio.
   sugs.addEventListener('pointerdown', (e) => { if (e.target.closest('[data-add]')) e.preventDefault(); });
   sugs.addEventListener('click', (e) => { const b = e.target.closest('[data-add]'); if (b) add(b.dataset.add); });
+  // A caixa inteira é o campo: tocar em qualquer sítio dela começa a escrever.
+  input.parentElement.addEventListener('click', (e) => { if (!e.target.closest('button')) input.focus(); });
   draw();
   return { get: () => [...tags] };
 }

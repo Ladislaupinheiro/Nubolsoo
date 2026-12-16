@@ -6,6 +6,8 @@
 
 /** As 8 cores que se podem escolher, na ordem fixa (validada para daltonismo). */
 export const COLOR_KEYS = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'];
+/** O nome de cada cor, para quem não a vê (leitor de ecrã). */
+export const COLOR_NAMES = { c1: 'Azul', c2: 'Laranja', c3: 'Verde-água', c4: 'Amarelo', c5: 'Rosa', c6: 'Verde', c7: 'Violeta', c8: 'Vermelho' };
 
 /** Valor CSS de uma cor guardada: "c3" → "var(--c3)"; vazio → neutro. */
 export function colorVar(c) {

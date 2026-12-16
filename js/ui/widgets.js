@@ -27,14 +27,14 @@ const ART_PATHS = {
   people: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2a4.5 4.5 0 0 1 5 4.8"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>'
 };
-/** Pequena ilustração (azulejo com ícone, brilho dourado) para estados vazios. */
+/** Pequena ilustração (azulejo com ícone) para estados vazios. */
 export function emptyArtHtml(key) {
   const paths = ART_PATHS[key] || CAT_ICONS[key] || CAT_ICONS.tag;
   return `<svg class="empty__art" viewBox="0 0 120 120" fill="none" aria-hidden="true">
     <circle cx="60" cy="60" r="54" fill="var(--accent)" opacity="0.07"/>
     <rect x="28" y="31" width="64" height="58" rx="17" fill="var(--surface-2)" transform="rotate(-9 60 60)"/>
     <rect x="28" y="31" width="64" height="58" rx="17" fill="var(--surface-3)" stroke="var(--accent-line)"/>
-    <svg x="42" y="42" width="36" height="36" viewBox="0 0 24 24" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>
+    <svg x="42" y="42" width="36" height="36" viewBox="0 0 24 24" stroke="var(--accent-line)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>
     <circle cx="97" cy="27" r="3" fill="var(--accent)" opacity="0.5"/>
     <circle cx="21" cy="93" r="2" fill="var(--accent)" opacity="0.35"/>
     <path d="M100 82l1.8 3.7 3.7 1.8-3.7 1.8-1.8 3.7-1.8-3.7-3.7-1.8 3.7-1.8z" fill="var(--accent)" opacity="0.45"/>

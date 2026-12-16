@@ -38,8 +38,12 @@
     <main id="main"></main>
   </div>
 
-  <nav class="bottomnav" id="bottomnav"></nav>
+  <nav class="bottomnav" id="bottomnav" aria-label="Ecrãs"></nav>
   <div class="fab-host" id="fab"></div>
+
+  <!-- O que o leitor de ecrã diz em voz alta (ui/a11y.js): toasts e avisos -->
+  <div class="sr-only" id="say" aria-live="polite"></div>
+  <div class="sr-only" id="sayNow" aria-live="assertive"></div>
 
   <script src="./js/db.js"></script>
   <script type="module" src="./js/main.js"></script>

@@ -3,9 +3,9 @@
    (opcionais, criam-se aqui e escolhem-se ao registar). Renomear ou tirar acompanha movimentos e recorrentes.
    ========================================================= */
 
-import { CAT_ICON_ORDER, catIconSvg, guessCatIcon } from '../core/cat-icons.js';
+import { CAT_ICON_NAMES, CAT_ICON_ORDER, catIconSvg, guessCatIcon } from '../core/cat-icons.js';
 import { CATEGORY_PALETTE } from '../core/constants.js';
-import { colorVar } from '../core/colors.js';
+import { COLOR_NAMES, colorVar } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { catList } from '../core/finance-selectors.js';
 import { STATE, loadState } from '../core/state.js';
@@ -17,7 +17,7 @@ import { catDotHtml } from '../ui/widgets.js';
 function categoryRow(c) {
   const subs = c.subs || [];
   return el(`
-    <div class="list-item" data-action="open-category-sheet" data-id="${c.id}">
+    <div class="list-item" role="button" tabindex="0" data-action="open-category-sheet" data-id="${c.id}">
       ${catDotHtml(c.name, c.type)}
       <div class="list-item__body"><div class="list-item__title">${escapeHtml(c.name)}</div>${subs.length ? `<div class="list-item__sub">${escapeHtml(subs.join(' · '))}</div>` : ''}</div>
     </div>
@@ -72,7 +72,7 @@ export function openCategorySheet(existing, forcedType) {
       <div class="field">
         <label>Cor</label>
         <div class="chip-group" id="catColorChips">
-          ${CATEGORY_PALETTE.map((c) => `<button type="button" class="color-swatch ${c === color ? 'active' : ''}" data-color="${c}" style="background:${colorVar(c)}" aria-label="Cor ${c.slice(1)}"></button>`).join('')}
+          ${CATEGORY_PALETTE.map((c) => `<button type="button" class="color-swatch ${c === color ? 'active' : ''}" data-color="${c}" style="background:${colorVar(c)}" aria-label="${COLOR_NAMES[c]}"></button>`).join('')}
         </div>
       </div>
       <div class="field">
@@ -83,7 +83,7 @@ export function openCategorySheet(existing, forcedType) {
       <div class="field">
         <label>Ícone</label>
         <div class="icon-grid" id="catIconGrid">
-          ${CAT_ICON_ORDER.map((k) => `<button type="button" class="icon-grid__btn" data-icon="${k}" aria-label="${k}">${catIconSvg(k)}</button>`).join('')}
+          ${CAT_ICON_ORDER.map((k) => `<button type="button" class="icon-grid__btn" data-icon="${k}" aria-label="${CAT_ICON_NAMES[k]}">${catIconSvg(k)}</button>`).join('')}
         </div>
       </div>
       ${existing && STATE.categories.filter((c) => c.type === type && c.id !== existing.id).length ? `

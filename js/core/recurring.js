@@ -63,8 +63,18 @@ export function monthItems(mKey) {
   return items.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/* Criar movimentos de recorrentes é sempre um de cada vez: quem vem a seguir já vê o que o anterior criou e não repete. */
+let queue = Promise.resolve();
+const inTurn = (fn) => {
+  const run = queue.then(fn);
+  queue = run.catch(() => {});
+  return run;
+};
+
 /** Marca uma ocorrência como paga/recebida: cria o movimento ligado à regra. */
-export async function settleOccurrence(ruleId, date, amount) {
+export const settleOccurrence = (ruleId, date, amount) => inTurn(() => settle(ruleId, date, amount));
+
+async function settle(ruleId, date, amount) {
   const rule = STATE.recurring.find((r) => r.id === ruleId);
   if (!rule || isOccurrencePaid(rule, date)) return;
   const sameMonth = date.slice(0, 7) === todayISO().slice(0, 7);
@@ -91,7 +101,9 @@ export async function unsettleOccurrence(ruleId, date) {
  * Gera os movimentos das regras automáticas cujas datas já chegaram. Se já registaste esse movimento à mão
  * (candidateTx), liga-o em vez de criar outro. Devolve os movimentos criados.
  */
-export async function processRecurring() {
+export const processRecurring = () => inTurn(postDue);
+
+async function postDue() {
   const today = todayISO();
   const created = [];
   const used = new Set();
