@@ -14,6 +14,34 @@ import { showToast } from '../ui/toast.js';
 import { avatarHtml, fileToResizedDataUrl } from '../ui/widgets.js';
 import { accountDotHtml } from './accounts.js';
 
+/** As categorias pela probabilidade: as escolhidas primeiro, depois as que mais usas (no empate, a ordem de sempre). */
+export function catOrder(cats, type, chosen = []) {
+  const n = {};
+  STATE.transactions.forEach((t) => { if (!type || t.type === type) n[t.category] = (n[t.category] || 0) + 1; });
+  const on = (c) => (chosen.includes(c.name) ? 1 : 0);
+  return cats.slice().sort((a, b) => on(b) - on(a) || (n[b.name] || 0) - (n[a.name] || 0));
+}
+
+/**
+ * No máximo 5 escolhas à vista num grupo de chips (as ativas ficam sempre): o resto esconde-se atrás de
+ * um último chip ("Outra…", "Mais 2…") que, tocado, mostra todas.
+ */
+export function limitChips(group, label = (n) => `Mais ${n}…`, shown = 5) {
+  if (!group) return;
+  const chips = [...group.children].filter((c) => c.matches('.chip'));
+  const room = Math.max(0, shown - chips.filter((c) => c.classList.contains('active')).length);
+  let k = 0;
+  const hide = chips.filter((c) => !c.classList.contains('active') && ++k > room);
+  if (hide.length < 2) return;
+  hide.forEach((c) => c.classList.add('hidden'));
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'chip chip--more';
+  more.textContent = typeof label === 'function' ? label(hide.length) : label;
+  more.addEventListener('click', () => { hide.forEach((c) => c.classList.remove('hidden')); more.remove(); });
+  group.appendChild(more);
+}
+
 /** Foto de perfil: toca-se no próprio avatar para escolher (sem botão). "Remover foto" só aparece havendo foto. */
 export function photoPickerHtml(photo, name) {
   return `

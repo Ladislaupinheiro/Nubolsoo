@@ -33,7 +33,6 @@ export function startOnboarding() {
   const data = {
     name: STATE.profile.name || '',
     choice: ACCOUNT_CHOICES[0],
-    accName: '',
     opening: firstAcc && firstAcc.openingBalance ? String(firstAcc.openingBalance) : ''
   };
   const root = el(`<div class="onb" id="onboarding" role="dialog" aria-modal="true" aria-label="Boas-vindas"></div>`);
@@ -52,9 +51,9 @@ export function startOnboarding() {
         <h1 class="display onb__title">Nubolso</h1>
         <p class="onb__lead">O teu dinheiro, claro e tranquilo.</p>
         <ul class="onb__feats">
-          <li><span class="onb__feat-ic">${iconPlus}</span><div><b>Regista em segundos</b><span>Um toque em + Movimento e está feito.</span></div></li>
-          <li><span class="onb__feat-ic">${iconTrend}</span><div><b>Vê para onde vai</b><span>Gráficos simples que respondem: sobrou dinheiro? Vais a tempo?</span></div></li>
-          <li><span class="onb__feat-ic">${iconShield}</span><div><b>Só teu</b><span>Tudo fica guardado neste iPhone. Sem registos, sem servidores.</span></div></li>
+          <li><span class="onb__feat-ic">${iconPlus}</span><div><b>Regista em segundos</b><span>Um toque no + e está feito.</span></div></li>
+          <li><span class="onb__feat-ic">${iconTrend}</span><div><b>Vê para onde vai</b><span>Respostas simples: sobra dinheiro? Chega até ao fim do mês?</span></div></li>
+          <li><span class="onb__feat-ic">${iconShield}</span><div><b>Só teu</b><span>Fica tudo neste telemóvel. Mais ninguém vê.</span></div></li>
         </ul>
         <div class="onb__foot"><button type="button" class="btn btn-accent btn-block" data-go="1">Começar</button></div>
       </section>`,
@@ -64,7 +63,7 @@ export function startOnboarding() {
         ${back(0)}
         ${progress(1)}
         <h1 class="display onb__title">Como te chamas?</h1>
-        <p class="onb__lead">Para a app te tratar pelo nome.</p>
+        <p class="onb__lead">Para o app te tratar pelo nome.</p>
         <div class="onb__body">
           <input class="input input--xl" type="text" name="name" placeholder="O teu nome" maxlength="30" autocomplete="given-name" enterkeyhint="next" value="${escapeHtml(data.name)}">
         </div>
@@ -79,7 +78,7 @@ export function startOnboarding() {
         ${back(1)}
         ${progress(2)}
         <h1 class="display onb__title">Onde está o teu dinheiro?</h1>
-        <p class="onb__lead">Começa pela conta que usas mais. Podes juntar outras depois.</p>
+        <p class="onb__lead">Começa pela que usas mais. As outras juntas depois, em Ajustes.</p>
         <div class="onb__body">
           <div class="onb__choices">
             ${ACCOUNT_CHOICES.map((c) => `
@@ -87,10 +86,6 @@ export function startOnboarding() {
                 <span class="cat-dot" style="${tintStyle(c.color)}">${catIconSvg(accountIconKey(c.type))}</span>
                 <b>${c.label}</b><span>${c.hint}</span>
               </button>`).join('')}
-          </div>
-          <div class="field">
-            <label>Nome da conta <span class="opt">(opcional)</span></label>
-            <input class="input" type="text" name="accName" maxlength="24" placeholder="${escapeHtml(data.choice.name)}" value="${escapeHtml(data.accName)}">
           </div>
           <div class="field">
             <label>Quanto tens lá hoje?</label>
@@ -104,7 +99,7 @@ export function startOnboarding() {
       <section class="onb__step onb__step--hero">
         <div class="onb__done">${iconCheck}</div>
         <h1 class="display onb__title">Tudo pronto${data.name ? `, ${escapeHtml(data.name.split(/\s+/)[0])}` : ''}!</h1>
-        <p class="onb__lead">Sempre que gastares ou receberes, toca em <b>+ Movimento</b>. O resto, a app faz por ti.</p>
+        <p class="onb__lead">Sempre que gastares ou receberes, toca no <b>+</b>. O resto, o app faz por ti.</p>
         <div class="onb__foot"><button type="button" class="btn btn-accent btn-block" data-finish>Entrar</button></div>
       </section>`
   ];
@@ -126,11 +121,9 @@ export function startOnboarding() {
       qsa('.onb__choice', root).forEach((b) => b.addEventListener('click', () => {
         qsa('.onb__choice', root).forEach((x) => x.classList.toggle('active', x === b));
         data.choice = ACCOUNT_CHOICES.find((c) => c.type === b.dataset.type);
-        form.accName.placeholder = data.choice.name;
       }));
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        data.accName = form.accName.value.trim();
         data.opening = form.opening.value;
         await finishSetup(data);
         show(3);
@@ -158,7 +151,7 @@ async function finishSetup(data) {
   await DB.put('accounts', {
     ...(base || {}),
     id: base ? base.id : DB.uid(),
-    name: data.accName || data.choice.name,
+    name: data.choice.name,
     type: data.choice.type,
     color: data.choice.color,
     openingBalance: Number.isFinite(opening) ? opening : 0

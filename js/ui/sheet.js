@@ -62,9 +62,9 @@ function enableDragToDismiss(sheet) {
 
 /**
  * Pede confirmação numa folha; resolve true/false. `message` é a pergunta (em destaque) e `detail`,
- * opcional, diz o que acontece. Uso: if (await askConfirm('Eliminar?', 'Eliminar', true, 'Não dá para desfazer.')) …
+ * opcional, diz o que acontece. Uso: if (await askConfirm('Apagar?', 'Apagar', true, 'Não dá para desfazer.')) …
  */
-export function askConfirm(message, confirmLabel = 'Eliminar', danger = true, detail = '') {
+export function askConfirm(message, confirmLabel = 'Apagar', danger = true, detail = '') {
   return new Promise((resolve) => {
     const overlay = el(`<div class="sheet-overlay" id="confirmOverlay" style="z-index:80"></div>`);
     const box = el(`
@@ -74,7 +74,7 @@ export function askConfirm(message, confirmLabel = 'Eliminar', danger = true, de
         ${detail ? `<p class="confirm__detail">${detail}</p>` : ''}
         <div class="stack-sm">
           <button type="button" class="btn btn-block ${danger ? 'btn-danger' : 'btn-accent'}" data-ok>${confirmLabel}</button>
-          <button type="button" class="btn btn-block" data-cancel>Cancelar</button>
+          <button type="button" class="btn btn-block btn-ghost" data-cancel>Cancelar</button>
         </div>
       </div>
     `);

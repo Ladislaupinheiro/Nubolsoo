@@ -37,5 +37,5 @@ export function openProfileSheet() {
     showToast('Perfil atualizado');
   });
 
-  openSheet('Meu perfil', body);
+  openSheet('O teu perfil', body);
 }

@@ -12,7 +12,7 @@ import { MONTH_NAMES, SUPPORT_CAT } from '../core/constants.js';
 import { el, escapeHtml } from '../core/dom.js';
 import { accountById } from '../core/finance-selectors.js';
 import { formatKz, formatNum, shiftMonth, todayISO } from '../core/format.js';
-import { iconCheck, iconChevronLeft, iconChevronRight, iconOver } from '../core/icons.js';
+import { iconCheck, iconChevronLeft, iconChevronRight, iconOver, iconPlus } from '../core/icons.js';
 import {
   isIncome, isLive, monthBalance, monthlyValue, nextMonths, recItems, recurringSplit, ruleHistory, ruleName, ruleYearTotal, suggestions, usualAmount, valueChanges
 } from '../core/rec-insights.js';
@@ -21,7 +21,7 @@ import { STATE, UI } from '../core/state.js';
 import { openSheet } from '../ui/sheet.js';
 import { catDotHtml } from '../ui/widgets.js';
 import { divergingColumnsHtml, inOutColumnsHtml, wireTips } from '../ui/viz.js';
-import { plural, listText, head, answer, monthName, monthLow as low, mon3, compact as short } from '../ui/text.js';
+import { plural, listText, head, answer, ask, more, monthName, monthLow as low, mon3, compact as short } from '../ui/text.js';
 
 const day = (iso) => Number(iso.slice(8, 10));
 const dateText = (iso) => `${day(iso)} de ${low(iso.slice(0, 7))}`;
@@ -62,8 +62,7 @@ function balanceCard(mKey, items, today) {
   const b = monthBalance(items);
   const max = Math.max(b.inTotal, b.outTotal) || 1;
   const late = items.filter((i) => i.late);
-  const title = future ? `O que entra e sai em ${low(mKey)}?` : past ? 'Entrou mais do que saiu?' : 'Entra mais do que sai?';
-  const kicker = future ? 'Vai sobrar, só com as recorrentes' : past ? 'Sobrou, só com as recorrentes' : 'Sobram este mês, só com as recorrentes';
+  const title = balanceTitle(mKey, today);
 
   // Barras na mesma escala: o comprimento compara o que entra com o que sai.
   const bar = (list, total, kind) => {
@@ -87,65 +86,57 @@ function balanceCard(mKey, items, today) {
       </div>
     </div>`;
 
-  // A resposta: sim/não, o que falta receber e pagar, e o que está atrasado.
-  let text;
+  // A resposta: sim/não e quanto sobra; depois, o que falta receber e pagar, e o que está atrasado.
+  const kz = formatKz(Math.abs(b.net));
+  let a, more = [];
   if (!b.inTotal) {
-    text = `Ainda não tens entradas recorrentes. Junta o salário (ou o que recebes todos os meses) para veres quanto sobra.`;
-  } else if (future) {
-    text = `Vão entrar <b>${formatKz(b.inTotal)}</b> e sair <b>${formatKz(b.outTotal)}</b>.`;
+    a = 'Ainda não tens entradas recorrentes.';
+    more.push('Junta o salário (ou o que recebes todos os meses) para veres quanto sobra.');
   } else {
     const yes = b.net >= 0;
-    text = past
-      ? `<b class="${yes ? 'rc-yes' : ''}">${yes ? 'Sim.' : 'Não.'}</b> Entrou ${formatKz(b.inTotal)} e saiu ${formatKz(b.outTotal)}.`
-      : `<b class="${yes ? 'rc-yes' : ''}">${yes ? 'Sim.' : 'Não.'}</b> Entram ${formatKz(b.inTotal)} e saem ${formatKz(b.outTotal)}${yes ? '' : `: faltam ${formatKz(-b.net)}`}.`;
+    a = future ? (yes ? `Vão sobrar ${kz}.` : `Vão faltar ${kz}.`)
+      : past ? (yes ? `Sim, sobrou ${kz}.` : `Não: faltou ${kz}.`)
+      : (yes ? `Sim, sobram ${kz}.` : `Não: faltam ${kz}.`);
+    more.push(future ? `Entram ${formatKz(b.inTotal)} e saem ${formatKz(b.outTotal)}.`
+      : past ? `Entrou ${formatKz(b.inTotal)} e saiu ${formatKz(b.outTotal)}.` : `Entram ${formatKz(b.inTotal)} e saem ${formatKz(b.outTotal)}.`);
     const inLeft = ins.filter((i) => !i.paid), outLeft = outs.filter((i) => !i.paid);
-    if (!past && (inLeft.length || outLeft.length)) {
-      const bigIn = inLeft.length ? inLeft.reduce((a, x) => (x.amount > a.amount ? x : a)) : null;
+    if (!past && !future && (inLeft.length || outLeft.length)) {
       const bits = [];
-      if (inLeft.length) bits.push(`receber <b>${formatKz(inLeft.reduce((s, i) => s + i.amount, 0))}</b>${bigIn.amount >= 0.6 * inLeft.reduce((s, i) => s + i.amount, 0) ? ` (${nameHtml(bigIn.rule)}, dia ${day(bigIn.date)})` : ''}`);
-      if (outLeft.length) bits.push(`pagar <b>${formatKz(outLeft.reduce((s, i) => s + i.amount, 0))}</b>`);
-      text += ` Ainda falta ${bits.join(' e ')}.`;
-    } else if (!past) text += ' Está tudo recebido e pago.';
+      if (inLeft.length) bits.push(`receber ${formatKz(inLeft.reduce((s, i) => s + i.amount, 0))}`);
+      if (outLeft.length) bits.push(`pagar ${formatKz(outLeft.reduce((s, i) => s + i.amount, 0))}`);
+      more.push(`Ainda falta ${bits.join(' e ')}.`);
+    } else if (!past && !future) more.push('Está tudo recebido e pago.');
     if (late.length) {
-      text += late.length === 1
-        ? ` ${nameHtml(late[0].rule)} ${past ? 'ficou por marcar' : late[0].income ? 'ainda não entrou' : 'está atrasada'}.`
-        : ` ${late.length} ${past ? 'ficaram por marcar' : 'estão atrasadas'}.`;
+      more.push(late.length === 1
+        ? `${nameHtml(late[0].rule)} ${past ? 'ficou por marcar' : late[0].income ? 'ainda não entrou' : 'está em atraso'}.`
+        : `${late.length} ${past ? 'ficaram por marcar' : 'estão em atraso'}.`);
     }
   }
 
   return el(`
     <section class="card rc-bal" aria-label="${title}">
-      ${head(title)}
-      <p class="an-kicker">${kicker}</p>
-      <p class="an-big ${b.net >= 0 ? 'rc-pos' : 'rc-neg'}"><span>${b.net >= 0 ? '+Kz' : '−Kz'}</span> ${formatNum(Math.abs(b.net))}</p>
+      ${ask(`Só com as recorrentes de ${low(mKey)}`, a, more.join(' '))}
       ${row('Entra', ins, b.inTotal, b.inDone, 'in')}
       ${row('Sai', outs, b.outTotal, b.outDone, 'out')}
       <div class="rc-legend">
         <span><i class="rc-key rc-seg--in"></i>${past || !future ? 'recebido' : 'entra'}</span>
         <span><i class="rc-key rc-seg--out"></i>pago</span>
-        ${late.length ? '<span><i class="rc-key rc-seg--late"></i>atrasado</span>' : ''}
+        ${late.length ? '<span><i class="rc-key rc-seg--late"></i>em atraso</span>' : ''}
         ${future || items.some((i) => !i.paid && !i.late) ? '<span><i class="rc-key rc-seg--out-rest"></i>ainda não</span>' : ''}
       </div>
-      ${answer(text, !past && !future && b.net < 0)}
-      ${normalLine(today)}
-      ${!b.inTotal ? '<button type="button" class="btn btn-block rc-soft" data-action="rec-idea" data-name="Salário" data-type="income">Juntar o salário</button>' : ''}
     </section>`);
 }
 
-/** Um mês normal, numa linha que abre todas as recorrentes. */
-function normalLine(today) {
-  const sp = recurringSplit(today);
-  const n = sp.ins.length + sp.outs.length;
-  if (!n) return '';
-  return `<button type="button" class="rc-normal" data-action="rec-all"><span>Num mês normal entram <b>${formatNum(sp.inTotal)}</b> e saem <b>${formatNum(sp.outTotal)}</b>${sp.inTotal ? `; ${sp.free >= 0 ? `ficam livres <b>${formatNum(sp.free)}</b>` : `faltam <b>${formatNum(-sp.free)}</b>`}` : ''}.</span><small>Ver as ${n} recorrentes</small>${iconChevronRight}</button>`;
-}
+/** A pergunta do equilíbrio, conforme o mês já passou, é este ou ainda vem. */
+const balanceTitle = (mKey, today) => (mKey > today.slice(0, 7) ? `O que entra e sai em ${low(mKey)}?` : mKey < today.slice(0, 7) ? 'Entrou mais do que saiu?' : 'Entra mais do que sai?');
 
-/* ======================= Para marcar / Feitas ======================= */
+/* ======================= Uma linha para marcar ======================= */
+
 
 function itemRow(i) {
   const { rule, date, paid, auto, income } = i;
   let when = `${rule.frequency === 'weekly' ? `${whenShort(rule).replace(/^(às|aos) /, '').replace(/s$/, '')}, ` : ''}dia ${day(date)}`;
-  if (!paid && i.late) when = `<span class="rc-late">${iconOver}${income ? 'ainda não entrou' : 'atrasada'} · dia ${day(date)}</span>`;
+  if (!paid && i.late) when = `<span class="rc-late">${iconOver}${income ? 'ainda não entrou' : 'em atraso'}</span>`;
   else if (!paid && i.isToday) when = '<span class="rc-today">hoje</span>';
   const acc = STATE.accounts.length > 1 && rule.accountId ? accountById(rule.accountId) : null;
   if (acc && !paid && !i.late) when += ` · ${escapeHtml(acc.name)}`;
@@ -167,30 +158,73 @@ function itemRow(i) {
     </div>`;
 }
 
-function todoSection(items) {
-  const frag = document.createDocumentFragment();
+/* ======================= O que falta este mês? ======================= */
+
+function todoCard(mKey, items, today) {
+  const cur = today.slice(0, 7);
+  const past = mKey < cur, future = mKey > cur;
   const open = items.filter((i) => !i.paid).sort((a, b) => (b.late - a.late) || a.date.localeCompare(b.date));
   const done = items.filter((i) => i.paid);
   const inLeft = open.filter((i) => i.income).reduce((s, i) => s + i.amount, 0);
   const outLeft = open.filter((i) => !i.income).reduce((s, i) => s + i.amount, 0);
-  if (open.length) {
-    const sub = [inLeft ? `+${formatNum(inLeft)}` : '', outLeft ? `−${formatNum(outLeft)}` : ''].filter(Boolean).join(' · ');
-    frag.appendChild(el(`<div class="section-head"><h2>Para marcar <span class="section-head__n">${open.length}</span></h2><span class="section-head__sub">${sub}</span></div>`));
-  }
+  const late = open.filter((i) => i.late).length;
+  const title = past ? 'O que ficou por marcar?' : future ? `O que vem em ${low(mKey)}?` : 'O que falta este mês?';
+  const money = [inLeft ? `receber ${formatKz(inLeft)}` : '', outLeft ? `pagar ${formatKz(outLeft)}` : ''].filter(Boolean).join(' e ');
+  let text;
+  if (future) text = `${plural(items.length, 'recorrente', 'recorrentes')}: ${money}.`;
+  else if (!open.length) text = past ? 'Ficou tudo marcado.' : 'Está tudo recebido e pago.';
+  else text = `${past ? `Ficaram ${open.length}` : `Faltam ${open.length}`}: ${money}.${late && !past ? ` ${late} em atraso.` : ''}`;
   const doneIn = done.filter((i) => i.income).reduce((s, i) => s + i.amount, 0);
   const doneOut = done.filter((i) => !i.income).reduce((s, i) => s + i.amount, 0);
   const doneRow = done.length ? `
     <button type="button" class="rc-row rc-done" data-action="rec-done-toggle" aria-expanded="${UI.recDoneOpen}">
       <span class="rc-done__ico">${iconCheck}</span>
       <span class="rc-row__body">
-        <span class="rc-row__name">Feitas ${done.length}</span>
+        <span class="rc-row__name">${plural(done.length, 'já marcada', 'já marcadas')}</span>
         <span class="rc-row__sub">${[doneIn ? `entrou ${formatNum(doneIn)}` : '', doneOut ? `saiu ${formatNum(doneOut)}` : ''].filter(Boolean).join(' · ')}</span>
       </span>
       <span class="rc-done__chev${UI.recDoneOpen ? ' is-open' : ''}">${iconChevronRight}</span>
     </button>
     ${UI.recDoneOpen ? done.map(itemRow).join('') : ''}` : '';
-  frag.appendChild(el(`<div class="card rc-list">${open.map(itemRow).join('')}${doneRow}</div>`));
-  return frag;
+  return el(`
+    <section class="card" aria-label="${title}">
+      ${ask(title, text)}
+      <div class="rc-list">${open.map(itemRow).join('')}${doneRow}</div>
+      ${future ? '' : more(balanceTitle(mKey, today), 'data-action="rec-balance"')}
+    </section>`);
+}
+
+/** O equilíbrio do mês (folha): o que entra e o que sai, com o que já foi marcado. */
+export function openBalanceSheet() {
+  const today = todayISO();
+  const mKey = UI.billsMonth;
+  const items = recItems(mKey, today);
+  if (!items.length) return;
+  const card = balanceCard(mKey, items, today);
+  card.classList.add('card--flat');
+  const body = el('<div class="stack"></div>');
+  body.appendChild(card);
+  openSheet(balanceTitle(mKey, today), body);
+}
+
+/* ======================= Todos os meses, quanto fica livre? ======================= */
+
+function freeCard(today) {
+  const sp = recurringSplit(today);
+  if (!sp.ins.length && !sp.outs.length) return null;
+  const text = !sp.ins.length ? `Saem ${formatKz(sp.outTotal)} por mês e ainda não há entradas.`
+    : sp.free >= 0 ? `Ficam ${formatKz(sp.free)} livres depois das recorrentes.` : `Faltam ${formatKz(-sp.free)} por mês.`;
+  const row = (label, n, v, income) => `
+    <button type="button" class="in-line" data-action="rec-all"><span>${label} · ${plural(n, 'recorrente', 'recorrentes')}</span><b class="${income ? 't-pos' : ''}">${income ? '+' : ''}${formatNum(v)}</b>${iconChevronRight}</button>`;
+  return el(`
+    <section class="card" aria-label="Todos os meses, quanto fica livre">
+      ${ask('Todos os meses, quanto fica livre?', text)}
+      <div class="in-lines">
+        ${sp.ins.length ? row('Entram', sp.ins.length, sp.inTotal, true) : ''}
+        ${sp.outs.length ? row('Saem', sp.outs.length, sp.outTotal, false) : ''}
+      </div>
+      ${!sp.ins.length ? '<button type="button" class="btn btn-block rc-soft" data-action="rec-idea" data-name="Salário" data-type="income">Juntar o salário</button>' : ''}
+    </section>`);
 }
 
 /* ======================= Todas as recorrentes (um mês normal) ======================= */
@@ -234,7 +268,8 @@ export function openAllRulesSheet() {
 
 /* ======================= O que vem aí? ======================= */
 
-function nextCard(today) {
+/** Os próximos 6 meses: o mês mais apertado, o que acaba e quanto guardar para a maior anual. null se nada. */
+function nextParts(today) {
   const nx = nextMonths(6, today);
   if (!nx.months.some((m) => m.in || m.out)) return null;
   const t = nx.tight;
@@ -244,34 +279,52 @@ function nextCard(today) {
   }));
   const bits = [];
   const yi = t.yearlyItems.length ? t.yearlyItems.reduce((a, b) => (b.amount > a.amount ? b : a)) : null;
-  if (yi) bits.push(`<b>${monthName(t.key)}</b> é o mais apertado: sai ${nameHtml(yi.rule)} (${formatKz(yi.amount)}) e ${t.net >= 0 ? `sobram ${formatKz(t.net)}` : `faltam ${formatKz(-t.net)}`}.`);
-  else if (t.net < 0) bits.push(`Em <b>${low(t.key)}</b> sai mais do que entra: faltam ${formatKz(-t.net)}.`);
-  nx.ends.forEach((e) => bits.push(`Em <b>${low(e.from)} acaba ${nameHtml(e.rule)}</b>: passam a entrar menos ${formatKz(e.value)} por mês.`));
-  if (!bits.length) bits.push('Os próximos meses são iguais a este: nada fora do normal.');
+  if (yi) bits.push(`${monthName(t.key)} é o mais apertado: sai ${nameHtml(yi.rule)} (${formatKz(yi.amount)}) e ${t.net >= 0 ? `sobram ${formatKz(t.net)}` : `faltam ${formatKz(-t.net)}`}.`);
+  else if (t.net < 0) bits.push(`Em ${low(t.key)} sai mais do que entra: faltam ${formatKz(-t.net)}.`);
+  nx.ends.forEach((e) => bits.push(`Em ${low(e.from)} acaba ${nameHtml(e.rule)}: passam a entrar menos ${formatKz(e.value)} por mês.`));
   // Guardar para a maior anual que vem: um tanto por mês até lá.
   const big = nx.months.flatMap((m) => m.yearlyItems).sort((a, b) => b.amount - a.amount)[0];
-  let save = '';
+  let save = '', tip = '';
   if (big) {
     const n = Math.max(1, (Number(big.date.slice(0, 4)) - Number(today.slice(0, 4))) * 12 + Number(big.date.slice(5, 7)) - Number(today.slice(5, 7)));
     const per = Math.ceil(big.amount / n / 1000) * 1000;
-    bits.push(`Guarda ${formatKz(per)} por mês até lá e ${low(big.date.slice(0, 7))} fica igual aos outros.`);
-    save = `<button type="button" class="btn btn-block rc-soft" data-action="rec-goal" data-name="${nameHtml(big.rule)}" data-amount="${big.amount}" data-date="${big.date}">Criar objetivo no Futuro</button>`;
+    tip = `Guardando ${formatKz(per)} por mês até lá, ${low(big.date.slice(0, 7))} fica igual aos outros.`;
+    save = `<button type="button" class="btn btn-block rc-soft" data-action="rec-goal" data-name="${nameHtml(big.rule)}" data-amount="${big.amount}" data-date="${big.date}" data-close-sheet>Criar uma meta para isso</button>`;
   }
-  const card = el(`
+  return { nx, rows, answerText: bits[0] || 'Os próximos meses são iguais a este.', more: bits.slice(1).join(' '), tip, save };
+}
+
+function nextCard(today) {
+  const x = nextParts(today);
+  if (!x) return null;
+  return el(`
     <section class="card" aria-label="O que vem aí">
-      ${head('O que vem aí?', 'Os próximos 6 meses: entra por cima, sai por baixo')}
-      ${inOutColumnsHtml(rows, short)}
-      <div class="rc-legend">
-        <span><i class="rc-key rc-seg--in"></i>entra</span>
-        <span><i class="rc-key rc-key--out"></i>sai</span>
-        ${nx.months.some((m) => m.yearly) ? '<span><i class="rc-key rc-key--yr"></i>anual</span>' : ''}
-        <span>número: o que sobra</span>
-      </div>
-      ${answer(bits.join(' '), nx.months.some((m) => m.net < 0))}
-      ${save}
+      ${ask('O que vem aí?', x.answerText, [x.more, x.tip].filter(Boolean).join(' '))}
+      ${more('Ver os próximos 6 meses', 'data-action="rec-next"')}
+      ${x.save}
     </section>`);
-  wireTips(card.querySelector('[data-viz]'));
-  return card;
+}
+
+/** Os próximos 6 meses (folha): entra por cima, sai por baixo, e o que sobra em cada mês. */
+export function openNextSheet() {
+  const x = nextParts(todayISO());
+  if (!x) return;
+  const body = el(`
+    <div class="stack">
+      <div><p class="card__a">${x.answerText}</p>${x.more || x.tip ? `<p class="card__b">${[x.more, x.tip].filter(Boolean).join(' ')}</p>` : ''}</div>
+      <div>
+        ${inOutColumnsHtml(x.rows, short)}
+        <div class="rc-legend">
+          <span><i class="rc-key rc-seg--in"></i>entra</span>
+          <span><i class="rc-key rc-key--out"></i>sai</span>
+          ${x.nx.months.some((m) => m.yearly) ? '<span><i class="rc-key rc-key--yr"></i>anual</span>' : ''}
+          <span>número: o que sobra</span>
+        </div>
+      </div>
+      ${x.save}
+    </div>`);
+  openSheet('Os próximos 6 meses', body);
+  wireTips(body.querySelector('[data-viz]'));
 }
 
 /* ======================= Isto parece recorrente ======================= */
@@ -283,7 +336,7 @@ function suggestRows(list) {
     return `
       <div class="an-list__row rc-sug">
         <span class="rc-sug__ico ${income ? 'rc-pos' : ''}">${income ? '↑' : '↓'}</span>
-        <span><b>${escapeHtml(s.name)}</b><small><b class="${income ? 'pos' : ''}">${signedKz(s.amount, income)}</b> · ${s.months.length > 3 ? `${s.months.length} meses seguidos` : listText(months)}, perto do dia ${s.day}</small></span>
+        <span><b>${escapeHtml(s.name)}</b><small><b class="${income ? 'pos' : ''}">${signedKz(s.amount, income)}</b> · ${s.months.length > 3 ? `há ${s.months.length} meses` : listText(months)} · dia ${s.day}</small></span>
         <button type="button" class="rc-use" data-action="rec-suggest-add" data-key="${escapeHtml(s.key)}">Juntar</button>
         <button type="button" class="rc-x" data-action="rec-suggest-no" data-key="${escapeHtml(s.key)}" aria-label="Não é recorrente: ${escapeHtml(s.name)}">×</button>
       </div>`;
@@ -294,10 +347,9 @@ function suggestCard(today) {
   const list = suggestions(today);
   if (!list.length) return null;
   return el(`
-    <section class="card" aria-label="Isto parece recorrente">
-      ${head('Isto parece recorrente', 'Repete-se todos os meses e ainda não está aqui')}
-      <div class="an-list">${suggestRows(list)}</div>
-      <p class="rc-foot">“Juntar” abre a recorrente já preenchida. Se não for, toca em × e não volta a aparecer.</p>
+    <section class="card" aria-label="Parece repetir-se">
+      ${ask('Parece repetir-se', list.length === 1 ? 'Isto aparece todos os meses e ainda não está aqui.' : `${list.length} coisas aparecem todos os meses e ainda não estão aqui.`)}
+      <div class="an-list">${suggestRows(list.slice(0, 3))}</div>
     </section>`);
 }
 
@@ -325,33 +377,30 @@ function pausedSection(today) {
 
 /* ======================= Sem recorrentes ======================= */
 
-const IDEAS = [
-  ['Salário', 'income', 'Salário'], ['Renda que recebes', 'income', 'Renda'], ['Explicações, biscates', 'income', 'Explicações'],
-  ['Renda', 'expense', 'Renda'], ['Luz (ENDE)', 'expense', 'Luz'], ['Água (EPAL)', 'expense', 'Água'], ['Internet', 'expense', 'Internet'],
-  ['TV (ZAP, DStv)', 'expense', 'TV'], ['Saldo Unitel', 'expense', 'Saldo Unitel'], ['Propinas', 'expense', 'Propinas'], ['Apoio a alguém', 'expense', '']
-];
+/** As 5 mais comuns; o resto começa em "Outra". */
+const IDEAS = [['Salário', 'income'], ['Renda', 'expense'], ['Luz', 'expense'], ['Internet', 'expense'], ['Propinas', 'expense']];
 
 function renderEmpty(wrap, today) {
-  wrap.appendChild(el(`
-    <section class="card rc-intro">
-      <h2>O que entra e sai todos os meses?</h2>
-      <p>Regista o salário, a renda, as propinas… uma vez. Depois, cada mês é só tocar em “Recebi” ou “Paguei”, e vês quanto sobra e se o dinheiro chega até o salário entrar.</p>
-    </section>`));
   const found = suggestions(today);
+  const chips = `
+    <div class="rc-ideas">
+      ${IDEAS.map(([name, type]) => `<button type="button" class="chip" data-action="rec-idea" data-name="${name}" data-type="${type}"><i class="${type === 'income' ? 'rc-idea-dot rc-idea-dot--in' : 'rc-idea-dot'}"></i>${name}</button>`).join('')}
+      <button type="button" class="chip" data-action="open-recurring-form">${iconPlus} Outra</button>
+    </div>`;
+  wrap.appendChild(el(`
+    <section class="card rc-intro" data-first-use>
+      <h2>O que entra e sai todos os meses?</h2>
+      <p>Junta uma vez. Depois, cada mês, é só tocar em “Recebi” ou “Paguei”.</p>
+      ${found.length ? '' : chips}
+    </section>`));
   if (found.length) {
     wrap.appendChild(el(`
       <section class="card" aria-label="Encontrei nos teus movimentos">
-        ${head('Encontrei nos teus movimentos', 'Repete-se todos os meses')}
-        <div class="an-list">${suggestRows(found)}</div>
+        ${ask('Encontrei nos teus movimentos', found.length === 1 ? 'Isto aparece todos os meses.' : `${found.length} coisas aparecem todos os meses.`)}
+        <div class="an-list">${suggestRows(found.slice(0, 5))}</div>
       </section>`));
+    wrap.appendChild(el(`<section class="card" aria-label="Outras ideias"><p class="card__q">Ou começa por uma destas</p>${chips}</section>`));
   }
-  wrap.appendChild(el(`
-    <section class="card" aria-label="Ideias para começar">
-      ${head(found.length ? 'Ou começa por uma destas' : 'Começa por uma destas', 'Abre já com o nome e a categoria')}
-      <div class="rc-ideas">
-        ${IDEAS.map(([label, type, name]) => `<button type="button" class="chip" data-action="rec-idea" data-name="${name}" data-type="${type}"${label === 'Apoio a alguém' ? ` data-cat="${SUPPORT_CAT}"` : ''}><i class="${type === 'income' ? 'rc-idea-dot rc-idea-dot--in' : 'rc-idea-dot'}"></i>${label}</button>`).join('')}
-      </div>
-    </section>`));
 }
 
 /* ======================= O ecrã ======================= */
@@ -370,18 +419,18 @@ export function renderBills(main) {
   const cur = today.slice(0, 7);
   const mKey = UI.billsMonth;
   wrap.appendChild(el(navHtml(mKey, today)));
+  // Primeiro o que pede ação (marcar); depois quanto fica livre num mês normal e o que vem aí.
   const items = recItems(mKey, today);
-  if (items.length) {
-    wrap.appendChild(balanceCard(mKey, items, today));
-    wrap.appendChild(todoSection(items));
-  } else {
-    wrap.appendChild(el(`<div class="card rc-intro"><h2>Nada em ${low(mKey)}</h2><p>Nenhuma recorrente cai neste mês.</p></div>`));
-  }
+  if (items.length) wrap.appendChild(todoCard(mKey, items, today));
+  else wrap.appendChild(el(`<section class="card">${ask(`O que vem em ${low(mKey)}?`, 'Nenhuma recorrente cai neste mês.')}</section>`));
+  const free = freeCard(today);
+  if (free) wrap.appendChild(free);
   if (mKey === cur) {
     [nextCard(today), suggestCard(today)].forEach((c) => c && wrap.appendChild(c));
   }
   const paused = pausedSection(today);
   if (paused) wrap.appendChild(paused);
+  wrap.appendChild(el(`<button type="button" class="btn btn-block rc-soft" data-action="open-recurring-form">${iconPlus} Nova recorrente</button>`));
 }
 
 /* ======================= Uma recorrente ======================= */

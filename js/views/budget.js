@@ -23,7 +23,7 @@ import { showToast } from '../ui/toast.js';
 import { catDotHtml } from '../ui/widgets.js';
 import { burnupHtml, divergingColumnsHtml, planColumnsHtml, wireTips } from '../ui/viz.js';
 import { transactionRow } from './transactions.js';
-import { plural, listText, head, answer, monthName, monthLow as low, mon3, compact as short } from '../ui/text.js';
+import { plural, listText, head, answer, ask, more, monthName, monthLow as low, mon3, compact as short } from '../ui/text.js';
 
 const pct = (a, b) => (b > 0 ? Math.max(0, Math.min(100, (a / b) * 100)) : 0);
 const r100 = (v) => Math.floor(v / 100) * 100;
@@ -42,9 +42,9 @@ export function paceBarHtml(spent, limit, progress, status, big) {
 
 /** Estado do plano: sempre com ícone e palavra (nunca só a cor). */
 function statusBadge(status, closed) {
-  if (status === 'over') return `<b class="badge badge--bad">${iconOver}${closed ? 'passaste' : 'passaste o plano'}</b>`;
+  if (status === 'over') return `<b class="badge badge--bad">${iconOver}além do plano</b>`;
   if (status === 'ahead') return `<b class="badge badge--warn">${iconAlert}acima do ritmo</b>`;
-  return `<b class="badge badge--good">${iconCheck}${closed ? 'cumpriste' : 'vais a tempo'}</b>`;
+  return `<b class="badge badge--good">${iconCheck}${closed ? 'cumprido' : 'a tempo'}</b>`;
 }
 
 const navHtml = (mKey, today, daysLeft) => `
@@ -72,77 +72,90 @@ export function renderBudget(main) {
     else {
       add(el(`
         <section class="card" aria-label="Gasto do dia a dia em ${low(mKey)}">
-          ${head('Quanto gastaste no dia a dia?')}
+          <p class="card__q">Quanto gastaste no dia a dia?</p>
           <p class="an-big an-big--kz"><span>Kz</span> ${formatNum(o.spentAll)}</p>
-          ${answer(`Não havia plano em ${low(mKey)}.`)}
+          <p class="card__b">Não havia plano em ${low(mKey)}.</p>
         </section>`));
       add(outsideCard(o, mKey, today));
       add(historyCard(mKey, today, o));
     }
   } else {
-    const pace = monthPace(mKey, o.total, today);
-    add(dayCard(o, mKey, today, pace));
-    if (mKey <= cur) add(paceCard(o, mKey, today, pace));
-    // As categorias sem limite entram no fim das categorias (ou sozinhas, se nenhuma tem limite).
+    // Duas perguntas no ecrã: quanto podes gastar por dia e como vão as categorias. O ritmo e os meses
+    // anteriores abrem numa folha ("Ver o ritmo do mês"); a lista inteira noutra ("Ver todas").
+    add(dayCard(o, mKey, today, monthPace(mKey, o.total, today)));
     add(catsCard(o, mKey, today) || outsideCard(o, mKey, today));
-    if (mKey <= cur) add(historyCard(mKey, today, o));
   }
   qsa('[data-viz]', wrap).forEach(wireTips);
 }
 
 /* ======================= Quanto podes gastar por dia? ======================= */
 
+/** Mudar o plano: dentro do cartão principal, a partir do mês atual (os passados ficam como estavam). */
+const planBtn = '<button type="button" class="btn btn-block rc-soft" data-action="budget-plan">Ajustar o plano</button>';
+
 function dayCard(o, mKey, today, pace) {
   const cur = today.slice(0, 7);
-  const used = Math.round(pct(o.spentAll, o.total));
-  const monthGone = Math.round(o.progress * 100);
   const bar = `
     <div class="bd-used"><span>Gastaste <b>${formatNum(o.spentAll)}</b> de ${formatNum(o.total)}</span><span>${Math.round((o.spentAll / o.total) * 100)}%</span></div>
     ${paceBarHtml(o.spentAll, o.total, o.progress, o.left < 0 ? 'over' : o.status, true)}`;
+  const paceLink = pace.cum.length && pace.spent ? more('Ver o ritmo do mês', 'data-action="budget-pace"') : '';
 
   if (mKey > cur) {
     const same = planFor(mKey).month !== mKey;
     return el(`
       <section class="card" aria-label="Plano de ${low(mKey)}">
-        ${head(`Quanto podes gastar em ${low(mKey)}?`)}
-        <p class="an-kicker">Plano para o dia a dia</p>
+        <p class="card__q">Quanto podes gastar em ${low(mKey)}?</p>
         <p class="an-big an-big--kz"><span>Kz</span> ${formatNum(o.total)}</p>
-        ${answer(`Dá cerca de <b>${formatKz(r100(o.total / daysInMonth(mKey)))} por dia</b>. ${same ? `É o plano de agora; podes mudá-lo só a partir de ${low(mKey)}.` : `Começa a contar a 1 de ${low(mKey)}.`}`)}
+        <p class="card__b">Cerca de <b>${formatKz(r100(o.total / daysInMonth(mKey)))} por dia</b>. ${same ? `É o plano de agora; podes mudá-lo a partir de ${low(mKey)}.` : `Começa a contar a 1 de ${low(mKey)}.`}</p>
+        ${planBtn}
       </section>`);
   }
   if (mKey < cur) {
     const ok = o.left >= 0;
     return el(`
       <section class="card" aria-label="Cumpriste o plano">
-        <div class="bd-hero__top"><h2 class="bd-q">Cumpriste o plano?</h2>${statusBadge(ok ? 'ok' : 'over', true)}</div>
-        <p class="an-kicker">${ok ? 'Sobrou do plano' : 'Passaste o plano em'}</p>
-        <p class="an-big an-big--kz${ok ? '' : ' rc-neg'}"><span>Kz</span> ${formatNum(Math.abs(o.left))}</p>
+        <div class="bd-hero__top"><p class="card__q">Cumpriste o plano?</p>${statusBadge(ok ? 'ok' : 'over', true)}</div>
+        <p class="an-big an-big--kz"><span>Kz</span> ${formatNum(Math.abs(o.left))} <small>${ok ? 'sobraram' : 'além do plano'}</small></p>
         ${bar}
-        ${answer(ok ? `<b>Sim.</b> Gastaste ${formatKz(o.spentAll)} de ${formatKz(o.total)} no dia a dia.`
-          : `<b>Não.</b> Gastaste ${formatKz(o.spentAll)} de ${formatKz(o.total)}${pace.overDay ? `; passaste no dia ${pace.overDay}` : ''}.`, ok ? '' : 'bad')}
+        <p class="card__b">${ok ? 'Sim' : 'Não'}: gastaste ${formatKz(o.spentAll)} de ${formatKz(o.total)} no dia a dia${!ok && pace.overDay ? `; o plano acabou no dia ${pace.overDay}` : ''}.</p>
+        ${paceLink}
       </section>`);
   }
   if (o.left < 0) {
     return el(`
       <section class="card" aria-label="Quanto podes gastar por dia">
-        <div class="bd-hero__top"><h2 class="bd-q">Quanto podes gastar por dia?</h2>${statusBadge('over')}</div>
-        <p class="an-kicker">Já passaste o plano em</p>
-        <p class="an-big an-big--kz rc-neg"><span>Kz</span> ${formatNum(-o.left)}</p>
+        <div class="bd-hero__top"><p class="card__q">Quanto podes gastar por dia?</p>${statusBadge('over')}</div>
+        <p class="an-big an-big--kz"><span>Kz</span> ${formatNum(-o.left)} <small>além do plano</small></p>
         ${bar}
-        ${answer(`Faltam ${plural(o.daysLeft, 'dia', 'dias')}: daqui até ao fim do mês, fica pelo essencial para não ires mais longe.`, 'bad')}
+        <p class="card__b">Faltam ${plural(o.daysLeft, 'dia', 'dias')}: o essencial chega para não ir mais longe.</p>
+        ${paceLink}
+        ${planBtn}
       </section>`);
   }
   const ahead = o.status === 'ahead';
   return el(`
     <section class="card" aria-label="Quanto podes gastar por dia">
-      <div class="bd-hero__top"><h2 class="bd-q">Quanto podes gastar por dia?</h2>${statusBadge(o.status)}</div>
-      <p class="an-kicker">Para chegar ao fim do mês dentro do plano</p>
-      <p class="an-big an-big--kz"><span>Kz</span> ${formatNum(o.perDay)}</p>
+      <div class="bd-hero__top"><p class="card__q">Quanto podes gastar por dia?</p>${statusBadge(o.status)}</div>
+      <p class="an-big an-big--kz"><span>Kz</span> ${formatNum(o.perDay)} <small>por dia</small></p>
       ${bar}
-      ${answer(`Restam <b>${formatKz(o.left)}</b> para ${plural(o.daysLeft, 'dia', 'dias')}. ${ahead
-        ? `Já gastaste ${used}% do plano e o mês só vai em ${monthGone}%: abranda um pouco.`
-        : `Gastaste ${used}% do plano e o mês vai em ${monthGone}%.`}`)}
+      <p class="card__b">Restam <b>${formatKz(o.left)}</b> para ${plural(o.daysLeft, 'dia', 'dias')}.${ahead && pace.crossDay ? ` A este ritmo, o plano acaba no dia ${pace.crossDay}.` : ahead ? ' Vais um pouco à frente do mês.' : ' Vais a tempo.'}</p>
+      ${paceLink}
+      ${planBtn}
     </section>`);
+}
+
+/** O ritmo do mês (folha): o gasto dia a dia contra o plano e, por baixo, os meses anteriores. */
+export function openPaceSheet() {
+  const today = todayISO();
+  const mKey = UI.budgetMonth;
+  const o = budgetOverview(mKey);
+  const body = el('<div class="stack"></div>');
+  [paceCard(o, mKey, today, monthPace(mKey, o.total, today)), historyCard(mKey, today, o)].filter(Boolean).forEach((c) => {
+    c.classList.add('card--flat');
+    body.appendChild(c);
+  });
+  openSheet(`O ritmo de ${low(mKey)}`, body);
+  qsa('[data-viz]', body).forEach(wireTips);
 }
 
 /* ======================= Vais chegar ao fim do mês? ======================= */
@@ -159,15 +172,15 @@ function paceCard(o, mKey, today, p) {
     </div>`;
   let text, tone = '';
   if (!live) {
-    text = p.overDay ? `Passaste o plano no <b>dia ${p.overDay}</b> e acabaste ${formatKz(p.spent - o.total)} acima.` : `Ficaste dentro do plano: sobraram <b>${formatKz(o.total - p.spent)}</b>.`;
+    text = p.overDay ? `O plano acabou no <b>dia ${p.overDay}</b> e o mês fechou ${formatKz(p.spent - o.total)} acima.` : `Ficaste dentro do plano: sobraram <b>${formatKz(o.total - p.spent)}</b>.`;
     tone = p.overDay ? 'bad' : '';
   } else if (p.tDay < 4) {
     text = `Ainda vais no dia ${p.tDay}: o ritmo do mês fica claro daqui a uns dias.`;
   } else if (p.overDay) {
-    text = `Já passaste o plano no <b>dia ${p.overDay}</b>. A este ritmo acabas o mês nos ${formatKz(r1000(p.proj))}.`;
+    text = `O plano acabou no <b>dia ${p.overDay}</b>. A este ritmo, o mês fecha nos ${formatKz(r1000(p.proj))}.`;
     tone = 'bad';
   } else if (p.crossDay) {
-    text = `<b>Assim não.</b> A gastar como até agora (${formatKz(r100(p.rate))} por dia) passas o plano no <b>dia ${p.crossDay}</b>. Ficando pelos <b>${formatKz(o.perDay)} por dia</b>, chegas a ${p.dim} dentro do plano.`;
+    text = `<b>A este ritmo, não.</b> A gastar como até agora (${formatKz(r100(p.rate))} por dia), o plano acaba no <b>dia ${p.crossDay}</b>. Com <b>${formatKz(o.perDay)} por dia</b>, chegas a ${p.dim} dentro do plano.`;
     tone = 'warn';
   } else {
     text = `<b>Sim.</b> A gastar como até agora (${formatKz(r100(p.rate))} por dia) acabas o mês nos ${formatKz(r1000(p.proj))}: sobram cerca de ${formatKz(r1000(o.total - p.proj))} do plano.`;
@@ -181,59 +194,68 @@ function paceCard(o, mKey, today, p) {
     </section>`);
 }
 
-/* ======================= Onde estás a gastar mais depressa? ======================= */
+/* ======================= Como vão as categorias? ======================= */
 
-function catsCard(o, mKey, today) {
+/** As categorias com limite, as que pedem atenção primeiro: { rows, html(r), text, title }. null se nenhuma. */
+function catsParts(o, mKey, today) {
   const cur = today.slice(0, 7);
   const order = { over: 0, ahead: 1, ok: 2 };
   const rows = o.rows.filter((r) => r.limit > 0).sort((a, b) => mKey > cur ? b.limit - a.limit : order[a.status] - order[b.status] || b.pct - a.pct);
   if (!rows.length) return null;
-  const live = mKey === cur, past = mKey < cur, future = mKey > cur;
-  const fig = (r) => r.status === 'over' ? `<b class="bd-cat__fig bd-cat__fig--bad">${iconOver}passou ${formatNum(-r.left)}</b>`
+  const past = mKey < cur, future = mKey > cur;
+  const fig = (r) => r.status === 'over' ? `<b class="bd-cat__fig bd-cat__fig--bad">${iconOver}${formatNum(-r.left)} além</b>`
     : r.status === 'ahead' ? `<b class="bd-cat__fig bd-cat__fig--warn">${iconAlert}acima do ritmo</b>`
       : future ? `<b class="bd-cat__fig">${formatNum(r.limit)}</b>` : `<b class="bd-cat__fig">${formatNum(r.left)} ${past ? 'sobraram' : 'livres'}</b>`;
-  const note = (r) => {
-    if (future) return o.total ? `${Math.round((r.limit / o.total) * 100)}% do plano` : '';
-    const base = `${formatNum(r.spent)} de ${formatNum(r.limit)}`;
-    if (!live) return base;
-    return r.left > 0 ? `${base} · até ${formatNum(r100(r.left / Math.max(1, o.daysLeft)))} por dia` : `${base} · sem margem até ao fim do mês`;
-  };
-  const list = rows.map((r) => `
-    <button type="button" class="bd-cat" data-action="budget-cat" data-cat="${escapeHtml(r.name)}">
+  const note = (r) => future ? (o.total ? `${Math.round((r.limit / o.total) * 100)}% do plano` : '') : `${formatNum(r.spent)} de ${formatNum(r.limit)}`;
+  const html = (r) => `
+    <button type="button" class="bd-cat" data-action="budget-cat" data-cat="${escapeHtml(r.name)}" data-close-sheet>
       ${catDotHtml(r.name, 'expense', 'sm')}
       <span class="bd-cat__body">
         <span class="bd-cat__top"><b class="bd-cat__name">${escapeHtml(r.name)}</b>${fig(r)}</span>
         ${future ? '' : paceBarHtml(r.spent, r.limit, o.progress, r.status)}
         <small>${note(r)}</small>
       </span>
-    </button>`).join('');
-
-  const overs = rows.filter((r) => r.status === 'over'), aheads = rows.filter((r) => r.status === 'ahead');
-  const oks = rows.length - overs.length - aheads.length;
-  const names = (xs) => listText(xs.map((r) => `<b>${escapeHtml(r.name)}</b>`));
-  let text, tone = '';
-  if (future) text = `${plural(rows.length, 'categoria tem', 'categorias têm')} limite. Toca numa para o mudar.`;
-  else if (past) {
-    text = !overs.length ? `Cumpriste em todas as ${rows.length} categorias.`
-      : oks ? `<b>Em parte.</b> Passaste em ${names(overs)}; cumpriste ${oks === 1 ? 'na outra' : `nas outras ${oks}`}.`
-      : `<b>Não.</b> Passaste em todas: ${names(overs)}.`;
-    tone = overs.length ? 'bad' : '';
-  } else {
+    </button>`;
+  const overs = rows.filter((r) => r.status === 'over').length, aheads = rows.filter((r) => r.status === 'ahead').length;
+  let text;
+  if (future) text = `${plural(rows.length, 'categoria tem', 'categorias têm')} limite.`;
+  else if (past) text = !overs ? `Cumpriste em todas as ${rows.length}.` : `${overs} de ${rows.length} foram além do limite.`;
+  else {
     const bits = [];
-    if (overs.length) bits.push(`${names(overs)} já ${overs.length === 1 ? 'passou' : 'passaram'}`);
-    if (aheads.length) bits.push(`${names(aheads)} ${aheads.length === 1 ? 'vai' : 'vão'} à frente do mês`);
-    text = bits.length ? `<b>Atenção.</b> ${bits.join(' e ')}.${oks ? ` ${oks === 1 ? 'A outra vai' : `As outras ${oks} vão`} a tempo.` : ''}` : 'Todas vão a tempo.';
-    tone = overs.length ? 'bad' : aheads.length ? 'warn' : '';
+    if (overs) bits.push(`${overs} além do limite`);
+    if (aheads) bits.push(`${aheads} acima do ritmo`);
+    text = bits.length ? `${bits.join(' e ')}; ${rows.length - overs - aheads === 0 ? 'nenhuma vai a tempo' : `as outras vão a tempo`}.` : 'Todas vão a tempo.';
+    text = text.charAt(0).toUpperCase() + text.slice(1);
   }
-  const title = future ? 'Quanto para cada categoria?' : past ? 'Como correu cada categoria?' : 'Onde estás a gastar mais depressa?';
-  const out = future ? null : outsideParts(o, mKey, today);
+  const title = future ? 'Quanto para cada categoria?' : past ? 'Como correu cada categoria?' : 'Como vão as categorias?';
+  return { rows, html, text, title };
+}
+
+function catsCard(o, mKey, today) {
+  const x = catsParts(o, mKey, today);
+  if (!x) return null;
+  const out = mKey > today.slice(0, 7) ? null : outsideParts(o, mKey, today);
+  const n = x.rows.length + (out ? out.count : 0);
   return el(`
-    <section class="card" aria-label="${title}">
-      ${head(title, live ? 'Cada categoria do plano; o traço é hoje' : '')}
-      <div class="bd-cats">${list}</div>
-      ${out ? `<p class="bd-sub">Sem limite</p><div class="bd-cats">${out.list}</div>` : ''}
-      ${answer(`${text}${out ? ` ${out.text}` : ''}`, tone)}
+    <section class="card" aria-label="${x.title}">
+      ${ask(x.title, x.text)}
+      <div class="bd-cats">${x.rows.slice(0, 5).map(x.html).join('')}</div>
+      ${n > 5 ? more(`Ver todas (${n})`, 'data-action="budget-cats"') : out ? more('Ver as sem limite', 'data-action="budget-cats"') : ''}
     </section>`);
+}
+
+/** Todas as categorias do mês (folha): as do plano e, no fim, as que não têm limite. */
+export function openCatsSheet() {
+  const today = todayISO();
+  const mKey = UI.budgetMonth;
+  const o = budgetOverview(mKey);
+  const x = catsParts(o, mKey, today);
+  const out = mKey > today.slice(0, 7) ? null : outsideParts(o, mKey, today);
+  openSheet(`Categorias de ${low(mKey)}`, el(`
+    <div class="stack">
+      ${x ? `<div><p class="card__a">${x.text}</p><div class="bd-cats">${x.rows.map(x.html).join('')}</div></div>` : ''}
+      ${out ? `<div><p class="card__q">Sem limite</p><p class="card__b">${out.text}</p><div class="bd-cats">${out.list}</div></div>` : ''}
+    </div>`));
 }
 
 /* ======================= E o que não está no plano? ======================= */
@@ -256,12 +278,12 @@ function outsideParts(o, mKey, today) {
     <div class="bd-cat">
       ${catDotHtml(r.name, 'expense', 'sm')}
       <span class="bd-cat__body"><b class="bd-cat__name">${escapeHtml(r.name)}</b>${smallFor(r)}</span>
-      ${editable && hasPlan ? `<button type="button" class="rc-use" data-action="budget-cat" data-cat="${escapeHtml(r.name)}">Pôr limite</button>` : `<b class="bd-cat__fig">${formatNum(r.spent)}</b>`}
+      ${editable && hasPlan ? `<button type="button" class="rc-use" data-action="budget-cat" data-cat="${escapeHtml(r.name)}" data-close-sheet>Pôr limite</button>` : `<b class="bd-cat__fig">${formatNum(r.spent)}</b>`}
     </div>`).join('');
   const odd = rows.find((r) => avg[r.name] && r.spent > avg[r.name] * 1.5);
   let text = hasPlan ? `Sem limite: ${formatKz(total)}, que também contam nos ${formatKz(o.total)} do plano.` : `No total, ${formatKz(total)}.`;
   if (odd && mKey === today.slice(0, 7)) text += ` Em ${escapeHtml(odd.name)} já vais acima do costume (${formatKz(odd.spent)} contra ${formatKz(avg[odd.name])}).`;
-  return { list, text, hasPlan };
+  return { list, text, hasPlan, count: rows.length };
 }
 
 function outsideCard(o, mKey, today) {
@@ -300,8 +322,8 @@ function historyCard(mKey, today, o) {
     const months = `<b>${listText(overs.map((h) => low(h.key)))}</b>`;
     text = !overs.length ? null
       : overs.length === withPlan.length
-        ? (withPlan.length === 1 ? `Passaste o plano em ${months}, o único mês com plano.` : `Passaste o plano nos ${withPlan.length} meses em que o tinhas: ${months}.`)
-        : `Cumpriste o plano em ${withPlan.length - overs.length} de ${withPlan.length} meses; passaste em ${months}.`;
+        ? (withPlan.length === 1 ? `Em ${months}, o único mês com plano, foste além dele.` : `Nos ${withPlan.length} meses com plano foste além dele: ${months}.`)
+        : `Cumpriste o plano em ${withPlan.length - overs.length} de ${withPlan.length} meses; foste além em ${months}.`;
     text = text || `Cumpriste o plano em ${withPlan.length === 1 ? 'o mês' : `todos os ${withPlan.length} meses`} com plano.`;
   } else text = 'Antes não tinhas plano.';
   text += ` Gastas em média <b>${formatKz(avg)}</b> por mês no dia a dia.`;
@@ -317,7 +339,7 @@ function historyCard(mKey, today, o) {
       ${planColumnsHtml(rows, short)}
       <div class="rc-legend">
         <span><i class="bd-key bd-key--tick"></i>plano</span>
-        <span><i class="rc-key rc-seg--late"></i>passou o plano</span>
+        <span><i class="rc-key rc-seg--late"></i>além do plano</span>
       </div>
       ${answer(text)}
     </section>`);
@@ -329,45 +351,47 @@ function renderNoPlan(wrap, mKey, today, o) {
   const sp = recurringSplit(today);
   const sugg = suggestedLimits(mKey);
   const avgTotal = planTotal(sugg);
+  const cats = Object.entries(sugg).sort((a, b) => b[1] - a[1]);
+  // Sem histórico: um estado vazio, uma frase e uma ação.
+  if (!cats.length) {
+    wrap.appendChild(el(`
+      <section class="empty card" data-first-use>
+        <p class="display">Quanto queres gastar no dia a dia?</p>
+        <p>Põe um limite por categoria; o app mostra quanto podes gastar por dia.</p>
+        <button type="button" class="btn btn-accent" data-action="budget-plan">Planear o mês</button>
+      </section>`));
+    return;
+  }
+  // Com histórico: a resposta (o que costumas gastar), até 5 linhas, e o plano feito a partir daí.
+  const left = sp.inTotal ? sp.free - avgTotal : null;
+  const top = cats.length > 5 ? [...cats.slice(0, 4), ['Outras', cats.slice(4).reduce((s, c) => s + c[1], 0)]] : cats;
+  const max = Math.max(...top.map((c) => c[1]));
+  const b = left == null ? 'Média dos últimos 3 meses, sem as recorrentes.'
+    : left >= 0 ? `Com um plano igual, sobram <b>${formatKz(left)}</b> dos ${formatKz(sp.free)} que ficam livres.`
+    : `Isso passa os ${formatKz(Math.max(0, sp.free))} que ficam livres: o plano vai ter de cortar.`;
   wrap.appendChild(el(`
-    <section class="card bd-intro">
-      <h2>Quanto queres gastar no dia a dia?</h2>
-      <p>Comida, transporte, lazer… Decide um limite por categoria. Mostramos quanto podes gastar por dia e avisamos antes de passares.</p>
+    <section class="card" aria-label="O que costumas gastar" data-first-use>
+      ${ask('Quanto queres gastar no dia a dia?', `Costumas gastar ${formatKz(avgTotal)} por mês.`, b)}
+      <div class="bd-usual">
+        ${top.map(([n, v]) => `
+          <div><div class="bd-used"><span>${escapeHtml(n)}</span><b>${formatNum(v)}</b></div>
+          <span class="an-meter an-meter--thin" style="--c:${n === 'Outras' ? 'var(--text-3)' : colorVar(catColor(n, 'expense'))}"><i style="width:${((v / max) * 100).toFixed(1)}%"></i></span></div>`).join('')}
+      </div>
+      <button type="button" class="btn btn-accent btn-block" data-action="budget-plan" data-fill="avg">Criar plano com a média</button>
+      <button type="button" class="btn btn-ghost btn-block" data-action="budget-plan" data-fill="blank">Escolher eu os valores</button>
     </section>`));
   if (sp.inTotal) {
     wrap.appendChild(el(`
       <section class="card" aria-label="Quanto tens para o dia a dia">
-        ${head('Quanto tens para isto?', 'Um mês normal, com as tuas recorrentes')}
+        ${ask('Quanto tens para isto?', sp.free >= 0 ? `Ficam livres ${formatKz(sp.free)} por mês.` : `As recorrentes já passam o que entra em ${formatKz(-sp.free)}.`)}
         <div class="bd-room">
           <div class="bd-room__row"><span>Entra por mês</span><b>${formatNum(sp.inTotal)}</b></div>
           <div class="bd-room__row"><span>Recorrentes que saem</span><b>−${formatNum(sp.outTotal)}</b></div>
-          <div class="bd-room__row bd-room__row--sum"><span>Fica livre</span><b class="${sp.free >= 0 ? 'rc-pos' : 'rc-neg'}">${formatNum(sp.free)}</b></div>
+          <div class="bd-room__row bd-room__row--sum"><span>Fica livre</span><b>${formatNum(sp.free)}</b></div>
         </div>
       </section>`));
   }
-  const cats = Object.entries(sugg).sort((a, b) => b[1] - a[1]);
-  if (cats.length) {
-    const max = cats[0][1];
-    const left = sp.inTotal ? sp.free - avgTotal : null;
-    wrap.appendChild(el(`
-      <section class="card" aria-label="O que costumas gastar">
-        ${head('O que costumas gastar?', 'Média dos últimos 3 meses, sem as recorrentes')}
-        <div class="bd-usual">
-          ${cats.map(([n, v]) => `
-            <div><div class="bd-used"><span>${escapeHtml(n)}</span><b>${formatNum(v)}</b></div>
-            <span class="an-meter an-meter--thin" style="--c:${colorVar(catColor(n, 'expense'))}"><i style="width:${((v / max) * 100).toFixed(1)}%"></i></span></div>`).join('')}
-        </div>
-        ${answer(`Gastas em média <b>${formatKz(avgTotal)}</b> por mês no dia a dia.${left == null ? '' : left >= 0 ? ` Com um plano igual a isso, <b>sobram ${formatKz(left)}</b> dos ${formatKz(sp.free)} livres.` : ` Isso já passa os ${formatKz(Math.max(0, sp.free))} que ficam livres: o plano vai ter de cortar.`}`)}
-      </section>`));
-  }
-  wrap.appendChild(el(`
-    <div class="stack an-acts">
-      ${cats.length
-        ? `<button type="button" class="btn btn-accent btn-block" data-action="budget-plan" data-fill="avg">Criar plano com a média</button>
-           <button type="button" class="btn btn-block" data-action="budget-plan" data-fill="blank">Escolher eu os valores</button>`
-        : '<button type="button" class="btn btn-accent btn-block" data-action="budget-plan">Planear o mês</button>'}
-      ${o.spentAll ? `<p class="bd-foot">Em ${low(mKey)} já gastaste ${formatKz(o.spentAll)} no dia a dia.</p>` : ''}
-    </div>`));
+  if (o.spentAll) wrap.appendChild(el(`<p class="bd-foot">Em ${low(mKey)} já gastaste ${formatKz(o.spentAll)} no dia a dia.</p>`));
 }
 
 /* ======================= Uma categoria ======================= */
@@ -509,12 +533,12 @@ export function openBudgetPlanSheet(fill) {
   const body = el(`
     <form class="stack" id="bdPlan">
       <section class="bd-roombox" aria-live="polite">
-        <div class="bd-roombox__top"><b>${hasIn ? 'Cabe no que entra?' : 'Total para o dia a dia'}</b>${hasIn ? '<span>livre depois das recorrentes</span>' : ''}</div>
-        <p class="bd-roombox__big"><span>Kz</span> <b id="bdTotal"></b>${hasIn ? ` <small>de ${formatNum(free)}</small>` : ''}</p>
+        <p class="card__q">${hasIn ? 'O plano cabe no que entra?' : 'Quanto vais gastar no dia a dia?'}</p>
+        <p class="card__a" id="bdAns"></p>
         ${hasIn ? '<div class="rc-bar rc-bar--tall" id="bdBar"></div>' : ''}
-        <p class="bd-roombox__note" id="bdNote"></p>
+        <p class="card__b" id="bdNote"></p>
       </section>
-      ${avgTotal ? `<button type="button" class="btn btn-block" id="bdSuggest">Usar o que costumo gastar · ${formatNum(avgTotal)}</button>` : ''}
+      ${avgTotal ? `<button type="button" class="btn btn-block" id="bdSuggest">Usar o que costumas gastar · ${formatNum(avgTotal)}</button>` : ''}
       <div class="bd-plan-list">${main.map(row).join('')}</div>
       ${more.length ? `<details class="bd-more"><summary>Mais ${plural(more.length, 'categoria', 'categorias')}</summary><div class="bd-plan-list">${more.map(row).join('')}</div></details>` : ''}
       <p class="t-foot">Deixa em branco o que não queres controlar. A renda, a internet e as outras recorrentes ficam de fora: já estão contadas à parte.</p>
@@ -522,10 +546,9 @@ export function openBudgetPlanSheet(fill) {
     </form>`);
   const form = body;
   const inputs = qsa('[data-cat]', form);
-  const totalEl = qs('#bdTotal', form), noteEl = qs('#bdNote', form), barEl = qs('#bdBar', form);
+  const ansEl = qs('#bdAns', form), noteEl = qs('#bdNote', form), barEl = qs('#bdBar', form);
   const sync = () => {
     const total = inputs.reduce((s, i) => s + (parseFloat(i.value) || 0), 0);
-    totalEl.textContent = formatNum(total);
     if (hasIn) {
       const save = free - total;
       const base = Math.max(free, total, 1);
@@ -534,8 +557,12 @@ export function openBudgetPlanSheet(fill) {
         save > 0 ? `<i class="rc-seg rc-seg--free" style="flex:${save} 1 0"></i>` : '',
         save < 0 ? `<i class="rc-seg rc-seg--late" style="flex:${-save} 1 0"></i>` : ''
       ].join('') || `<i class="rc-seg rc-seg--out-rest" style="flex:${base} 1 0"></i>`;
-      noteEl.innerHTML = save >= 0 ? `<span class="rc-pos">Sobram ${formatKz(save)} por mês</span> para guardar.` : `<span class="rc-neg">Passa ${formatKz(-save)}</span> do que fica livre depois das recorrentes.`;
-    } else noteEl.textContent = avgTotal ? `Gastas em média ${formatKz(avgTotal)} por mês no dia a dia.` : '';
+      ansEl.textContent = save >= 0 ? `Sim, sobram ${formatKz(save)} por mês para guardar.` : `Ainda não: passa ${formatKz(-save)} do que fica livre.`;
+      noteEl.innerHTML = `O plano usa <b>${formatKz(total)}</b> dos <b>${formatKz(free)}</b> que ficam livres depois das recorrentes.`;
+    } else {
+      ansEl.textContent = total ? `${formatKz(total)} por mês.` : 'Ainda sem limites.';
+      noteEl.textContent = avgTotal ? `Gastas em média ${formatKz(avgTotal)} por mês no dia a dia.` : '';
+    }
   };
   inputs.forEach((i) => i.addEventListener('input', sync));
   const sBtn = qs('#bdSuggest', form);

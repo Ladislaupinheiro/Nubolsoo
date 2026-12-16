@@ -86,13 +86,15 @@ export function openCategorySheet(existing, forcedType) {
           ${CAT_ICON_ORDER.map((k) => `<button type="button" class="icon-grid__btn" data-icon="${k}" aria-label="${k}">${catIconSvg(k)}</button>`).join('')}
         </div>
       </div>
-      <button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : 'Adicionar categoria'}</button>
       ${existing && STATE.categories.filter((c) => c.type === type && c.id !== existing.id).length ? `
-        <div class="field mt-2"><label>Arrumar: fundir noutra categoria</label>
+        <details class="kp-more"><summary>Juntar a outra categoria</summary><div class="field">
           <select class="input" name="mergeInto"><option value="">Escolher categoria…</option>${STATE.categories.filter((c) => c.type === type && c.id !== existing.id).map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}</select>
-          <button type="button" class="btn btn-block mt-2" id="mergeBtn">Fundir</button>
-        </div>` : ''}
-      ${existing ? `<button type="button" class="btn btn-danger btn-block" data-action="delete-category" data-id="${existing.id}">Eliminar categoria</button>` : ''}
+          <button type="button" class="btn btn-block mt-2" id="mergeBtn">Juntar</button>
+        </div></details>` : ''}
+      <div class="sheet-actions">
+        <button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : 'Adicionar categoria'}</button>
+        ${existing ? `<button type="button" class="btn btn-danger btn-block" data-action="delete-category" data-id="${existing.id}">Apagar categoria</button>` : ''}
+      </div>
     </form>
   `);
 
@@ -164,13 +166,13 @@ export function openCategorySheet(existing, forcedType) {
     mergeBtn.addEventListener('click', async () => {
       const target = STATE.categories.find((c) => c.id === body.mergeInto.value);
       if (!target) { showToast('Escolhe a categoria de destino', 'warn'); return; }
-      const ok = await askConfirm(`Passar todos os movimentos de <b>${escapeHtml(existing.name)}</b> para <b>${escapeHtml(target.name)}</b> e eliminar “${escapeHtml(existing.name)}”?`, 'Fundir');
+      const ok = await askConfirm(`Passar todos os movimentos de <b>${escapeHtml(existing.name)}</b> para <b>${escapeHtml(target.name)}</b> e apagar “${escapeHtml(existing.name)}”?`, 'Juntar');
       if (!ok) return;
       await mergeCategories(existing, target);
       closeSheet();
       openCategoriesSheet();
       render();
-      showToast('Categorias fundidas');
+      showToast(`Movimentos passados para ${target.name}`);
     });
   }
 

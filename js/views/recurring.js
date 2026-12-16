@@ -15,7 +15,7 @@ import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { catDotHtml, fitAmountInput } from '../ui/widgets.js';
 import { accountDotHtml } from './accounts.js';
-import { moreFieldsHtml } from './form-parts.js';
+import { catOrder, limitChips, moreFieldsHtml } from './form-parts.js';
 
 const WEEKDAY = ['ao domingo', 'à segunda', 'à terça', 'à quarta', 'à quinta', 'à sexta', 'ao sábado'];
 
@@ -80,8 +80,8 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
       <div class="field"><label>Nome</label><input class="input" type="text" name="description" placeholder="Ex: Renda, Internet, Salário, Netflix" value="${escapeHtml(nameVal)}" required autocomplete="off"></div>
       <div class="field">
         <label>Categoria <span class="cat-why" id="recCatWhy">${suggested ? '· pelo nome' : ''}</span></label>
-        <div class="cat-scroll" id="recCatChips">
-          ${cats.map((c) => `<button type="button" class="chip ${c.name === activeCat ? 'active' : ''}" data-cat="${escapeHtml(c.name)}">${catDotHtml(c.name, type)}${escapeHtml(c.name)}</button>`).join('')}
+        <div class="chip-group" id="recCatChips">
+          ${catOrder(cats, type, [activeCat]).map((c) => `<button type="button" class="chip ${c.name === activeCat ? 'active' : ''}" data-cat="${escapeHtml(c.name)}">${catDotHtml(c.name, type)}${escapeHtml(c.name)}</button>`).join('')}
         </div>
       </div>
       <div class="field">
@@ -89,10 +89,10 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
         <input class="input" type="date" name="start" value="${startVal}" required>
         <span class="rec-when" id="recWhen"></span>
       </div>
-      ${moreFieldsHtml('Mais opções<span class="rec-sum" id="recSum"></span>', more)}
+      ${moreFieldsHtml('Mais detalhes<span class="rec-sum" id="recSum"></span>', more)}
       <div class="sheet-actions">
         <button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : 'Adicionar'}</button>
-        ${existing ? `<button type="button" class="btn btn-block btn-danger" data-action="delete-recurring" data-id="${existing.id}">Eliminar</button>` : ''}
+        ${existing ? `<button type="button" class="btn btn-block btn-danger" data-action="delete-recurring" data-id="${existing.id}">Apagar</button>` : ''}
       </div>
     </form>
   `);
@@ -123,6 +123,7 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
   hint();
 
   fitAmountInput(form.amount);
+  limitChips(qs('#recCatChips', body), 'Outra…');
 
   ['#recModeSeg button', '#recCatChips .chip', '#recFreqChips .chip', '#recAccChips .chip'].forEach((sel) => {
     qsa(sel, body).forEach((item) => item.addEventListener('click', () => {
@@ -141,6 +142,7 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
     const s = suggestCategory(form.description.value, type);
     const chip = s && qsa('#recCatChips .chip', body).find((c) => c.dataset.cat === s);
     if (!chip) return;
+    chip.classList.remove('hidden');
     qsa('#recCatChips .chip', body).forEach((c) => c.classList.toggle('active', c === chip));
     why.textContent = '· pelo nome';
     chip.scrollIntoView({ block: 'nearest', inline: 'nearest' });

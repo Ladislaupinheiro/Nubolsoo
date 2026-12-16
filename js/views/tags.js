@@ -1,8 +1,8 @@
 /* =========================================================
-   views/tags.js — Etiquetas (☰ → Etiquetas): todas as que usaste, com quantas vezes e quanto.
+   views/tags.js — Etiquetas (Ajustes → Etiquetas): todas as que usaste, com quantas vezes e quanto.
    Tocar numa abre a folha dela: ver os movimentos (a pesquisa "#etiqueta" responde quanto gastaste),
    renomear (para um nome que já existe, junta as duas) e apagar (sai dos movimentos, que ficam).
-   As etiquetas escrevem-se ao registar um movimento, em Mais opções.
+   As etiquetas escrevem-se ao registar um movimento, em Mais detalhes.
    ========================================================= */
 
 import { el, escapeHtml, qs } from '../core/dom.js';
@@ -31,7 +31,7 @@ export function openTagsSheet() {
         </div>` : `
         <div class="empty">
           <p class="display">Ainda sem etiquetas</p>
-          <p>Ao registar um movimento, abre "Mais opções" e escreve uma etiqueta, como <b>viagem-lisboa</b>. Depois vês aqui quanto custou tudo junto.</p>
+          <p>Ao registar um movimento, abre “Mais detalhes” e escreve uma etiqueta, como <b>viagem-lisboa</b>. Aqui vês quanto custou tudo junto.</p>
         </div>`}
     </div>`);
   openSheet('Etiquetas', body);
@@ -62,7 +62,7 @@ export function openTagSheet(tag) {
         <p class="t-foot" id="tagHint"></p>
       </div>
       <div class="sheet-actions">
-        <button type="submit" class="btn btn-block">Guardar o nome</button>
+        <button type="submit" class="btn btn-accent btn-block">Guardar o nome</button>
         <button type="button" class="btn btn-block btn-danger" id="tagDel">Apagar a etiqueta</button>
       </div>
     </form>`);

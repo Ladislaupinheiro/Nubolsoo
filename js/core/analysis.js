@@ -45,7 +45,7 @@ export function totalBalanceOn(iso = todayISO(), all = ledger()) {
 }
 
 /** Contas + Futuro, hoje. */
-export function netWorthToday(today = todayISO(), all = ledger()) {
+function netWorthToday(today = todayISO(), all = ledger()) {
   return r2(totalBalanceOn(today, all) + totalSavings(today));
 }
 

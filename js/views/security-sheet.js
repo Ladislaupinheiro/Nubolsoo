@@ -57,7 +57,7 @@ export function openPinFormSheet(mode) {
           <label>Tamanho do PIN</label>
           <div class="segmented" id="pinLenSeg">
             <button type="button" class="${pinLength() === 4 && mode !== 'create' ? 'active neutral' : mode === 'create' ? 'active neutral' : ''}" data-len="4">4 dígitos</button>
-            <button type="button" data-len="6">6 dígitos (mais seguro)</button>
+            <button type="button" data-len="6">6 dígitos</button>
           </div>
         </div>
         <div class="field"><label>${mode === 'change' ? 'Novo PIN' : 'PIN'}</label><input class="input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" name="pin1" required autocomplete="off"></div>

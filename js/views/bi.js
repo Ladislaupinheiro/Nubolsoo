@@ -24,7 +24,8 @@ import { personById, shortName } from '../core/people.js';
 import { potById, totalSavings } from '../core/savings.js';
 import { UI } from '../core/state.js';
 import { divergingColumnsHtml, lineChartHtml, stackedColumnsHtml, wireTips } from '../ui/viz.js';
-import { plural, listText, head, answer, monthName, monthLow as low, mon3, compact as short } from '../ui/text.js';
+import { openSheet } from '../ui/sheet.js';
+import { plural, listText, ask, more, monthName, monthLow as low, mon3, compact as short } from '../ui/text.js';
 
 /** "março" ou "março de 2025" (quando não é deste ano). */
 const lowY = (k) => `${low(k)}${k.slice(0, 4) !== todayISO().slice(0, 4) ? ` de ${k.slice(0, 4)}` : ''}`;
@@ -37,9 +38,9 @@ export function renderBI(main) {
   const year = UI.biSection === 'ano';
   const wrap = el(`
     <div class="stack an">
-      <div class="segmented" role="tablist" aria-label="Período">
-        <button type="button" role="tab" aria-selected="${!year}" class="${year ? '' : 'active neutral'}" data-action="bi-section" data-value="mes">Mês</button>
-        <button type="button" role="tab" aria-selected="${year}" class="${year ? 'active neutral' : ''}" data-action="bi-section" data-value="ano">Ano</button>
+      <div class="chip-group an-period" role="tablist" aria-label="Período">
+        <button type="button" role="tab" aria-selected="${!year}" class="chip${year ? '' : ' active'}" data-action="bi-section" data-value="mes">Mês</button>
+        <button type="button" role="tab" aria-selected="${year}" class="chip${year ? ' active' : ''}" data-action="bi-section" data-value="ano">Ano</button>
       </div>
     </div>`);
   main.appendChild(wrap);
@@ -70,7 +71,8 @@ function renderMonth(wrap) {
     partial ? `até dia ${Number(today.slice(8, 10))}` : 'o mês inteiro', 'bi-month-prev', 'bi-month-next', !partial, !!first && mKey > first)));
   const flow = monthLine(mKey, today, all);
   if (!flow.count) {
-    wrap.appendChild(el(`<section class="card"><p class="card-note">Ainda não há movimentos em ${lowY(mKey)}.</p></section>`));
+    wrap.appendChild(el(all.length ? `<section class="card"><p class="card-note">Ainda não há movimentos em ${lowY(mKey)}.</p></section>`
+      : '<section class="empty card" data-first-use><p class="display">Ainda sem análises</p><p>Aparecem aqui assim que registares movimentos.</p><button type="button" class="btn btn-accent" data-action="open-tx-sheet">Registar o primeiro</button></section>'));
     return;
   }
   const cmp = compareToNormal(mKey, today, all);
@@ -86,7 +88,7 @@ function renderMonth(wrap) {
 const names = (ids, f) => ids.map(f).filter(Boolean);
 const PILLAR_TO = { reserve: 'para a Reserva', saving: 'para a Poupança', invest: 'para o Investimento' };
 const PILLAR_FROM = { reserve: 'da Reserva', saving: 'da Poupança', invest: 'do Investimento' };
-function flowCard(mKey, f, partial) {
+function flowParts(mKey, f, partial) {
   const person = (id) => { const p = personById(id); return p ? shortName(p.name) : ''; };
   const pots = (k) => names(f.names.pots[k], (id) => (potById(id) || {}).name).slice(0, 2).join(', ');
   const due = partial ? billsDue(mKey) : { count: 0 };
@@ -109,36 +111,60 @@ function flowCard(mKey, f, partial) {
   const from = [f.in.people ? `<b>${formatKz(f.in.people)}</b> de pessoas` : ''].filter(Boolean);
   const tookTxt = took.map((k) => `tiraste <b>${formatKz(-f.saved[k])}</b> ${PILLAR_FROM[k]}`);
   const sub = f.in.total
-    ? `Entraram <b class="pos">${formatKz(f.in.total)}</b> ${partial ? 'até hoje' : `em ${low(mKey)}`}${from.length ? `, ${listText(from)}` : ''}${tookTxt.length ? `; e ${listText(tookTxt)}` : ''}`
-    : `Ainda não entrou dinheiro em ${low(mKey)}${tookTxt.length ? `; ${listText(tookTxt)}` : ''}`;
+    ? `Entraram <b>${formatKz(f.in.total)}</b> ${partial ? 'até hoje' : `em ${low(mKey)}`}${from.length ? `, ${listText(from)}` : ''}${tookTxt.length ? `; e ${listText(tookTxt)}` : ''}.`
+    : `Ainda não entrou dinheiro em ${low(mKey)}${tookTxt.length ? `; ${listText(tookTxt)}` : ''}.`;
   const outPct = pct(f.out.total, base);
-  // "foram Kz 40.000 para a Reserva, Kz 50.000 para o Investimento e ficam Kz 258.800 nas contas"
   const toPillars = ['reserve', 'saving', 'invest'].filter((k) => f.saved[k] > 0).map((k) => `<b>${formatKz(f.saved[k])}</b> ${PILLAR_TO[k]}`);
   const rest = [
     toPillars.length ? `foram ${toPillars.join(', ')}` : '',
     f.kept > 0 ? `${partial ? 'ficam' : 'ficaram'} <b>${formatKz(f.kept)}</b> nas contas` : ''
   ].filter(Boolean);
-  const ans = over
-    ? answer(`Saiu e guardaste mais <b>${formatKz(-f.kept)}</b> do que entrou: veio do que já tinhas.`, true)
-    : answer(`Saíram <b>${formatKz(f.out.total)}</b>, ${outPct}% do que entrou${f.out.people ? ` (${formatKz(f.out.people)} para pessoas)` : ''}.${rest.length ? ` Do resto, ${listText(rest)}.` : ''}`);
+  const a = over ? `Saiu e guardaste mais ${formatKz(-f.kept)} do que entrou.` : `Saiu ${outPct}% do que entrou.`;
+  const long = over ? 'A diferença veio do que já tinhas.'
+    : `Saíram <b>${formatKz(f.out.total)}</b>${f.out.people ? ` (${formatKz(f.out.people)} para pessoas)` : ''}.${rest.length ? ` Do resto, ${listText(rest)}.` : ''}`;
+  return { segs, over, base, outPct, putAway, sub, a, long };
+}
+
+function flowCard(mKey, f, partial) {
+  const x = flowParts(mKey, f, partial);
+  const row = (label, v) => `<div class="kv-row"><span>${label}</span><b>${formatKz(v)}</b></div>`;
   return el(`
     <section class="card" aria-label="Para onde foi o que entrou">
-      ${head('Para onde foi o que entrou?', sub)}
-      <div class="an-bar" role="img" aria-label="${segs.map((x) => `${x.name} ${pct(x.v, base)}%`).join(', ')}">
-        ${segs.map((x) => `<i class="an-seg ${x.k}" style="flex:${x.v} 1 0"></i>`).join('')}
+      ${ask('Para onde foi o que entrou?', x.a, x.sub)}
+      <div class="in-lines">
+        ${row('Saiu', f.out.total)}
+        ${x.putAway ? row('Foi para o Futuro', x.putAway) : ''}
+        ${f.kept > 0 ? row(partial ? 'Está nas contas' : 'Ficou nas contas', f.kept) : ''}
       </div>
-      ${!over && base ? `<div class="an-bar__key"><span>saiu ${outPct}%</span><span>guardado e nas contas ${100 - outPct}%</span></div>` : ''}
+      ${more('Ver em que partes', `data-action="bi-flow" data-month="${mKey}"`)}
+    </section>`);
+}
+
+/** As partes do mês (folha): a barra, cada parte com o seu valor e a frase longa. */
+export function openFlowSheet(mKey) {
+  const today = todayISO();
+  const partial = mKey === today.slice(0, 7);
+  const f = monthLine(mKey, today, ledger());
+  const x = flowParts(mKey, f, partial);
+  openSheet('Para onde foi o que entrou?', el(`
+    <div class="stack">
+      <div><p class="card__a">${x.a}</p><p class="card__b">${x.long}</p></div>
+      <div>
+        <div class="an-bar" role="img" aria-label="${x.segs.map((s) => `${s.name} ${pct(s.v, x.base)}%`).join(', ')}">
+          ${x.segs.map((s) => `<i class="an-seg ${s.k}" style="flex:${s.v} 1 0"></i>`).join('')}
+        </div>
+        ${!x.over && x.base ? `<div class="an-bar__key"><span>saiu ${x.outPct}%</span><span>guardado e nas contas ${100 - x.outPct}%</span></div>` : ''}
+      </div>
       <div class="an-lg">
-        ${segs.map((x) => `
+        ${x.segs.map((s) => `
           <div class="an-lg__row">
-            <i class="an-seg ${x.k}"></i>
-            <span class="an-lg__name"><b>${x.name}</b>${x.note ? `<small>${escapeHtml(x.note)}</small>` : ''}</span>
-            <b class="an-lg__v">${formatKz(x.v)}</b>
-            <span class="an-lg__p">${pct(x.v, base)}%</span>
+            <i class="an-seg ${s.k}"></i>
+            <span class="an-lg__name"><b>${s.name}</b>${s.note ? `<small>${escapeHtml(s.note)}</small>` : ''}</span>
+            <b class="an-lg__v">${formatKz(s.v)}</b>
+            <span class="an-lg__p">${pct(s.v, x.base)}%</span>
           </div>`).join('')}
       </div>
-      ${ans}
-    </section>`);
+    </div>`));
 }
 
 /* ----------------------- O que está diferente do normal? ----------------------- */
@@ -157,19 +183,19 @@ function diffCard(mKey, c) {
   const rows = c.rows.filter((r) => !nearNormal(r)).slice(0, 5);
   const max = Math.max(1, ...rows.map((r) => Math.abs(r.diff)));
   const sub = c.partial ? `Até dia ${c.day}, comparado com ${normalText(c.months)} no mesmo dia` : `O mês inteiro, comparado com ${normalText(c.months)}`;
-  let ans;
-  if (Math.abs(c.diff) < Math.max(1000, c.normalTotal * 0.03)) ans = answer(`Estás a gastar como é normal${c.partial ? ' até este dia' : ''}.`);
+  let a, why = '';
+  if (Math.abs(c.diff) < Math.max(1000, c.normalTotal * 0.03)) a = `Estás a gastar como é normal${c.partial ? ' até este dia' : ''}.`;
   else {
-    const more = c.diff > 0;
-    const drivers = c.rows.filter((r) => (more ? r.diff > 0 : r.diff < 0));
-    const [a, b] = drivers;
-    const why = a && b && Math.abs(a.diff + b.diff) >= Math.abs(c.diff) * 0.7 ? ` <b>${escapeHtml(a.cat)}</b> e <b>${escapeHtml(b.cat)}</b> explicam quase tudo.`
-      : a && Math.abs(a.diff) >= Math.abs(c.diff) * 0.5 ? ` Sobretudo em <b>${escapeHtml(a.cat)}</b>.` : '';
-    ans = answer(`Gastaste <b>${formatKz(Math.abs(round100(c.diff)))} a ${more ? 'mais' : 'menos'}</b> do que é normal${c.partial ? ' até este dia' : ''}.${why}`);
+    const up = c.diff > 0;
+    const drivers = c.rows.filter((r) => (up ? r.diff > 0 : r.diff < 0));
+    const [d1, d2] = drivers;
+    why = d1 && d2 && Math.abs(d1.diff + d2.diff) >= Math.abs(c.diff) * 0.7 ? `<b>${escapeHtml(d1.cat)}</b> e <b>${escapeHtml(d2.cat)}</b> explicam quase tudo. `
+      : d1 && Math.abs(d1.diff) >= Math.abs(c.diff) * 0.5 ? `Sobretudo em <b>${escapeHtml(d1.cat)}</b>. ` : '';
+    a = `Gastaste ${formatKz(Math.abs(round100(c.diff)))} a ${up ? 'mais' : 'menos'} do que é normal${c.partial ? ' até este dia' : ''}.`;
   }
   return el(`
     <section class="card" aria-label="O que está diferente do normal">
-      ${head('O que está diferente do normal?', sub)}
+      ${ask('O que está diferente do normal?', a, why + sub + '.')}
       ${rows.length ? `
       <div class="an-diff">
         <div class="an-diff__key" aria-hidden="true"><span>← menos</span><span>mais →</span></div>
@@ -184,7 +210,6 @@ function diffCard(mKey, c) {
           </button>`;
         }).join('')}
       </div>` : ''}
-      ${ans}
     </section>`);
 }
 
@@ -205,7 +230,7 @@ function soonCard(first, all, today) {
   ];
   return el(`
     <section class="card" aria-label="O que vem a seguir">
-      ${head('O resto aparece com o tempo', `Para comparar, a app precisa de meses completos. Começaste a ${Number(startDate.slice(8, 10))} de ${lowY(startDate.slice(0, 7))}.`)}
+      ${ask('E o resto?', 'Aparece com o tempo.', `Para comparar, o app precisa de meses completos. Começaste a ${Number(startDate.slice(8, 10))} de ${lowY(startDate.slice(0, 7))}.`)}
       <div class="an-soon__bar" role="img" aria-label="${left ? `Faltam ${plural(left, 'dia', 'dias')} para o fim do mês` : 'Último dia do mês'}">
         <span class="an-meter"><i style="width:${done.toFixed(1)}%"></i></span>
         <span class="an-soon__axis"><span>${Number(startDate.slice(8, 10))} ${mon3(startDate)}</span><span>${left ? `faltam ${plural(left, 'dia', 'dias')}` : 'hoje acaba'}</span><span>${daysInMonth(today.slice(0, 7))} ${mon3(today)}</span></span>
@@ -213,7 +238,7 @@ function soonCard(first, all, today) {
       <div class="an-soon">
         ${items.map(([k, q, s], i) => `<div class="an-soon__row"><span class="an-soon__when${i ? '' : ' is-next'}">${when(k)}</span><span><b>${q}</b><small>${s}</small></span></div>`).join('')}
       </div>
-      <p class="card-note">As análises valem o que valem os registos: regista também os gastos pequenos.</p>
+      <p class="card-note">Regista também os gastos pequenos: as análises ficam mais certas.</p>
     </section>`);
 }
 
@@ -228,7 +253,7 @@ function whereCard(mKey, cmp, today, all) {
   monthEntries(mKey, today, all).forEach((e) => { if (e.spend) by[e.rec.category] = (by[e.rec.category] || 0) + e.spend; });
   const total = Object.values(by).reduce((s, v) => s + v, 0);
   const sorted = Object.entries(by).sort((a, b) => b[1] - a[1]);
-  const keep = sorted.length > 6 ? sorted.slice(0, 5) : sorted;
+  const keep = sorted.length > 5 ? sorted.slice(0, 4) : sorted;
   const rest = sorted.slice(keep.length);
   const note = (cat, v) => {
     const r = cmp && cmp.rows.find((x) => x.cat === cat);
@@ -246,7 +271,7 @@ function whereCard(mKey, cmp, today, all) {
     </button>`;
   return el(`
     <section class="card" aria-label="Onde gastaste">
-      ${head(`Onde gastaste em ${low(mKey)}?`, `<b>${formatKz(total)}</b> em despesas`)}
+      ${ask(`Onde gastaste em ${low(mKey)}?`, sorted.length ? `Mais em ${escapeHtml(sorted[0][0])}: ${formatKz(sorted[0][1])}.` : 'Ainda sem despesas.', `<b>${formatKz(total)}</b> em despesas.`)}
       <div class="an-cats">
         ${keep.map(([c, v]) => row(c, v)).join('')}
         ${rest.length ? `
@@ -256,7 +281,7 @@ function whereCard(mKey, cmp, today, all) {
           <b class="an-cat__v">${formatNum(rest.reduce((s, [, v]) => s + v, 0))}</b>
         </div>` : ''}
       </div>
-      <p class="card-note">As barras são os últimos 6 meses; ${low(mKey)} com contorno. Toca numa categoria para ver mais.</p>
+      <p class="card-note">As barrinhas são os últimos 6 meses.</p>
     </section>`);
 }
 
@@ -281,21 +306,19 @@ function renderYear(wrap) {
   const label = (k) => mon3(k);
   const tipName = (k) => `${monthName(k)}${k === cur ? ' (até hoje)' : ''}`;
   const sum = (f) => months.reduce((s, m) => s + f(m), 0);
-  const inc = sum((m) => m.in), out = sum((m) => m.out), saved = sum((m) => m.saved), support = sum((m) => m.support);
+  const inc = sum((m) => m.in), out = sum((m) => m.out), saved = sum((m) => m.saved);
   const nw = yearNetWorth(year, today, all);
   const points = nw.points.filter((p) => !first || p.key >= first);
 
   // 1. Como está a correr?
   wrap.appendChild(el(`
     <section class="card" aria-label="Resumo do ano">
-      ${head(isNow ? `Como está a correr ${year}?` : `Como correu ${year}?`)}
-      <div class="mv-tiles an-tiles">
-        <div><span>Entrou</span><b class="pos">${short(inc)}</b></div>
-        <div><span>Saiu</span><b>${short(out)}</b></div>
-        <div><span>${saved >= 0 ? 'Guardaste' : 'Tiraste do Futuro'}</span><b>${short(Math.abs(saved))}</b></div>
-        <div><span>Apoiaste pessoas</span><b class="an-sup">${short(support)}</b></div>
+      ${ask(isNow ? `Como está a correr ${year}?` : `Como correu ${year}?`, inc > 0 ? `Saiu ${pct(out, inc)}% do que entrou${saved > 0 ? ` e guardaste ${pct(saved, inc)}%` : ''}.` : 'Ainda não entrou dinheiro este ano.')}
+      <div class="in-lines">
+        <div class="kv-row"><span>Entrou</span><b class="t-pos">${formatKz(inc)}</b></div>
+        <div class="kv-row"><span>Saiu</span><b>${formatKz(out)}</b></div>
+        ${saved ? `<div class="kv-row"><span>${saved > 0 ? 'Foi para o Futuro' : 'Tiraste do Futuro'}</span><b>${formatKz(Math.abs(saved))}</b></div>` : ''}
       </div>
-      ${inc > 0 ? answer(`Saiu <b>${pct(out, inc)}%</b> do que entrou${saved > 0 ? ` e guardaste ${pct(saved, inc)}%` : ''}.`) : ''}
     </section>`));
 
   // 2. Quanto sobrou por mês?
@@ -306,37 +329,39 @@ function renderYear(wrap) {
     : neg.length <= 3 ? ` Só em ${listText(neg.map((m) => low(m.key)))} saiu mais do que entrou.` : ` Em ${neg.length} meses saiu mais do que entrou.`;
   wrap.appendChild(el(`
     <section class="card" aria-label="Quanto sobrou por mês">
-      ${head('Quanto sobrou por mês?', 'O que entrou menos o que saiu. Toca num mês para ver o valor.')}
+      ${ask('Quanto sobrou por mês?', avgLeft !== null ? `Em média ${avgLeft >= 0 ? 'sobraram' : 'faltaram'} ${formatKz(Math.abs(avgLeft))} por mês.` : 'Ainda não há um mês completo.', negText.trim())}
       ${divergingColumnsHtml(months.map((m) => ({
         label: label(m.key), value: m.left, current: m.key === cur,
         tip: `${tipName(m.key)}: ${m.left >= 0 ? 'sobrou' : 'faltou'} ${formatKz(Math.abs(m.left))}`
       })), signed)}
-      ${avgLeft !== null ? answer(`Em média ${avgLeft >= 0 ? 'sobraram' : 'faltaram'} <b>${formatKz(Math.abs(avgLeft))} por mês</b>.${negText}`) : ''}
     </section>`));
 
   // 3. O custo de vida está a subir?
   const cost = isNow ? costOfLiving(today, all) : null;
   const GROUP = { fixed: 'nas contas fixas', daily: 'no dia a dia', support: 'no apoio a pessoas' };
-  let costAns;
+  let costA, costB = '';
   if (cost && cost.trend) {
     const t = cost.trend;
     const range = (ks) => `de ${low(ks[0])} a ${low(ks[ks.length - 1])}`;
-    costAns = Math.abs(t.pct) < 3
-      ? `O teu mês custa em média <b>${formatKz(cost.avg)}</b>, o mesmo que nos 3 meses anteriores.`
-      : `O teu mês custa em média <b>${formatKz(cost.avg)}</b>. ${range(t.to).replace(/^d/, 'D')} foi <b>${Math.abs(t.pct)}% ${t.pct > 0 ? 'mais' : 'menos'}</b> do que ${range(t.from)}, sobretudo ${GROUP[t.group]}.`;
-  } else if (cost) costAns = `O teu mês custa em média <b>${formatKz(cost.avg)}</b>${cost.months.length < 3 ? '' : ', nos últimos 3 meses completos'}.`;
+    if (Math.abs(t.pct) < 3) {
+      costA = 'Não: está igual.';
+      costB = `O teu mês custa em média <b>${formatKz(cost.avg)}</b>, o mesmo que nos 3 meses anteriores.`;
+    } else {
+      costA = t.pct > 0 ? `Sim, ${Math.abs(t.pct)}% mais, sobretudo ${GROUP[t.group]}.` : `Não: desceu ${Math.abs(t.pct)}%, sobretudo ${GROUP[t.group]}.`;
+      costB = `O teu mês custa em média <b>${formatKz(cost.avg)}</b>; compara ${range(t.to)} com ${range(t.from)}.`;
+    }
+  } else if (cost) costA = `O teu mês custa em média ${formatKz(cost.avg)}${cost.months.length < 3 ? '' : ', nos últimos 3 meses completos'}.`;
   else {
     const full = past.length ? Math.round(past.reduce((s, m) => s + m.spend, 0) / past.length / 1000) * 1000 : 0;
-    costAns = full ? `Em ${year} gastaste em média <b>${formatKz(full)}</b> por mês.` : 'Ainda não há um mês completo para calcular.';
+    costA = full ? `Em ${year} gastaste em média ${formatKz(full)} por mês.` : 'Ainda não há um mês completo para calcular.';
   }
   wrap.appendChild(el(`
     <section class="card" aria-label="Custo de vida">
-      ${head(isNow ? 'O teu custo de vida está a subir?' : `Quanto custou cada mês de ${year}?`, 'Quanto gastaste em cada mês, por tipo de gasto')}
+      ${ask(isNow ? 'O teu custo de vida está a subir?' : `Quanto custou cada mês de ${year}?`, costA, costB)}
       ${stackedColumnsHtml(months.map((m) => ({
         label: label(m.key), parts: [m.fixed, m.daily, m.support], current: m.key === cur,
         tip: `${tipName(m.key)}: ${formatKz(m.spend)} (fixas ${short(m.fixed)}, dia a dia ${short(m.daily)}, apoio ${short(m.support)})`
       })), ['Contas fixas', 'Dia a dia', 'Apoio a pessoas'])}
-      ${answer(costAns)}
     </section>`));
 
   // 5. Quanto tens no total?
@@ -344,7 +369,7 @@ function renderYear(wrap) {
   const pn = isNow ? peopleNet() : null;
   wrap.appendChild(el(`
     <section class="card" aria-label="Quanto tens no total">
-      ${head('Quanto tens no total?', 'Contas e Futuro, no fim de cada mês')}
+      ${ask('Quanto tens no total?', `Tens ${change >= 0 ? 'mais' : 'menos'} ${formatKz(Math.abs(change))} do que no início de ${year}.`, `Contas e Futuro, no fim de cada mês.${pn && (pn.toMe || pn.byMe) ? ` Em Pessoas, devem-te ${formatKz(pn.toMe)} e deves ${formatKz(pn.byMe)}.` : ''}`)}
       ${lineChartHtml(points.map((p) => ({ label: label(p.key), value: p.value, current: p.key === cur, tip: `${tipName(p.key)}: ${formatKz(p.value)}` })), short)}
       ${isNow ? `
       <div class="mv-tiles an-tiles an-tiles--3">
@@ -352,13 +377,12 @@ function renderYear(wrap) {
         <div><span>Futuro</span><b>${short(totalSavings(today))}</b></div>
         <div><span>Pessoas</span><b>${signed(pn.net)}</b></div>
       </div>` : ''}
-      ${answer(`Tens ${change >= 0 ? 'mais' : 'menos'} <b>${formatKz(Math.abs(change))}</b> do que no início de ${year}.${pn && (pn.toMe || pn.byMe) ? ` Em Pessoas, devem-te ${formatKz(pn.toMe)} e deves ${formatKz(pn.byMe)}.` : ''}`)}
     </section>`));
 
   // 6. Onde gastaste?
   const cats = yearCategories(year, today, all);
   if (cats.length) {
-    const keep = cats.length > 6 ? cats.slice(0, 5) : cats;
+    const keep = cats.length > 5 ? cats.slice(0, 4) : cats;
     const rest = cats.slice(keep.length);
     const max = keep[0].value || 1;
     const mKey = isNow ? cur : `${year}-12`;
@@ -369,7 +393,7 @@ function renderYear(wrap) {
       </${action ? 'button' : 'div'}>`;
     wrap.appendChild(el(`
       <section class="card" aria-label="Onde gastaste em ${year}">
-        ${head(`Onde gastaste em ${year}?`, 'Total do ano e média por mês')}
+        ${ask(`Onde gastaste em ${year}?`, `Mais em ${escapeHtml(cats[0].cat)}: ${formatKz(cats[0].value)}.`, 'O total do ano e, à direita, a média por mês.')}
         <div class="an-ycats">
           ${keep.map((c) => row(c.cat, c.value, c.perMonth, true)).join('')}
           ${rest.length ? row(`Outras ${rest.length}`, rest.reduce((s, c) => s + c.value, 0), rest.reduce((s, c) => s + c.perMonth, 0), false) : ''}
@@ -398,7 +422,7 @@ function renderCategory(main) {
   const yearTotal = categoryMonths(cat, mKey, Number(mKey.slice(5, 7)), today, all).reduce((s, x) => s + x.value, 0);
   const vsNormal = !r ? '' : !r.normal ? 'Não costumas gastar nesta categoria'
     : nearNormal(r) ? 'Estás no normal' : `Vais <b>${formatKz(Math.abs(round100(r.diff)))} ${r.diff > 0 ? 'acima' : 'abaixo'} do normal</b>${Math.abs(r.diff) <= r.normal ? ` (${Math.abs(Math.round((r.diff / r.normal) * 100))}%)` : ''}`;
-  const vsPlan = !limit ? '' : planned > limit ? `já passaste o plano em <b>${formatKz(planned - limit)}</b>`
+  const vsPlan = !limit ? '' : planned > limit ? `foste <b>${formatKz(planned - limit)}</b> além do plano`
     : partial ? `dentro do plano: ainda tens ${formatKz(limit - planned)} para o resto do mês` : 'ficaste dentro do plano';
   const heroAns = [vsNormal, vsPlan].filter(Boolean).join(vsNormal && vsPlan ? (planned > limit ? ' e ' : ', mas ') : '');
 
@@ -406,12 +430,12 @@ function renderCategory(main) {
     <section class="card" aria-label="${escapeHtml(cat)} em ${low(mKey)}">
       <p class="an-kicker">${monthName(mKey)}${partial ? `, até dia ${Number(today.slice(8, 10))}` : ''}</p>
       <p class="an-big an-big--kz"><span>Kz</span> ${formatNum(now)}</p>
+      ${heroAns ? `<p class="card__b">${heroAns}.</p>` : ''}
       <div class="${r && limit ? 'mv-tiles an-tiles an-tiles--3' : 'mv-tiles an-tiles'}">
         ${r ? `<div><span>${partial ? 'Normal até hoje' : 'Normal'}</span><b>${formatNum(round100(r.normal))}</b></div>` : ''}
         ${limit ? `<div><span>No plano</span><b>${formatNum(limit)}</b></div>` : ''}
         <div><span>Em ${mKey.slice(0, 4)}</span><b>${formatNum(yearTotal)}</b></div>
       </div>
-      ${heroAns ? answer(`${heroAns}.`, planned > limit && limit > 0) : ''}
     </section>`));
 
   // 12 meses, com a média dos meses anteriores (com gasto) a tracejado.
@@ -423,9 +447,9 @@ function renderCategory(main) {
     const lowest = before.reduce((m, h) => (h.value < m.value ? h : m), before[0]);
     wrap.appendChild(el(`
       <section class="card" aria-label="Quanto gastas por mês">
-        <div class="card-head"><h2>Quanto gastas por mês?</h2><span class="legend-ref"><i></i>média</span></div>
+        ${ask('Quanto gastas por mês?', `Em média ${formatKz(Math.round(avg / 100) * 100)}.`, before.length > 1 ? `O mais alto foi ${lowY(top.key)}, ${formatKz(top.value)}; o mais baixo, ${lowY(lowest.key)}, ${formatKz(lowest.value)}.` : '')}
         ${divergingColumnsHtml(hist.map((h) => ({ label: mon3(h.key), value: h.value, current: h.key === mKey, tip: `${monthName(h.key)}${h.key === cur ? ' (até hoje)' : ''}: ${formatKz(h.value)}` })), short, { ref: avg, spend: true })}
-        ${answer(`Em média <b>${formatKz(Math.round(avg / 100) * 100)} por mês</b>. ${before.length > 1 ? `O mais alto foi ${lowY(top.key)}, ${formatKz(top.value)}; o mais baixo, ${lowY(lowest.key)}, ${formatKz(lowest.value)}.` : ''}`)}
+        <p class="an-ref"><span class="legend-ref"><i></i>média</span></p>
       </section>`));
   }
 
@@ -439,7 +463,7 @@ function renderCategory(main) {
     const loosePct = loose ? pct(loose.value, total) : 0;
     wrap.appendChild(el(`
       <section class="card" aria-label="Em que parte">
-        ${head(`Em que parte de ${escapeHtml(cat)}?`, 'Por subcategoria · toca para ver os movimentos')}
+        ${ask(`Em que parte de ${escapeHtml(cat)}?`, `Mais em ${escapeHtml(top.sub)}: ${pct(top.value, total)}%.`, loosePct >= 30 ? `${loosePct}% ainda não tem subcategoria: escolhe-a ao registar e isto fica mais certo.` : 'Toca numa para ver os movimentos.')}
         <div class="an-list">
           ${parts.map((p) => `
             <button type="button" class="an-list__row an-list__row--btn" data-action="bi-cat-tx" data-cat="${escapeHtml(cat)}" data-month="${mKey}" data-sub="${escapeHtml(p.sub)}">
@@ -447,17 +471,16 @@ function renderCategory(main) {
               <span class="an-list__v"><b>${formatNum(p.value)}</b><small>${pct(p.value, total)}%</small></span>
             </button>`).join('')}
         </div>
-        ${answer(`<b>${escapeHtml(top.sub)}</b> leva ${pct(top.value, total)}% do que gastaste em ${escapeHtml(cat)} em ${low(mKey)}.${loosePct >= 30 ? ` ${loosePct}% ainda não tem subcategoria: escolhe-a ao registar e este retrato fica mais certo.` : ''}`)}
       </section>`));
   }
 
   // Em quê, este mês?
-  const what = categoryWhat(cat, mKey, today, all).slice(0, 6);
+  const what = categoryWhat(cat, mKey, today, all).slice(0, 5);
   if (what.length) {
     const max = what[0].value || 1;
     wrap.appendChild(el(`
       <section class="card" aria-label="Em quê">
-        ${head(`Em quê, em ${low(mKey)}?`, 'Junto pela descrição')}
+        ${ask(`Em quê, em ${low(mKey)}?`, `Mais em ${escapeHtml(what[0].name)}: ${formatKz(what[0].value)}.`)}
         <div class="an-list">
           ${what.map((w) => `
             <div class="an-list__row">

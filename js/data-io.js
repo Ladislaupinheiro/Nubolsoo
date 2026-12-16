@@ -29,15 +29,8 @@ export function backupLabel() {
 /** Deve o Início lembrar de fazer cópia? Só depois de haver dados que valham a pena (≥ 5 movimentos). */
 export function backupReminderDue() {
   if (STATE.transactions.length < 5) return false;
-  const snooze = STATE.backup && STATE.backup.snoozeUntil;
-  if (snooze && Date.now() < snooze) return false;
   const d = backupAgeDays();
   return d === null || d >= 30;
-}
-
-export async function snoozeBackupReminder() {
-  await DB.put('settings', { ...(STATE.backup || {}), key: 'backup', snoozeUntil: Date.now() + 7 * DAY });
-  await loadState();
 }
 
 /** Pede ao navegador que não apague os dados da app quando o armazenamento aperta. */
@@ -64,7 +57,7 @@ export async function exportData() {
   } else {
     downloadFile(file, name);
   }
-  await DB.put('settings', { key: 'backup', lastAt: Date.now(), snoozeUntil: 0 });
+  await DB.put('settings', { key: 'backup', lastAt: Date.now() });
   await loadState();
   render();
   showToast('Cópia de segurança guardada');

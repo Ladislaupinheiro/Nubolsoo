@@ -4,7 +4,7 @@
    Registar: Despesa · Receita · Entre contas na mesma folha; "Os teus habituais" preenchem tudo num toque;
      valor primeiro, grande; a categoria é escolhida pela descrição (tu só corriges).
      A subcategoria ("Qual?") é opcional e só aparece se a categoria tiver; também é sugerida pela descrição.
-     Mais opções: nota, etiquetas, para alguém (apoio, fica em Pessoas) e repetir todos os meses.
+     Mais detalhes: nota, etiquetas, para alguém (apoio, fica em Pessoas) e repetir todos os meses.
      Recorrentes inteligentes (rec-match.js): se o movimento é uma recorrente por marcar, aparece "É o Salário de
      dezembro" já marcado (guardar liga-o, sem duplicar); se não é mas parece repetir-se, o "Repete-se todos os meses"
      aparece à vista como recomendação (desligado: a decisão é tua).
@@ -31,7 +31,7 @@ import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { catDotHtml, fitAmountInput } from '../ui/widgets.js';
 import { accountDotHtml, openAccountsSheet } from './accounts.js';
-import { confirmReconciled, dateFieldHtml, noteFieldHtml, singleChoice, tagFieldHtml, wireDate, wireTags } from './form-parts.js';
+import { catOrder, confirmReconciled, dateFieldHtml, limitChips, noteFieldHtml, singleChoice, tagFieldHtml, wireDate, wireTags } from './form-parts.js';
 import { ensureSupportCat, peopleByRecent, personAvatarHtml } from './people.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -46,6 +46,10 @@ function typeTabsHtml(active, withTransfer) {
   return `<div class="segmented" id="txTypeSeg" role="tablist" aria-label="Tipo">${types.map((k) =>
     `<button type="button" role="tab" aria-selected="${k === active}" class="${k === active ? `active ${k === 'transfer' ? '' : k}` : ''}" data-type="${k}">${TYPE_LABEL[k]}</button>`).join('')}</div>`;
 }
+
+
+/** "hoje", "ontem" ou "12 dez". */
+const dayWord = (iso) => (iso === todayISO() ? 'hoje' : iso === localISO(new Date(Date.now() - 864e5)) ? 'ontem' : short(iso));
 
 const accountChip = (a, on) => `<button type="button" class="chip${on ? ' active' : ''}" data-acc="${a.id}">${accountDotHtml(a)}${escapeHtml(a.name)}<span class="chip__meta">${formatNum(balanceOn(a.id))}</span></button>`;
 
@@ -71,7 +75,8 @@ export function openTransactionSheet(existing, forcedType, draft) {
   const catWhy = existing || d.category ? '' : suggested ? CAT_WHY.desc : last && activeCat === last ? CAT_WHY.last : '';
   const hab = existing ? [] : habits(type);
   const forPeople = !existing && type === 'expense' ? peopleByRecent() : [];
-  const moreDefault = ['nota', 'etiquetas', 'repetir', forPeople.length ? 'para alguém' : ''].filter(Boolean).join(' · ');
+  const moreDefault = ['nota', 'etiquetas', forPeople.length ? 'para alguém' : '', 'repetir'].filter(Boolean).join(' · ');
+  const ordered = catOrder(cats, type, [activeCat]);
 
   const body = el(`
     <form class="stack" id="txForm">
@@ -97,8 +102,8 @@ export function openTransactionSheet(existing, forcedType, draft) {
 
       <div class="field">
         <label>Categoria <span class="cat-why" id="txCatWhy">${catWhy}</span></label>
-        <div class="cat-scroll" id="txCatChips">
-          ${cats.map((c) => `<button type="button" class="chip ${c.name === activeCat ? 'active' : ''}" data-cat="${escapeHtml(c.name)}">${catDotHtml(c.name, type)}${escapeHtml(c.name)}</button>`).join('')}
+        <div class="chip-group" id="txCatChips">
+          ${ordered.map((c) => `<button type="button" class="chip${c.name === activeCat ? ' active' : ''}" data-cat="${escapeHtml(c.name)}">${catDotHtml(c.name, type)}${escapeHtml(c.name)}</button>`).join('')}
         </div>
         <div class="sub-row hidden" id="txSubRow"><span class="sub-row__l">Qual?</span><div class="hscroll sub-row__chips" id="txSubChips"></div></div>
       </div>
@@ -108,11 +113,12 @@ export function openTransactionSheet(existing, forcedType, draft) {
         <div class="hscroll" id="txAccChips">${STATE.accounts.map((a) => accountChip(a, a.id === accId)).join('')}</div>
       </div>` : ''}
 
-      ${dateFieldHtml(dateVal).replace(` max="${todayISO()}"`, '')}
+      ${existing ? '' : '<div id="txSmart" aria-live="polite"></div>'}
 
-      ${existing ? noteFieldHtml(existing.note || '', NOTE_EG) + tagFieldHtml() : `<details class="kp-more">
-        <summary>Mais opções<span class="rec-sum" id="txMoreSum">${moreDefault}</span></summary>
+      ${existing ? dateFieldHtml(dateVal).replace(` max="${todayISO()}"`, '') + noteFieldHtml(existing.note || '', NOTE_EG) + tagFieldHtml() : `<details class="kp-more">
+        <summary>Mais detalhes<span class="rec-sum" id="txMoreSum">${dayWord(dateVal)} · ${moreDefault}</span></summary>
         <div class="stack">
+          ${dateFieldHtml(dateVal).replace(` max="${todayISO()}"`, '')}
           ${noteFieldHtml(d.note || '', NOTE_EG)}
           ${tagFieldHtml()}
           ${forPeople.length ? `<div class="field">
@@ -124,11 +130,11 @@ export function openTransactionSheet(existing, forcedType, draft) {
         </div>
       </details>`}
 
-      ${existing ? actionsBlock(existing) : '<div id="txSmart" aria-live="polite"></div>'}
+      ${existing ? actionsBlock(existing) : ''}
 
       <div class="sheet-actions">
         <button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : 'Guardar'}</button>
-        ${existing ? `<button type="button" class="btn btn-block btn-danger" data-action="delete-tx" data-id="${existing.id}">Eliminar</button>` : ''}
+        ${existing ? `<button type="button" class="btn btn-block btn-danger" data-action="delete-tx" data-id="${existing.id}">Apagar</button>` : ''}
       </div>
     </form>
   `);
@@ -138,16 +144,19 @@ export function openTransactionSheet(existing, forcedType, draft) {
   wireDate(form);
   const getAcc = multi ? singleChoice(body, '#txAccChips .chip', 'acc') : () => accId;
   const why = qs('#txCatWhy', body);
-  const catChips = () => qsa('#txCatChips .chip', body);
+  const catChips = () => qsa('#txCatChips .chip[data-cat]', body);
   const pickCat = (name, reason) => {
     const chip = catChips().find((c) => c.dataset.cat === name);
     if (!chip) return false;
+    chip.classList.remove('hidden');
     catChips().forEach((c) => c.classList.toggle('active', c === chip));
     why.textContent = reason;
     chip.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     drawSubs();
     return true;
   };
+
+  limitChips(qs('#txCatChips', body), 'Outra…');
 
   // Trocar o tipo reabre a folha, mas guarda o que já foi escrito.
   qsa('#txTypeSeg button', body).forEach((btn) => btn.addEventListener('click', () => {
@@ -263,7 +272,7 @@ export function openTransactionSheet(existing, forcedType, draft) {
   ['amount', 'description', 'date'].forEach((n) => form[n].addEventListener('input', refreshSmart));
   qsa('[data-quickdate]', body).forEach((c) => c.addEventListener('click', refreshSmart));
 
-  // O resumo de "Mais opções" diz o que já está escolhido lá dentro, para se ver com a secção fechada.
+  // O resumo de "Mais detalhes" diz o que já está escolhido lá dentro, para se ver com a secção fechada.
   const repeat = form.repeat;
   if (repeat) {
     const hint = qs('#txRepeatHint', body);
@@ -274,7 +283,7 @@ export function openTransactionSheet(existing, forcedType, draft) {
       const p = forId ? personById(forId) : null;
       const nTags = tagCtl.get().length;
       const parts = [p ? `para ${shortName(p.name)}` : '', repeat.checked ? `repete-se dia ${day}` : '', form.note.value.trim() ? 'com nota' : '', nTags ? (nTags === 1 ? `#${tagCtl.get()[0]}` : `${nTags} etiquetas`) : ''].filter(Boolean);
-      sum.textContent = parts.join(' · ') || moreDefault;
+      sum.textContent = `${dayWord(form.date.value || todayISO())} · ${parts.join(' · ') || moreDefault}`;
     };
     form.date.addEventListener('input', syncMore);
     qsa('[data-quickdate]', body).forEach((c) => c.addEventListener('click', syncMore));
@@ -409,18 +418,28 @@ export function openTransferSheet(existing = null, opts = {}) {
         <label>Entra em</label>
         <div class="hscroll" id="trTo">${chips(toId)}</div>
       </div>
-      ${noteFieldHtml(existing ? existing.note || '' : '', 'Ex: Levantamento no ATM')}
-      ${dateFieldHtml(existing ? existing.date : d.date || todayISO())}
+      ${existing ? noteFieldHtml(existing.note || '', 'Ex: Levantamento no ATM') + dateFieldHtml(existing.date) : `
+      <details class="kp-more"><summary>Mais detalhes<span class="rec-sum" id="trMoreSum"></span></summary><div class="stack">
+        ${dateFieldHtml(d.date || todayISO())}${noteFieldHtml('', 'Ex: Levantamento no ATM')}
+      </div></details>`}
       <p class="t-foot">Não conta como gasto: o dinheiro só muda de sítio.</p>
       <div class="sheet-actions">
         <button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : 'Transferir'}</button>
-        ${existing ? `<button type="button" class="btn btn-block btn-danger" data-action="delete-transfer" data-id="${existing.id}"${opts.from ? ` data-from="${opts.from}"` : ''}>Eliminar</button>` : ''}
+        ${existing ? `<button type="button" class="btn btn-block btn-danger" data-action="delete-transfer" data-id="${existing.id}"${opts.from ? ` data-from="${opts.from}"` : ''}>Apagar</button>` : ''}
       </div>
     </form>
   `);
   const form = body;
   fitAmountInput(form.amount);
   wireDate(form);
+  const trSum = qs('#trMoreSum', body);
+  if (trSum) {
+    const syncSum = () => { trSum.textContent = `${dayWord(form.date.value || todayISO())} · ${form.note.value.trim() ? 'com nota' : 'nota'}`; };
+    form.date.addEventListener('input', syncSum);
+    form.note.addEventListener('input', syncSum);
+    qsa('[data-quickdate]', body).forEach((c) => c.addEventListener('click', syncSum));
+    syncSum();
+  }
   const hint = qs('#trHint', body);
   let getFrom = () => fromId, getTo = () => toId;
   const update = () => {
@@ -474,6 +493,11 @@ export function openTransferSheet(existing = null, opts = {}) {
     showToast(existing ? 'Transferência atualizada' : 'Transferência registada');
   });
   openSheet(existing ? 'Entre contas' : 'Novo movimento', body);
+  // A conta escolhida fica sempre à vista, mesmo quando está no fim da fila.
+  qsa('#trFrom .chip.active, #trTo .chip.active', body).forEach((c) => {
+    const p = c.parentElement, cr = c.getBoundingClientRect(), pr = p.getBoundingClientRect();
+    if (cr.right > pr.right) p.scrollLeft += cr.left - pr.left - 16;
+  });
   if (!existing && !d.amount) setTimeout(() => form.amount.focus(), 120);
 }
 

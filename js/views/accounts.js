@@ -98,7 +98,7 @@ export function openAccountsSheet() {
               <div class="list-item__sub">${shortDate(tr.date)}</div>
             </div>
             <div class="list-item__amount">${tr.type === 'income' ? '+' : '−'}${formatKz(tr.amount)}</div>
-            <button type="button" class="icon-btn" data-action="delete-tx" data-from="accounts" data-id="${tr.id}" aria-label="Eliminar acerto">×</button>
+            <button type="button" class="icon-btn" data-action="delete-tx" data-from="accounts" data-id="${tr.id}" aria-label="Apagar acerto">×</button>
           </div>`;
           }
           const from = accountById(tr.fromId), to = accountById(tr.toId);
@@ -110,7 +110,7 @@ export function openAccountsSheet() {
               <div class="list-item__sub">${shortDate(tr.date)}${tr.note ? ' · ' + escapeHtml(tr.note) : ''}</div>
             </div>
             <div class="list-item__amount">${formatKz(tr.amount)}</div>
-            <button type="button" class="icon-btn" data-action="delete-transfer" data-from="accounts" data-id="${tr.id}" aria-label="Eliminar transferência">×</button>
+            <button type="button" class="icon-btn" data-action="delete-transfer" data-from="accounts" data-id="${tr.id}" aria-label="Apagar transferência">×</button>
           </div>`;
         }).join('')}
       </div>`));
@@ -127,7 +127,7 @@ export function openAccountSheet(existing) {
       <div class="acc-bal">
         <div class="acc-bal__txt"><span>Saldo hoje</span><b class="${bal < 0 ? 'is-bad' : ''}">${formatKz(bal)}</b>
           <small>${existing.checkedAt ? `${iconCheck}Conferido até ${shortDate(existing.checkedAt)}` : 'Ainda não conferido'}</small></div>
-        <button type="button" class="btn btn-sm btn-accent acc-bal__btn" data-action="tx-check" data-from="accounts" data-id="${existing.id}">Acertar saldo</button>
+        <button type="button" class="btn btn-sm acc-bal__btn" data-action="tx-check" data-from="accounts" data-id="${existing.id}">Acertar saldo</button>
       </div>` : ''}
       <div class="field">
         <label>Nome da conta</label>
@@ -151,14 +151,16 @@ export function openAccountSheet(existing) {
         <label>Saldo atual (Kz)</label>
         <input class="input" type="number" inputmode="decimal" step="0.01" name="opening" placeholder="0,00" value="">
       </div>`}
-      <div class="field">
-        <label>Cor</label>
+      <details class="kp-more">
+        <summary>Cor</summary>
         <div class="chip-group" id="accColorChips">
           ${CATEGORY_PALETTE.map((c) => `<button type="button" class="color-swatch ${(existing ? existing.color : CATEGORY_PALETTE[0]) === c ? 'active' : ''}" data-color="${c}" style="background:${colorVar(c)}" aria-label="Cor ${c.slice(1)}"></button>`).join('')}
         </div>
+      </details>
+      <div class="sheet-actions">
+        <button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : 'Adicionar conta'}</button>
+        ${existing ? `<button type="button" class="btn btn-danger btn-block" data-action="delete-account" data-id="${existing.id}">Apagar conta</button>` : ''}
       </div>
-      <button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : 'Adicionar conta'}</button>
-      ${existing ? `<button type="button" class="btn btn-danger btn-block" data-action="delete-account" data-id="${existing.id}">Eliminar conta</button>` : ''}
     </form>
   `);
   ['#accTypeChips .chip', '#accColorChips .color-swatch'].forEach((sel) => {
@@ -226,7 +228,7 @@ export function openAdjustInfoSheet(tx) {
       <div class="field hidden" id="adjCatF"><label>Em que categoria?</label><div class="hscroll" id="adjCats"></div></div>
       <div class="sheet-actions">
         <button type="submit" class="btn btn-accent btn-block">Guardar</button>
-        <button type="button" class="btn btn-block btn-danger" data-action="delete-tx" data-id="${tx.id}">Eliminar acerto</button>
+        <button type="button" class="btn btn-block btn-danger" data-action="delete-tx" data-id="${tx.id}">Apagar acerto</button>
       </div>
     </form>
   `);

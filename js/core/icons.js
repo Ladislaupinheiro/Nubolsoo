@@ -8,14 +8,12 @@ export const iconHome = icon('<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/
 
 export const iconSwap = icon('<path d="M7 4v13M7 17l-3-3M7 17l3-3"/><path d="M17 20V7M17 7l3 3M17 7l-3 3"/>');
 
-export const iconPie = icon('<path d="M21 12A9 9 0 1 1 12 3v9z"/>');
 
 
 
 
 export const iconTrend = icon('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>');
 
-export const iconChart = icon('<path d="M4 20V10M12 20V4M20 20v-7"/>');
 
 export const iconDownload = icon('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/>');
 
@@ -26,7 +24,6 @@ export const iconTrash = icon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>');
 export const iconChevronLeft = icon('<path d="M15 18l-6-6 6-6"/>');
 
 export const iconChevronRight = icon('<path d="M9 18l6-6-6-6"/>');
-export const iconMenu = icon('<path d="M4 7h16M4 12h16M4 17h16"/>');
 
 export const iconHash = icon('<path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18"/>');
 export const iconTag = icon('<path d="M20.59 13.41 11 3.83A2 2 0 0 0 9.59 3.24L4 3a1 1 0 0 0-1 1l.24 5.59a2 2 0 0 0 .59 1.41l9.58 9.59a2 2 0 0 0 2.83 0l4.35-4.35a2 2 0 0 0 0-2.83z"/><circle cx="7.5" cy="7.5" r="1.2" fill="currentColor" stroke="none"/>');
@@ -36,6 +33,8 @@ export const iconLock = icon('<rect x="4" y="10" width="16" height="10" rx="2"/>
 
 
 export const iconPlus = icon('<path d="M12 5v14M5 12h14"/>');
+export const iconUserPlus = icon('<circle cx="9" cy="7.5" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5M19 8v6M16 11h6"/>');
+export const iconPlan = icon('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/>');
 
 export const iconUser = icon('<circle cx="12" cy="8" r="4"/><path d="M4.5 20c0-4.1 3.4-7 7.5-7s7.5 2.9 7.5 7"/>');
 

@@ -1,12 +1,12 @@
 /* =========================================================
-   views/topbar.js — Cabeçalho com título grande (estilo iOS). Só o Início tem o avatar (perfil e definições)
-   e o menu ☰ (outros ecrãs); nos restantes ecrãs só há o título para trabalhar com foco; a ação principal fica no botão flutuante (fab.js).
-   Os ecrãs do menu e as páginas de detalhe têm ‹ voltar.
+   views/topbar.js — Cabeçalho com título grande (estilo iOS). Só o Início tem o avatar (à direita: abre os Ajustes);
+   nos restantes ecrãs só há o título para trabalhar com foco; a ação principal fica no botão flutuante (fab.js).
+   Os Ajustes e as páginas de detalhe têm ‹ voltar.
    ========================================================= */
 
 import { MENU_TABS, PAGE_META } from '../core/constants.js';
 import { escapeHtml } from '../core/dom.js';
-import { iconChevronLeft, iconMenu, iconSearch } from '../core/icons.js';
+import { iconChevronLeft, iconSearch, iconUserPlus } from '../core/icons.js';
 import { STATE, UI } from '../core/state.js';
 import { personById } from '../core/people.js';
 import { goalById, potById } from '../core/savings.js';
@@ -25,17 +25,17 @@ export function renderTopbar() {
     : UI.tab === 'futuro' && UI.goalId ? goalById(UI.goalId)
       : UI.tab === 'futuro' && UI.potId ? potById(UI.potId) : null;
   const searching = UI.tab === 'transacoes' && UI.txSearch;
-  const biCat = UI.tab === 'bi' && UI.biCat;
+  const biCat = UI.tab === 'analises' && UI.biCat;
   const budgetCat = UI.tab === 'orcamento' && UI.budgetCat;
-  const recRule = UI.tab === 'contas' && UI.recRule ? STATE.recurring.find((r) => r.id === UI.recRule) : null;
+  const recRule = UI.tab === 'recorrentes' && UI.recRule ? STATE.recurring.find((r) => r.id === UI.recRule) : null;
   const recName = recRule ? recRule.description || recRule.category : '';
   const meta = detail ? { title: escapeHtml(detail.name) } : searching ? { title: 'Pesquisa' } : biCat ? { title: escapeHtml(UI.biCat) } : budgetCat ? { title: escapeHtml(UI.budgetCat) } : recRule ? { title: escapeHtml(recName) } : PAGE_META[UI.tab] || PAGE_META.dashboard;
   const isHome = UI.tab === 'dashboard';
   const firstName = (profile.name || '').trim().split(/\s+/)[0];
   const title = isHome && firstName ? `Olá, ${firstName}` : meta.title;
-  // Esquerda: avatar no Início; ‹ voltar nas páginas de detalhe (→ lista) e nos ecrãs do menu (→ Início).
+  // Esquerda: ‹ voltar nas páginas de detalhe (→ lista) e nos Ajustes (→ Início).
   const lead = isHome
-    ? `<button type="button" class="topbar__avatar" data-action="open-settings" aria-label="Perfil e definições">${avatarHtml(profile.photo, profile.name, 'avatar--sm')}</button>`
+    ? ''
     : detail && UI.potId && detail.goalId && goalById(detail.goalId)
       // Aplicação ligada a uma meta: voltar leva à meta (de onde normalmente se chega).
       ? `<button type="button" class="topbar__back" data-action="open-goal" data-id="${detail.goalId}" aria-label="Voltar à meta">${iconChevronLeft}</button>`
@@ -67,7 +67,8 @@ export function renderTopbar() {
       </div>
       <div class="topbar__actions">
         ${UI.tab === 'transacoes' && !searching ? `<button type="button" class="topbar__eye" data-action="tx-search" aria-label="Pesquisar movimentos">${iconSearch}</button>` : ''}
-        ${isHome ? `<button type="button" class="topbar__menu" data-action="toggle-menu" aria-label="Menu" aria-haspopup="menu" aria-expanded="false">${iconMenu}</button>` : ''}
+        ${UI.tab === 'pessoas' && !detail && STATE.people.length ? `<button type="button" class="topbar__eye" data-action="pp-new-person" aria-label="Adicionar pessoa">${iconUserPlus}</button>` : ''}
+        ${isHome ? `<button type="button" class="topbar__avatar" data-action="nav" data-tab="ajustes" aria-label="Ajustes">${avatarHtml(profile.photo, profile.name, 'avatar--sm')}</button>` : ''}
       </div>
     </div>
   `;

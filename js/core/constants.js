@@ -4,7 +4,7 @@
 
 import { catIconSvg } from './cat-icons.js';
 import { COLOR_KEYS } from './colors.js';
-import { iconHome, iconPie, iconSwap, iconUsers } from './icons.js';
+import { iconHome, iconPlan, iconSwap, iconUsers } from './icons.js';
 
 /* ----------------------- Constantes ----------------------- */
 /* Poucas categorias, com significado claro: menos escolhas ao lançar e orçamentos que dá para manter. */
@@ -51,26 +51,29 @@ export const THEME_STORAGE_KEY = 'nubolso-theme';
 
 export const THEME_LABELS = { light: 'Claro', dark: 'Escuro', system: 'Automático' };
 
+/*
+ * A barra inferior segue os pilares do dinheiro. Movimentos e Plano têm dois níveis cada,
+ * escolhidos no topo do ecrã (`subs` dá o nome de cada nível, pela ordem de `tabs`).
+ */
 export const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Início', icon: iconHome },
-  { id: 'transacoes', label: 'Movimentos', icon: iconSwap },
-  { id: 'pessoas', label: 'Pessoas', icon: iconUsers },
-  { id: 'orcamento', label: 'Orçamento', icon: iconPie },
-  { id: 'futuro', label: 'Futuro', icon: catIconSvg('sprout') }
+  { id: 'dashboard', label: 'Início', icon: iconHome, tabs: ['dashboard'] },
+  { id: 'movimentos', label: 'Movimentos', icon: iconSwap, tabs: ['transacoes', 'analises'], subs: ['Lista', 'Análises'] },
+  { id: 'plano', label: 'Plano', icon: iconPlan, tabs: ['orcamento', 'recorrentes'], subs: ['Orçamento', 'Recorrentes'] },
+  { id: 'futuro', label: 'Futuro', icon: catIconSvg('sprout'), tabs: ['futuro'] },
+  { id: 'pessoas', label: 'Pessoas', icon: iconUsers, tabs: ['pessoas'] }
 ];
 
-/* Ecrãs do menu ☰ do Início (os que não cabem na barra inferior): têm ‹ voltar ao Início. */
-export const MENU_TABS = ['bi', 'contas'];
+/* Ecrãs fora da barra (os Ajustes, pelo avatar do Início): têm ‹ voltar ao Início. */
+export const MENU_TABS = ['ajustes'];
 
-/* Título de cada ecrã. A ação principal de cada um vive no botão flutuante (views/fab.js). */
+/* Título de cada ecrã. Os dois níveis de Movimentos e de Plano partilham o título. */
 export const PAGE_META = {
   dashboard: { title: 'Início' },
   transacoes: { title: 'Movimentos' },
-  orcamento: { title: 'Orçamento' },
-  bi: { title: 'Análises' },
-  contas: { title: 'Recorrentes' },
+  analises: { title: 'Movimentos' },
+  orcamento: { title: 'Plano' },
+  recorrentes: { title: 'Plano' },
   pessoas: { title: 'Pessoas' },
-  futuro: { title: 'Futuro' }
+  futuro: { title: 'Futuro' },
+  ajustes: { title: 'Ajustes' }
 };
-
-/* Sidebar de desktop: mostra mais itens de primeiro nível de uma vez, já que há espaço. */

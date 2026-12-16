@@ -61,7 +61,7 @@
       "name": "Recorrentes",
       "short_name": "Recorrentes",
       "description": "O que entra e sai todos os meses, e o que falta marcar",
-      "url": "./index.html#/contas",
+      "url": "./index.html#/recorrentes",
       "icons": [
         {
           "src": "./icons/icon-192.png",
@@ -74,7 +74,7 @@
       "name": "Análises",
       "short_name": "Análises",
       "description": "Ver como está a correr o mês e a evolução",
-      "url": "./index.html#/bi",
+      "url": "./index.html#/analises",
       "icons": [
         {
           "src": "./icons/icon-192.png",

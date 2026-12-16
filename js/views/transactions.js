@@ -13,9 +13,9 @@ import { tintStyle } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { accountBalance, accountById, allTags, catList, catSubs } from '../core/finance-selectors.js';
 import { currentMonthKey, daysInMonth, formatKz, formatNum, localISO, todayISO } from '../core/format.js';
-import { iconCalendar, iconCheck, iconChevronLeft, iconChevronRight, iconFilter, iconSwap } from '../core/icons.js';
+import { iconCheck, iconChevronLeft, iconChevronRight, iconFilter, iconSwap } from '../core/icons.js';
 import {
-  ENTRY_TYPES, accountSeries, balanceOn, barScale, billsDue, dailySpend, filterCount, habits, inMonth, ledger, matchFilter, norm,
+  ENTRY_TYPES, accountSeries, balanceOn, barScale, dailySpend, filterCount, habits, inMonth, ledger, matchFilter, norm,
   paceVsLastMonth, periodRange, searchLedger, searchSummary, subKey, totals, txEntry, withBalance
 } from '../core/ledger.js';
 import { personById, shortName } from '../core/people.js';
@@ -27,7 +27,8 @@ import { catDotHtml, emptyArtHtml } from '../ui/widgets.js';
 import { monthLineSvg, wireTips } from '../ui/viz.js';
 import { accountDotHtml } from './accounts.js';
 import { personAvatarHtml } from './people.js';
-import { plural, monthName, mon3 } from '../ui/text.js';
+import { catOrder, limitChips } from './form-parts.js';
+import { plural, ask, more, monthName, mon3 } from '../ui/text.js';
 
 const short = (iso) => `${Number(iso.slice(8, 10))} ${mon3(iso)}`;
 const pad = (n) => String(n).padStart(2, '0');
@@ -213,22 +214,21 @@ function dailyBars(entries, mKey) {
   const nowPct = todayIdx >= 3 && todayIdx <= n - 4 ? ((todayIdx + 0.5) / n) * 100 : null;
   const aria = `Gasto por dia em ${monthName(mKey).toLowerCase()}. Maior dia: ${days.indexOf(Math.max(...days)) + 1}, ${formatKz(Math.max(...days))}.`;
   return `
-    <h3 class="mv-q">Quanto gastaste por dia?</h3>
     ${cut.length ? `<p class="mv-cut">Passa do topo: ${cut.join('; ')}</p>` : ''}
     <div class="viz mv-bars" data-viz role="img" aria-label="${aria}">${bars}</div>
     <div class="mv-axis"><span>1 ${mon3(mKey)}</span>${nowPct !== null ? `<span class="mv-axis__now" style="left:${nowPct}%">hoje</span>` : ''}<span>${n}</span></div>`;
 }
 
-function paceNote(entries, mKey) {
+/** "Até dia 16 gastaste Kz 106.700 mais do que em novembro no mesmo dia." ('' se não há com que comparar) */
+function paceText(entries, mKey) {
   const p = paceVsLastMonth(entries, mKey);
   if (!p || (!p.now && !p.prev)) return '';
   const prev = monthName(p.prevKey).toLowerCase();
   const lead = p.partial ? `Até dia ${p.day} gastaste` : `Em ${monthName(mKey).toLowerCase()} gastaste`;
   const same = p.partial ? ' no mesmo dia' : '';
-  const text = Math.abs(p.diff) < 1
+  return Math.abs(p.diff) < 1
     ? `${lead} o mesmo que em ${prev}${same}.`
     : `${lead} <b>${formatKz(Math.abs(p.diff))} ${p.diff < 0 ? 'menos' : 'mais'}</b> do que em ${prev}${same}.`;
-  return `<p class="mv-note${p.diff < 0 ? ' mv-note--good' : ''}">${p.diff < 0 ? iconCheck : ''}<span>${text}</span></p>`;
 }
 
 /** Totais do mês até hoje (no mês atual) e, à parte, o que já está registado para depois de hoje. */
@@ -240,41 +240,39 @@ function monthSplit(entries, mKey) {
   return { t: totals(month.filter((e) => e.date <= today)), later: later.count ? later : null };
 }
 
-function laterNote(later, cash) {
+function laterText(later, cash) {
   if (!later) return '';
   const inn = cash ? later.cashIn : later.in, out = cash ? later.cashOut : later.out;
-  const bits = [inn ? `+${formatKz(inn)} a entrar` : '', out ? `${formatKz(out)} a sair` : ''].filter(Boolean);
-  return bits.length ? `<p class="mv-later">Já registado para depois de hoje: ${bits.join(' · ')}.</p>` : '';
+  const bits = [inn ? `entra ${formatKz(inn)}` : '', out ? `sai ${formatKz(out)}` : ''].filter(Boolean);
+  return bits.length ? `Depois de hoje, já registado: ${bits.join(' e ')}.` : '';
 }
 
+/** O mês numa resposta: quanto sobrou, o que entrou e saiu, e o gasto por dia num toque. */
 function summaryCard(entries, mKey) {
   const { t, later } = monthSplit(entries, mKey);
-  // A linha do mês (com pessoas): entrou − saiu = sobrou. O gráfico de baixo continua a ser o gasto por dia.
+  const cur = mKey === currentMonthKey(), future = mKey > currentMonthKey();
   const net = t.in - t.out;
+  const kz = formatKz(Math.abs(net));
+  const a = !t.in && !t.out ? (future ? 'Ainda nada registado para este mês.' : 'Ainda nada neste mês.')
+    : future ? (net >= 0 ? `Vão sobrar ${kz}.` : `Vão faltar ${kz}.`)
+    : net >= 0 ? `${cur ? 'Sobram' : 'Sobraram'} ${kz}.` : `Saiu mais ${kz} do que entrou.`;
+  const b = [t.in || t.out ? `Entrou <b>${formatNum(t.in)}</b> e saiu <b>${formatNum(t.out)}</b>.` : '', laterText(later, false)].filter(Boolean).join(' ');
   return `
-    <section class="card mv-sum" aria-label="Resumo do mês">
-      ${monthNav(mKey)}
-      <div class="mv-cols">
-        <div><span>Entrou</span><b class="pos">${formatNum(t.in)}</b></div>
-        <div><span>Saiu</span><b>${formatNum(t.out)}</b></div>
-        <div><span>${net >= 0 ? 'Sobrou' : 'Em falta'}</span><b class="${net < 0 ? 'neg' : ''}">${formatNum(Math.abs(net))}</b></div>
-      </div>
-      ${laterNote(later, false)}
-      ${t.spend > 0 ? dailyBars(entries, mKey) : ''}
-      ${paceNote(entries, mKey)}
+    ${monthNav(mKey)}
+    <section class="card" aria-label="Resumo do mês">
+      ${ask(cur ? `${monthName(mKey)}, até hoje` : monthHead(mKey), a, b)}
+      ${t.spend > 0 ? more('Quanto gastaste por dia?', 'data-action="tx-daily"') : ''}
     </section>`;
 }
 
-function billsRow(mKey) {
-  if (mKey !== currentMonthKey()) return '';
-  const b = billsDue(mKey);
-  if (!b.count) return '';
-  return `
-    <button type="button" class="card mv-due" data-action="nav" data-tab="contas">
-      <span class="mv-due__ic">${iconCalendar}</span>
-      <span class="mv-due__t"><b>${plural(b.count, 'conta', 'contas')} por pagar</b><small>Recorrentes deste mês</small></span>
-      <b class="mv-due__v">${formatKz(b.total)}</b>${iconChevronRight}
-    </button>`;
+/** O gasto por dia (folha): a comparação com o mês anterior e as barras. */
+export function openDailySheet() {
+  const mKey = UI.txMonth;
+  const all = ledger();
+  const pace = paceText(all, mKey);
+  const body = el(`<div class="stack">${pace ? `<p class="card__a">${pace}</p>` : ''}<div>${dailyBars(all, mKey)}</div></div>`);
+  openSheet('Quanto gastaste por dia?', body);
+  qsa('[data-viz]', body).forEach(wireTips);
 }
 
 /* ----------------------- Uma conta ----------------------- */
@@ -302,7 +300,7 @@ function accountCard(acc, entries, mKey, showMonth) {
     <section class="card mv-acc" aria-label="${escapeHtml(acc.name)}">
       <div class="mv-acc__top"><span>${escapeHtml(acc.name)} · saldo hoje</span>${acc.checkedAt ? `<span class="mv-badge">${iconCheck}Conferido a ${short(acc.checkedAt)}</span>` : ''}</div>
       <p class="mv-acc__bal${bal < 0 ? ' neg' : ''}"><span class="cur">Kz</span>${bal < 0 ? '−' : ''}${formatNum(Math.abs(bal))}</p>
-      ${ahead.length ? `<p class="mv-later">Com o que já registaste para depois de hoje, fica <b>${formatKz(accountBalance(acc.id))}</b>.</p>` : ''}
+      ${ahead.length ? `<p class="mv-later">Com o que já registaste para depois de hoje, fica com <b>${formatKz(accountBalance(acc.id))}</b>.</p>` : ''}
       ${month}
       <button type="button" class="btn btn-block mv-acc__check" data-action="tx-check" data-id="${acc.id}">${iconCheck}${CHECK_LABEL[acc.type] || CHECK_LABEL.bank}</button>
     </section>`;
@@ -356,7 +354,7 @@ export function renderTransactions(main) {
   main.appendChild(wrap);
 
   if (!STATE.transactions.length && !all.length) {
-    wrap.innerHTML = `<div class="empty card">${emptyArtHtml('receipt')}<p class="display">Ainda sem movimentos</p><p>Regista o que gastas e o que recebes. Toca em <b>Movimento</b> para começar.</p></div>`;
+    wrap.innerHTML = `<div class="empty card" data-first-use>${emptyArtHtml('receipt')}<p class="display">Ainda sem movimentos</p><p>Regista o que gastas e o que recebes; o resto o app faz.</p><button type="button" class="btn btn-accent" data-action="open-tx-sheet">Registar o primeiro</button></div>`;
     return;
   }
 
@@ -365,7 +363,7 @@ export function renderTransactions(main) {
   const filtered = filterCount(f) > 0;
   let html = accountChips();
   if (accId) html += accountCard(accountById(accId), all, mKey, f.period === 'month');
-  else if (f.period === 'month') html += summaryCard(all, mKey) + billsRow(mKey);
+  else if (f.period === 'month') html += summaryCard(all, mKey);
   html += filterRow(f);
   if (filtered) html += resultsBar(list, f, mKey);
 
@@ -498,7 +496,7 @@ export function openFilterSheet() {
         <div class="chip-group" id="fsTypes">${types.map(([k, l]) => `<button type="button" class="chip${toggle(d.types.includes(k))}" data-t="${k}">${l}</button>`).join('')}</div>
       </div>
       <div class="field"><label>Categoria <span class="opt" id="fsCatN"></span></label>
-        <div class="chip-group" id="fsCats">${cats.map((c) => `<button type="button" class="chip${toggle(d.cats.includes(c.name))}" data-c="${escapeHtml(c.name)}">${catDotHtml(c.name, c.type)}${escapeHtml(c.name)}</button>`).join('')}</div>
+        <div class="chip-group" id="fsCats">${catOrder(cats, null, d.cats).map((c) => `<button type="button" class="chip${toggle(d.cats.includes(c.name))}" data-c="${escapeHtml(c.name)}">${catDotHtml(c.name, c.type)}${escapeHtml(c.name)}</button>`).join('')}</div>
         <div class="stack mv-fs__subs" id="fsSubs"></div>
       </div>
       ${tagList.length ? `<div class="field"><label>Etiquetas <span class="opt">· basta uma</span></label>
@@ -519,6 +517,9 @@ export function openFilterSheet() {
         <button type="button" class="btn btn-block" id="fsClear">Limpar filtros</button>
       </div>
     </div>`);
+  limitChips(qs('#fsTypes', body));
+  limitChips(qs('#fsCats', body));
+  limitChips(qs('#fsTags', body));
   const field = (n) => qs(`[name="${n}"]`, body);
   const press = (b, on) => { b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); };
   const update = () => {

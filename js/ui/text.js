@@ -5,7 +5,7 @@
 
 import { MONTH_NAMES } from '../core/constants.js';
 import { formatKzCompact } from '../core/format.js';
-import { iconAlert, iconOver } from '../core/icons.js';
+import { iconAlert, iconChevronRight, iconOver } from '../core/icons.js';
 
 /** "1 dia" / "3 dias". */
 export const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -19,6 +19,15 @@ export const mon3 = (k) => monthLow(k).slice(0, 3);
 
 /** Valor curto, sem "Kz", para rótulos e gráficos: "1,52 M", "446,7 mil". */
 export const compact = (v) => formatKzCompact(v).replace('Kz ', '');
+
+/**
+ * O início de um cartão com a resposta primeiro: a pergunta (etiqueta pequena), a resposta numa frase
+ * e, opcional, uma frase de apoio.
+ */
+export const ask = (q, a, b = '') => `<p class="card__q">${q}</p><p class="card__a">${a}</p>${b ? `<p class="card__b">${b}</p>` : ''}`;
+
+/** O caminho para o detalhe, no fim do cartão ("Ver todas (11)", "Ver o mês"). */
+export const more = (label, attrs) => `<button type="button" class="link-more" ${attrs}>${label}${iconChevronRight}</button>`;
 
 /** O título de um cartão (a pergunta) e, opcional, a linha por baixo. */
 export const head = (q, sub = '') => `<div class="card-head card-head--stack"><h2>${q}</h2>${sub ? `<p class="card-head__sub">${sub}</p>` : ''}</div>`;

@@ -1,5 +1,5 @@
 /* =========================================================
-   views/theme-sheet.js — Folha de seleção de tema (Aparência), acedida a partir das definições.
+   views/theme-sheet.js — Folha de seleção de tema (Aparência), acedida a partir dos Ajustes.
    ========================================================= */
 
 import { el } from '../core/dom.js';

@@ -11,8 +11,7 @@
 
 import { SUPPORT_CAT } from '../core/constants.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
-import { netWorthToday } from '../core/analysis.js';
-import { formatKz, formatKzCompact, localISO, monthShortLabel, shortDate, todayISO } from '../core/format.js';
+import { formatKz, formatKzCompact, formatNum, localISO, monthShortLabel, shortDate, todayISO } from '../core/format.js';
 import {
   iconAlert, iconArrowIn, iconArrowOut, iconCheck, iconChevronRight, iconDoc, iconHeart, iconMessage, iconOver, iconPhone, iconPlus
 } from '../core/icons.js';
@@ -34,7 +33,7 @@ import { showToast } from '../ui/toast.js';
 import { divergingColumnsHtml, pctLabel, wireTips } from '../ui/viz.js';
 import { emptyArtHtml, fitAmountInput } from '../ui/widgets.js';
 import { accountChipsHtml, dateFieldHtml, photoPickerHtml, singleChoice, wireDate, wirePhoto } from './form-parts.js';
-import { plural } from '../ui/text.js';
+import { ask, listText, more, plural } from '../ui/text.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -69,139 +68,201 @@ export function renderPeople(main) {
 
   if (!STATE.people.length) {
     wrap.appendChild(el(`
-      <div class="empty card">${emptyArtHtml('handshake')}
+      <div class="empty card" data-first-use>${emptyArtHtml('handshake')}
         <p class="display">Ainda ninguém</p>
-        <p>Adiciona as pessoas com quem tens contas. Depois, na página de cada uma, registas o que emprestas, o que pedes e o que dás.</p>
+        <p>Junta quem te deve, a quem deves e quem apoias.</p>
         <button type="button" class="btn btn-accent" data-action="pp-new-person">${iconPlus}Adicionar pessoa</button>
       </div>`));
     return;
   }
 
-  wrap.appendChild(el(summaryHtml()));
-
+  // A escolha no topo filtra o ecrã todo: o resumo e a lista.
   const counts = peopleCounts();
   let filter = UI.peopleFilter || 'todos';
   if (filter !== 'todos' && !counts[filter]) filter = UI.peopleFilter = 'todos';
   if (counts.kilapes && counts.apoio) {
     const tab = (f, label) => `<button type="button" role="tab" aria-selected="${filter === f}" class="${filter === f ? 'active' : ''}" data-action="people-filter" data-f="${f}">${label} <span class="pp-count">${counts[f]}</span></button>`;
-    wrap.appendChild(el(`<div class="segmented pp-filter" role="tablist">${tab('todos', 'Todos')}${tab('kilapes', 'Kilapes')}${tab('apoio', 'Apoio')}</div>`));
+    wrap.appendChild(el(`<div class="segmented" role="tablist" aria-label="Mostrar">${tab('todos', 'Todas')}${tab('kilapes', 'Kilapes')}${tab('apoio', 'Apoio')}</div>`));
   }
-  const list = el('<section class="card pp-list" aria-label="Pessoas"></section>');
-  peopleRows(filter).forEach((r) => list.appendChild(el(rowHtml(r))));
-  wrap.appendChild(list);
-
-  const sup = supportCard();
-  if (sup) wrap.appendChild(sup);
+  wrap.appendChild(summaryCard(filter));
+  sectionsFor(filter).forEach((s) => wrap.appendChild(el(sectionHtml(s))));
 }
 
-/* ----------------------- Resumo ----------------------- */
-function summaryHtml() {
+/* ----------------------- Em resumo (carrossel: um assunto por slide) ----------------------- */
+
+/** Os slides de cada filtro: só os que têm alguma coisa para dizer. */
+function slidesFor(filter) {
   const s = peopleSummary();
   const year = supportYear();
-  const any = s.toMe || s.byMe;
-  const max = Math.max(s.toMe, s.byMe) || 1;
-  const row = (label, n, v, mine) => `
-    <div class="flow__row">
-      <div class="flow__top"><span>${label}${n ? ` <small>· ${plural(n, 'pessoa', 'pessoas')}</small>` : ''}</span><b class="${mine && v ? 'pos' : ''}">${formatKz(v)}</b></div>
-      <div class="flow__bar"><i class="flow__fill ${mine ? 'flow__fill--in' : 'flow__fill--out'}" style="width:${v ? Math.max(1.5, (v / max) * 100) : 0}%"></i></div>
-    </div>`;
-  const have = netWorthToday() + s.toMe;
-  const share = s.toMe > 0 && have > 0 ? (s.toMe / have) * 100 : 0;
-  const shareTxt = share < 1 ? 'menos de 1%' : `${Math.round(share)}%`;
-  const answer = s.toMe > 0
-    ? `<b>${formatKz(s.toMe)}</b> do teu dinheiro ${s.nToMe === 1 && s.toMe ? 'está' : 'estão'} com outras pessoas, ${shareTxt} do que tens.`
-    : s.byMe > 0 ? `Deves <b>${formatKz(s.byMe)}</b> e ninguém te deve.` : '';
-  const late = s.late;
-  const lateTxt = !late.length ? '' : late.length === 1
-    ? (late[0].balance > 0
-      ? `${escapeHtml(shortName(late[0].person.name))} devia ter pago há ${plural(-late[0].due.days, 'dia', 'dias')}.`
-      : `Devias ter pago a ${escapeHtml(shortName(late[0].person.name))} há ${plural(-late[0].due.days, 'dia', 'dias')}.`)
-    : `${late.slice(0, 2).map((x) => escapeHtml(shortName(x.person.name))).join(' e ')}${late.length > 2 ? ' e outros' : ''} já passaram do prazo.`;
-  const supportRow = year.total > 0 ? `
-      <div class="pp-divider"></div>
-      <button type="button" class="pp-sup" data-action="pp-scroll-support">
-        <span class="pp-sup__ic">${iconHeart}</span>
-        <span class="pp-sup__body"><span class="pp-sup__l">Apoiaste em ${currentYear()}</span><span class="pp-sup__v">${formatKz(year.total)}</span></span>
-        <span class="pp-sup__meta">${plural(year.people, 'pessoa', 'pessoas')}<br>${pctLabel(year.pct)} dos gastos</span>
-      </button>` : '';
-  return `
-    <section class="card pp-sum" aria-label="Resumo">
-      <div class="card-head"><h2>Como está o teu dinheiro com as pessoas?</h2></div>
-      ${any ? `<div class="flow">${row('Devem-te', s.nToMe, s.toMe, true)}${row('Deves', s.nByMe, s.byMe, false)}</div>
-      ${answer ? `<p class="pp-sum__txt">${answer}</p>` : ''}
-      ${lateTxt ? `<p class="pp-sum__late">${iconOver}<span><b>${plural(late.length, 'atrasado', 'atrasados')}.</b> ${lateTxt}</span></p>` : ''}`
-        : `<p class="pp-sum__txt"><span class="pp-ok">${iconCheck}</span>Ninguém te deve e não deves a ninguém.</p>`}
-      ${supportRow}
-    </section>`;
+  const yr = currentYear();
+  const lateToMe = s.late.filter((x) => x.balance > 0).length;
+  const lateByMe = s.late.filter((x) => x.balance < 0).length;
+  const slides = {};
+  if (s.toMe > 0) {
+    slides.dev = { label: 'Devem-te', value: `+${formatKz(s.toMe)}`, pos: true, line: plural(s.nToMe, 'pessoa', 'pessoas'), alert: lateToMe ? `${lateToMe} em atraso` : '' };
+  }
+  if (s.byMe > 0) {
+    const one = s.nByMe === 1 ? peopleRows('kilapes').find((r) => r.balance < 0) : null;
+    const line = one ? `${escapeHtml(shortName(one.person.name))}${one.due && one.due.nextDate ? `, até ${dayMonth(one.due.nextDate)}` : ''}` : `a ${plural(s.nByMe, 'pessoa', 'pessoas')}`;
+    slides.deves = { label: 'Deves', value: formatKz(s.byMe), line, alert: lateByMe ? `${lateByMe} em atraso` : '' };
+  }
+  // A próxima prestação combinada (a teu favor ou tua).
+  const next = peopleRows('kilapes').filter((r) => r.due && r.due.plan && r.due.days >= 0).sort((a, b) => a.due.days - b.due.days)[0];
+  if (next) {
+    const mine = next.balance > 0;
+    slides.prox = {
+      label: mine ? 'Próxima prestação a receber' : 'A tua próxima prestação', value: `${mine ? '+' : ''}${formatKz(next.due.plan.nextAmount)}`, pos: mine,
+      line: `${escapeHtml(shortName(next.person.name))}, ${whenText(next.due.nextDate)} · ${next.due.plan.covered} de ${next.due.plan.n}`
+    };
+  }
+  if (year.total > 0) {
+    slides.apoio = { label: `Apoiaste em ${yr}`, value: formatKz(year.total), line: `a ${plural(year.people, 'pessoa', 'pessoas')} · ${pctLabel(year.pct)} das tuas saídas` };
+    const nowM = Number(todayISO().slice(5, 7));
+    const month = supportByMonth(yr)[nowM - 1];
+    if (month > 0) {
+      const mKey = todayISO().slice(0, 7);
+      const who = [...new Set(supportTx().filter((t) => t.date.startsWith(mKey) && !t.forgiveId && t.personId).map((t) => personById(t.personId)).filter(Boolean).map((p) => shortName(p.name)))];
+      slides.mes = { label: 'Apoio este mês', value: formatKz(month), line: who.length ? escapeHtml(listText(who.slice(0, 2)) + (who.length > 2 ? ' e outras' : '')) : 'sem pessoa indicada' };
+    }
+    const top = topSupported(yr, 1)[0];
+    if (top && top.person) slides.mais = { label: 'Quem mais apoias', value: escapeHtml(shortName(top.name)), line: `${formatKz(top.value)} · ${pctLabel((top.value / year.total) * 100)} do teu apoio` };
+  }
+  const order = filter === 'kilapes' ? ['dev', 'deves', 'prox'] : filter === 'apoio' ? ['apoio', 'mes', 'mais'] : ['dev', 'deves', 'apoio', 'prox'];
+  const list = order.map((k) => slides[k]).filter(Boolean);
+  return list.length ? list : [{ label: 'Em aberto', value: 'Nada', line: 'Ninguém te deve e não deves a ninguém.' }];
 }
 
+function summaryCard(filter) {
+  const slides = slidesFor(filter);
+  const card = el(`
+    <section class="card pp-res" aria-label="Em resumo">
+      <div class="pp-res__top"><p class="card__q">Em resumo</p>
+        ${slides.length > 1 ? `<div class="pp-dots" aria-hidden="true">${slides.map((_, i) => `<span class="${i === 0 ? 'on' : ''}"></span>`).join('')}</div>` : ''}
+      </div>
+      <div class="pp-car" role="region" aria-label="Resumo${slides.length > 1 ? ': desliza para ver mais' : ''}" tabindex="0">
+        ${slides.map((s) => `
+          <div class="pp-slide">
+            <span class="card__q">${s.label}</span>
+            <b class="pp-slide__v${s.pos ? ' t-pos' : ''}">${s.value}</b>
+            <span class="pp-slide__l">${s.line}${s.alert ? ` · <span class="pp-late">${iconOver}${s.alert}</span>` : ''}</span>
+          </div>`).join('')}
+      </div>
+    </section>`);
+  // Os pontos seguem o slide à vista.
+  const car = qs('.pp-car', card);
+  const dots = qsa('.pp-dots span', card);
+  if (dots.length) car.addEventListener('scroll', () => {
+    const i = Math.round(car.scrollLeft / car.clientWidth);
+    dots.forEach((d, j) => d.classList.toggle('on', j === i));
+  }, { passive: true });
+  return card;
+}
+
+/* ----------------------- A lista, por grupos ----------------------- */
+
+const isLate = (r) => r.kilape && r.due && r.due.days < 0;
+
+/** Os grupos de cada filtro: { title, total, rows, tone, more }. Em "Todas", cada grupo mostra até 3. */
+function sectionsFor(filter) {
+  const rows = peopleRows(filter);
+  const sum = (xs, f) => xs.reduce((t, r) => t + f(r), 0);
+  if (filter === 'kilapes') {
+    const toMe = rows.filter((r) => r.balance > 0), byMe = rows.filter((r) => r.balance < 0);
+    return [
+      { title: 'Devem-te', total: `+${formatNum(sum(toMe, (r) => r.balance))}`, rows: toMe },
+      { title: 'Deves', total: formatNum(sum(byMe, (r) => -r.balance)), rows: byMe }
+    ].filter((s) => s.rows.length);
+  }
+  if (filter === 'apoio') {
+    return [{ title: `Em ${currentYear()}`, total: formatNum(supportYear().total), rows, link: more('Ver o apoio mês a mês', 'data-action="pp-support"') }];
+  }
+  const late = rows.filter(isLate);
+  const kil = rows.filter((r) => r.kilape && !isLate(r));
+  const sup = rows.filter((r) => !r.kilape && r.apoio);
+  const rest = rows.filter((r) => !r.kilape && !r.apoio);
+  const cut = (xs, f, label) => ({ rows: xs.slice(0, 3), link: xs.length > 3 ? more(`Ver ${label} ${xs.length}`, `data-action="people-filter" data-f="${f}"`) : '' });
+  return [
+    { title: 'Em atraso', tone: 'bad', rows: late },
+    { title: 'Kilapes', total: kil.length > 1 ? String(kil.length) : '', ...cut(kil, 'kilapes', 'os') },
+    { title: 'Apoio', total: sup.length > 1 ? String(sup.length) : '', ...cut(sup, 'apoio', 'as') },
+    { title: 'Sem nada em aberto', rows: rest }
+  ].filter((s) => s.rows.length);
+}
+
+const sectionHtml = (s) => `
+  <section class="pp-sec" aria-label="${s.title}">
+    <div class="pp-sec__head"><span class="card__q${s.tone === 'bad' ? ' t-neg' : ''}">${s.tone === 'bad' ? iconOver : ''}${s.title}</span>${s.total ? `<span class="card__q">${s.total}</span>` : ''}</div>
+    <div class="card pp-list">${s.rows.map((r) => rowHtml(r, s.tone === 'bad')).join('')}</div>
+    ${s.link || ''}
+  </section>`;
+
 /* ----------------------- Linha da pessoa ----------------------- */
-function rowHtml(r) {
+function rowHtml(r, inLate = false) {
   const { person: p, balance, due, support, rule } = r;
-  let sub = '', value = '', small = '', cls = '';
+  let sub = '', value = '', small = '', cls = '', action = '';
   if (r.kilape) {
     const owes = balance > 0;
-    const who = owes ? 'deve-te' : 'deves-lhe';
-    if (due && due.status === 'late') {
-      sub = `<span class="pp-late">${iconOver}atrasado ${plural(-due.days, 'dia', 'dias')}</span> · ${who}`;
+    if (isLate(r)) {
+      // Em atraso: a ação está logo ali (Recebi/Paguei), com o valor na linha de baixo.
+      // No grupo "Em atraso" o título já o diz: basta há quanto tempo.
+      sub = `${formatNum(Math.abs(balance))} · <span class="pp-late">${iconOver}${inLate ? `há ${plural(-due.days, 'dia', 'dias')}` : 'em atraso'}</span>`;
+      action = `<button type="button" class="btn-soft" data-action="pp-settle" data-id="${p.id}">${owes ? 'Recebi' : 'Paguei'}</button>`;
     } else if (due && due.plan) {
-      sub = `${owes ? 'Prestação' : 'A tua prestação'} ${whenText(due.nextDate)} · ${due.plan.covered} de ${due.plan.n} pagas`;
+      sub = `${owes ? 'Prestação' : 'A tua prestação'} ${whenText(due.nextDate)} · ${due.plan.covered} de ${due.plan.n}`;
     } else if (due) {
-      sub = `${cap(who)} · ${dueText(due.days, due.nextDate)}`;
+      sub = `${owes ? 'Deve-te' : 'Deves'} · ${dueText(due.days, due.nextDate)}`;
     } else {
-      sub = `${cap(who)} · sem prazo`;
+      sub = `${owes ? 'Deve-te' : 'Deves'} · sem prazo`;
     }
-    value = formatKz(Math.abs(balance));
+    value = `${owes ? '+' : ''}${formatNum(Math.abs(balance))}`;
     cls = owes ? ' t-pos' : '';
   } else if (r.apoio) {
     sub = rule
       ? `Apoio ${rule.frequency === 'weekly' ? 'todas as semanas' : `todos os meses · dia ${Number(rule.startDate.slice(8, 10))}`}`
       : support.last ? `${escapeHtml(support.last.description || 'Apoio')} · ${agoText(support.last.date)}` : 'Apoio';
-    value = formatKz(support.year || support.total);
-    small = support.year ? `apoiaste em ${currentYear()}` : 'apoiaste ao todo';
+    value = formatNum(support.year || support.total);
+    small = support.year ? `em ${currentYear()}` : 'ao todo';
   } else {
     const since = settledSince(p.id);
     sub = since ? `Quites desde ${agoText(since).replace(/^(em|a|há) /, '')}` : 'Sem registos';
-    if (since) { value = 'Quites'; cls = ' pp-row__v--muted'; }
   }
   return `
-    <button type="button" class="pp-row" data-action="open-person" data-id="${p.id}">
+    <div class="pp-row" role="button" tabindex="0" data-action="open-person" data-id="${p.id}">
       ${personAvatarHtml(p)}
       <span class="pp-row__body"><span class="pp-row__name">${escapeHtml(p.name)}</span><span class="pp-row__sub">${sub}</span></span>
-      ${value ? `<span class="pp-row__v${cls}">${value}${small ? `<small>${small}</small>` : ''}</span>` : ''}
-    </button>`;
+      ${action || (value ? `<span class="pp-row__v${cls}">${value}${small ? `<small>${small}</small>` : ''}</span>` : '')}
+    </div>`;
 }
 
-/* ----------------------- Quanto já apoiaste? ----------------------- */
-function supportCard() {
-  if (!supportTx().length) return null;
+/* ----------------------- O apoio mês a mês (folha) ----------------------- */
+export function openSupportSheet() {
   const year = currentYear();
   const total = supportYear(year).total;
-  const card = el(`<section class="card pp-apoio" id="ppApoio" aria-label="Apoio"><div class="card-head"><h2>Quanto já apoiaste?</h2><span class="t-foot">${year}</span></div></section>`);
+  const body = el('<div class="stack pp-apoio"></div>');
   if (!total) {
-    card.appendChild(el(`<p class="pp-sum__txt">Em ${year} ainda não registaste apoio. Ao todo, já deste <b>${formatKz(supportTx().reduce((s, t) => s + t.amount, 0))}</b>.</p>`));
-    return card;
+    body.appendChild(el(`<p class="card__b">Em ${year} ainda não registaste apoio. Ao todo, já deste <b>${formatKz(supportTx().reduce((s, t) => s + t.amount, 0))}</b>.</p>`));
+    openSheet(`Apoio em ${year}`, body);
+    return;
   }
   const nowM = Number(todayISO().slice(5, 7));
   const byMonth = supportByMonth(year).slice(0, nowM);
+  const peak = byMonth.reduce((b, v, i) => (v > byMonth[b] ? i : b), 0);
+  const purposes = supportPurposes(`${year}-${String(peak + 1).padStart(2, '0')}`);
+  const peakTxt = byMonth.filter((v) => v > 0).length > 1
+    ? `${cap(monthYear(`${year}-${String(peak + 1).padStart(2, '0')}-01`).split(' de ')[0])} foi o mês com mais apoio${purposes.length ? `: ${escapeHtml(purposes.join(' e '))}` : ''}.`
+    : '';
+  body.appendChild(el(`<div>${ask('Quanto apoias por mês?', `Em média ${formatKz(Math.round(total / nowM))}.`, peakTxt)}</div>`));
   const rows = byMonth.map((v, i) => ({
     label: MONTHS_1[i], value: v, current: i === nowM - 1,
     tip: `${monthShortLabel(`${year}-${String(i + 1).padStart(2, '0')}`)}: ${formatKz(v)}`
   }));
-  card.appendChild(el(`<div class="pp-viz">${divergingColumnsHtml(rows, (v) => formatKzCompact(v).replace('Kz ', ''))}</div>`));
-  const peak = byMonth.reduce((b, v, i) => (v > byMonth[b] ? i : b), 0);
-  const purposes = supportPurposes(`${year}-${String(peak + 1).padStart(2, '0')}`);
-  const peakTxt = byMonth.filter((v) => v > 0).length > 1
-    ? ` ${cap(monthYear(`${year}-${String(peak + 1).padStart(2, '0')}-01`).split(' de ')[0])} foi o mês com mais apoio${purposes.length ? `: ${escapeHtml(purposes.join(' e '))}` : ''}.`
-    : '';
-  card.appendChild(el(`<p class="pp-sum__txt">Em média <b>${formatKz(Math.round(total / nowM))} por mês</b>.${peakTxt}</p>`));
+  body.appendChild(el(`<div class="pp-viz">${divergingColumnsHtml(rows, (v) => formatKzCompact(v).replace('Kz ', ''))}</div>`));
   const top = topSupported(year);
   if (top.length) {
     const max = Math.max(...top.map((t) => t.value)) || 1;
-    card.appendChild(el(`
+    body.appendChild(el(`
       <div class="pp-top">
-        <div class="pp-divider"></div>
-        <h3>Quem mais apoiaste</h3>
+        <p class="card__q">Quem mais apoiaste</p>
         ${top.map((t) => `
           <div class="flow__row">
             <div class="flow__top"><span>${escapeHtml(t.name)}</span><b>${formatKz(t.value)} <small>${pctLabel((t.value / total) * 100)}</small></b></div>
@@ -209,8 +270,8 @@ function supportCard() {
           </div>`).join('')}
       </div>`));
   }
-  wireTips(qs('[data-viz]', card));
-  return card;
+  openSheet(`Apoio em ${year}`, body);
+  wireTips(qs('[data-viz]', body));
 }
 
 /* ======================= Página da pessoa ======================= */
@@ -250,7 +311,7 @@ function renderPerson(main, p) {
 
   if (loans.length) wrap.appendChild(el(onTimeHtml(loans)));
 
-  // Tudo o que se faz com a pessoa começa aqui: três ações fixas e uma quarta conforme o momento.
+  // Tudo o que se faz com a pessoa começa aqui: acertar (se há saldo), três ações fixas e uma conforme o momento.
   const reg = (kind) => `data-action="pp-register" data-kind="${kind}" data-person-id="${p.id}"`;
   const hasEntries = entriesFor(p.id).length > 0;
   const phone = (p.phone || '').replace(/[^\d+]/g, '');
@@ -258,7 +319,8 @@ function renderPerson(main, p) {
   const fourth = owes ? btn(`data-action="pp-remind" data-id="${p.id}"`, iconMessage, 'Lembrar')
     : hasEntries ? btn(`data-action="pp-statement" data-id="${p.id}"`, iconDoc, 'Extrato')
       : phone ? `<a class="pp-act" href="tel:${phone}"><span class="pp-act__ic">${iconPhone}</span>Ligar</a>` : '';
-  wrap.appendChild(el(`<div class="pp-acts">${btn(reg('lend'), iconArrowOut, 'Emprestar')}${btn(reg('borrow'), iconArrowIn, 'Pedir')}${btn(reg('support'), iconHeart, 'Apoiar', ' pp-act__ic--sup')}${fourth}</div>`));
+  const settle = bal !== 0 ? btn(`data-action="pp-settle" data-id="${p.id}"`, owes ? iconArrowIn : iconArrowOut, owes ? 'Recebi' : 'Paguei', ' pp-act__ic--main') : '';
+  wrap.appendChild(el(`<div class="pp-acts">${settle}${btn(reg('lend'), iconArrowOut, 'Emprestar')}${btn(reg('borrow'), iconArrowIn, 'Pedir')}${btn(reg('support'), iconHeart, 'Apoiar', ' pp-act__ic--sup')}${fourth}</div>`));
 
   wrap.appendChild(timelineCard(p, bal));
 
@@ -275,7 +337,7 @@ function renderPerson(main, p) {
         <span class="menu-row__label">Enviar extrato<span>Tudo o que houve entre vocês, para partilhar</span></span>${iconChevronRight}
       </button>` : ''}
       <button type="button" class="menu-row" data-action="delete-person" data-id="${p.id}">
-        <span class="menu-row__label t-neg">Eliminar ${first}</span>
+        <span class="menu-row__label t-neg">Apagar ${first}</span>
       </button>
     </div>`));
 }
@@ -580,7 +642,7 @@ export function openRegisterSheet(opts = {}) {
         <p class="pp-note pp-note--sup">${iconHeart}<span id="ppSupNote"></span></p>
       </div>
       <details class="kp-more">
-        <summary>Mais opções<span class="rec-sum" id="ppSum"></span></summary>
+        <summary>Mais detalhes<span class="rec-sum" id="ppSum"></span></summary>
         <div class="stack">
           <div class="field" id="ppAccField">
             <label id="ppAccLabel"></label>
@@ -738,8 +800,8 @@ export function openSettleSheet(personId) {
       </div>` : ''}
       ${dateFieldHtml(todayISO())}
       <p class="pp-note pp-note--pos" id="ppResult"></p>
-      <div class="sheet-actions"><button type="submit" class="btn btn-accent btn-block">${owes ? 'Registar recebimento' : 'Registar pagamento'}</button></div>
-      ${owes ? `<div class="pp-forgive"><span>Não vai conseguir pagar o resto?</span><button type="button" class="pp-forgive__btn" data-action="pp-forgive" data-id="${p.id}">${iconHeart}Perdoar</button></div>` : ''}
+      <div class="sheet-actions"><button type="submit" class="btn btn-accent btn-block">${owes ? 'Registar recebimento' : 'Registar pagamento'}</button>
+      ${owes ? `<div class="pp-forgive"><span>Não vai conseguir pagar o resto?</span><button type="button" class="pp-forgive__btn" data-action="pp-forgive" data-id="${p.id}">${iconHeart}Perdoar</button></div>` : ''}</div>
     </form>`);
   const form = body;
   fitAmountInput(form.amount);
@@ -947,14 +1009,14 @@ export function openEntrySheet(entryId) {
     <form class="stack" id="ppEntry">
       <p class="t-sub center">${ENTRY_LABEL[k.kind]}${p ? ` · ${escapeHtml(p.name)}` : ''}</p>
       <div class="amount-field"><span class="cur">Kz</span><input type="number" inputmode="decimal" step="0.01" min="0" name="amount" value="${k.amount}" required aria-label="Valor em kwanzas"></div>
-      ${k.kind === 'forgive' ? `<p class="pp-note pp-note--sup">${iconHeart}<span>Está também em Movimentos, como despesa em ${SUPPORT_CAT}. Mudar ou eliminar aqui muda os dois.</span></p>` : ''}
+      ${k.kind === 'forgive' ? `<p class="pp-note pp-note--sup">${iconHeart}<span>Está também em Movimentos, como despesa em ${SUPPORT_CAT}. Mudar ou apagar aqui muda os dois.</span></p>` : ''}
       ${loan ? `<button type="button" class="menu-row pp-terms-row" data-action="loan-terms" data-id="${k.id}"><span class="menu-row__label">Prazo<span>${terms || 'Sem prazo combinado'}</span></span>${iconChevronRight}</button>` : ''}
       ${STATE.accounts.length && k.kind !== 'forgive' ? `<div class="field"><label>Conta</label><div class="hscroll" id="ppAcc">${accountChipsHtml(k.accountId || '', 'Nenhuma')}</div></div>` : ''}
       ${dateFieldHtml(k.date)}
       <div class="field"><label>Nota <span class="opt">(opcional)</span></label><input class="input" type="text" name="note" maxlength="60" value="${escapeHtml(k.note || '')}"></div>
       <div class="sheet-actions">
         <button type="submit" class="btn btn-accent btn-block">Guardar</button>
-        <button type="button" class="btn btn-danger btn-block" id="ppEntryDel">Eliminar</button>
+        <button type="button" class="btn btn-danger btn-block" id="ppEntryDel">Apagar</button>
       </div>
     </form>`);
   const form = body;
@@ -974,10 +1036,10 @@ export function openEntrySheet(entryId) {
   });
   qs('#ppEntryDel', form).addEventListener('click', async () => {
     const detail = k.kind === 'forgive' ? 'A despesa de apoio ligada também sai, e a pessoa volta a dever este valor.' : 'Não dá para desfazer.';
-    if (!(await askConfirm(`Eliminar “${ENTRY_LABEL[k.kind]} ${formatKz(k.amount)}”?`, 'Eliminar', true, detail))) return;
+    if (!(await askConfirm(`Apagar “${ENTRY_LABEL[k.kind]} ${formatKz(k.amount)}”?`, 'Apagar', true, detail))) return;
     await DB.delete('kilapes', k.id);
     if (linkedTx) await DB.delete('transactions', linkedTx.id);
-    await done('Registo eliminado');
+    await done('Registo apagado');
   });
   openSheet('Registo', body);
 }
@@ -1013,7 +1075,7 @@ export function openLoanTermsSheet(entryId) {
 
 /* ======================= Contacto ======================= */
 
-const RELATIONS = ['Família', 'Amigo', 'Amiga', 'Colega', 'Vizinho', 'Cliente'];
+const RELATIONS = ['Família', 'Amizade', 'Trabalho', 'Vizinhança', 'Cliente'];
 
 /** Folha da pessoa: sem `personId` cria uma nova (e abre a página dela); com `personId` edita. */
 export function openPersonEditSheet(personId) {
@@ -1024,12 +1086,14 @@ export function openPersonEditSheet(personId) {
     <form class="stack" id="ppPerson">
       ${photoPickerHtml(p.photo, p.name)}
       <div class="field"><label>Nome</label><input class="input" type="text" name="name" value="${escapeHtml(p.name)}" maxlength="30" placeholder="Ex: Ana Kiala" autocomplete="off" required></div>
-      <div class="field"><label>Relação <span class="opt">(opcional)</span></label>
+      <details class="kp-more"${creating ? '' : ' open'}><summary>Mais detalhes<span class="rec-sum">relação · telefone · nota</span></summary><div class="stack">
+      <div class="field"><label>Relação</label>
         <div class="chip-group" id="ppRel">${RELATIONS.map((r) => `<button type="button" class="chip${(p.relation || '') === r ? ' active' : ''}" data-rel="${r}">${r}</button>`).join('')}</div>
         <input class="input" type="text" name="relation" value="${escapeHtml(p.relation || '')}" maxlength="30" placeholder="Ex: prima, padrinho, vizinha do 3.º">
       </div>
-      <div class="field"><label>Telefone <span class="opt">(para lembrar no WhatsApp)</span></label><input class="input" type="tel" name="phone" value="${escapeHtml(p.phone || '')}" placeholder="Ex: 923 456 789"></div>
-      <div class="field"><label>Nota <span class="opt">(opcional)</span></label><input class="input" type="text" name="note" value="${escapeHtml(p.note || '')}" maxlength="80"></div>
+      <div class="field"><label>Telefone <span class="opt">· para lembrar no WhatsApp</span></label><input class="input" type="tel" name="phone" value="${escapeHtml(p.phone || '')}" placeholder="Ex: 923 456 789"></div>
+      <div class="field"><label>Nota</label><input class="input" type="text" name="note" value="${escapeHtml(p.note || '')}" maxlength="80"></div>
+      </div></details>
       <div class="sheet-actions"><button type="submit" class="btn btn-accent btn-block">${creating ? 'Adicionar' : 'Guardar'}</button></div>
     </form>`);
   const form = body;
@@ -1070,7 +1134,7 @@ export async function deletePerson(personId) {
     entries.length ? `Os ${plural(entries.length, 'registo', 'registos')} de kilapes saem, e os saldos das contas voltam ao que eram.` : '',
     support.length ? `O apoio (${formatKz(support.reduce((s, t) => s + t.amount, 0))}) fica nos movimentos, sem o nome.` : ''
   ].filter(Boolean).join(' ');
-  if (!(await askConfirm(`Eliminar ${escapeHtml(p.name)}?`, 'Eliminar', true, parts))) return;
+  if (!(await askConfirm(`Apagar ${escapeHtml(p.name)}?`, 'Apagar', true, parts))) return;
   for (const k of entries) {
     await DB.delete('kilapes', k.id);
     if (k.txId) await DB.delete('transactions', k.txId);
@@ -1082,6 +1146,6 @@ export async function deletePerson(personId) {
   UI.personId = null;
   history.replaceState(null, '', '#/pessoas');
   render();
-  showToast(`${shortName(p.name)} eliminado(a)`);
+  showToast(`Pessoa apagada: ${shortName(p.name)}`);
 }
 
