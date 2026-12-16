@@ -86,7 +86,7 @@ export function openPinFormSheet(mode) {
 
     if (needsCurrent) {
       const currentHash = await hashPin(f.current.value, STATE.security.pinSalt);
-      if (currentHash !== STATE.security.pinHash) { showToast('PIN atual incorreto', 'warn'); return; }
+      if (currentHash !== STATE.security.pinHash) { showToast('Não é este o PIN atual', 'warn'); return; }
     }
     if (mode === 'disable') {
       await DB.delete('settings', 'security');
@@ -95,8 +95,8 @@ export function openPinFormSheet(mode) {
       showToast('Bloqueio desativado');
       return;
     }
-    if (!new RegExp(`^\\d{${len}}$`).test(f.pin1.value)) { showToast(`O PIN deve ter ${len} dígitos`, 'warn'); return; }
-    if (f.pin1.value !== f.pin2.value) { showToast('Os PINs não coincidem', 'warn'); return; }
+    if (!new RegExp(`^\\d{${len}}$`).test(f.pin1.value)) { showToast(`O PIN tem ${len} dígitos`, 'warn'); return; }
+    if (f.pin1.value !== f.pin2.value) { showToast('Os dois PINs são diferentes', 'warn'); return; }
 
     const salt = randomSalt();
     const hash = await hashPin(f.pin1.value, salt);
@@ -153,7 +153,7 @@ export function showLockScreen() {
         <h1 class="display">${first ? `Olá, ${escapeHtml(first)}` : 'Nubolso'}</h1>
         <p class="lock-screen__sub" id="lockSub">Introduz o teu PIN</p>
         <div class="lock-dots" id="lockDots" aria-hidden="true">${'<span></span>'.repeat(len)}</div>
-        <p class="lock-screen__error" id="lockError" role="alert">${iconOver}PIN errado. Tenta outra vez.</p>
+        <p class="lock-screen__error" id="lockError" role="alert">${iconOver}Não é este o PIN. Tenta outra vez.</p>
         <div class="keypad" id="lockKeypad">
           ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" data-key="${n}">${n}</button>`).join('')}
           <span></span>

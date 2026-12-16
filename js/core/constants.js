@@ -39,7 +39,7 @@ export const ADJUST_CAT = 'Acerto de saldo';
 export const adjustTx = (id, accountId, diff, date) => ({ id, type: diff > 0 ? 'income' : 'expense', amount: Math.abs(diff), category: ADJUST_CAT, description: '', date, accountId, kind: 'adjust' });
 
 /** Gasto ou receita que aconteceu mas não foi registado (descoberto ao conferir): conta como os outros, em Outros. */
-export const UNRECORDED = { expense: 'Gasto sem registo', income: 'Receita sem registo' };
+export const UNRECORDED = { expense: 'Gasto que faltava', income: 'Entrada que faltava' };
 
 /** Categoria do apoio a pessoas (dinheiro dado, não emprestado): despesa como as outras, ligada à pessoa (personId). */
 export const SUPPORT_CAT = 'Apoio a pessoas';

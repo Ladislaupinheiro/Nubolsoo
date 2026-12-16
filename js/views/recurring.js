@@ -70,8 +70,8 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
   const body = el(`
     <form class="stack" id="recForm">
       <div class="segmented" id="recTypeSeg">
-        <button type="button" class="${income ? 'active income' : ''}" data-type="income">Receita</button>
-        <button type="button" class="${!income ? 'active expense' : ''}" data-type="expense">Despesa</button>
+        <button type="button" class="${!income ? 'active expense' : ''}" data-type="expense">Saída</button>
+        <button type="button" class="${income ? 'active income' : ''}" data-type="income">Entrada</button>
       </div>
       <div class="amount-field ${type}">
         <span class="cur">Kz</span>
@@ -101,7 +101,7 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
   const hint = () => {
     const isAutoNow = qs('#recModeSeg button.active', body).dataset.auto === '1';
     qs('#recModeHint', body).textContent = isAutoNow
-      ? 'O movimento é criado sozinho na data, e a app avisa-te quando o fizer.'
+      ? 'O movimento é criado sozinho na data, e o app avisa-te quando o fizer.'
       : `Aparece em Recorrentes como “por ${income ? 'receber' : 'pagar'}” e só vira movimento quando tocares em ${income ? 'Recebi' : 'Paguei'}. Sem digitar nada.`;
   };
   // Resumo das opções escondidas, sempre à vista: nada fica decidido sem se ver.
@@ -169,7 +169,7 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
     e.preventDefault();
     const f = e.target;
     const amount = parseFloat(f.amount.value);
-    if (!amount || amount <= 0) { showToast('Indica um valor válido', 'warn'); return; }
+    if (!amount || amount <= 0) { showToast('Indica o valor', 'warn'); return; }
     if (f.end.value && f.end.value < f.start.value) { showToast('A data final é anterior ao início', 'warn'); return; }
     const chip = qs('#recCatChips .chip.active', body);
     const c = collect();
@@ -199,7 +199,7 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
     const created = await processRecurring();
     closeSheet();
     render();
-    showToast(created.length ? autoPostedText(created) : (existing ? 'Atualizado' : 'Adicionado'));
+    showToast(created.length ? autoPostedText(created) : (existing ? 'Recorrente atualizada' : 'Recorrente adicionada'));
   });
 
   openSheet(existing ? 'Editar recorrente' : 'Nova recorrente', body);
@@ -223,11 +223,11 @@ export function openSettleOccurrenceSheet(rule, date) {
   body.addEventListener('submit', async (e) => {
     e.preventDefault();
     const amount = parseFloat(body.amount.value);
-    if (!amount || amount <= 0) { showToast('Indica um valor válido', 'warn'); return; }
+    if (!amount || amount <= 0) { showToast('Indica o valor', 'warn'); return; }
     await settleOccurrence(rule.id, date, amount);
     closeSheet();
     render();
-    showToast(income ? 'Entrou — receita registada' : 'Pago — despesa registada');
+    showToast(income ? 'Recebido e registado' : 'Pago e registado');
   });
   openSheet(income ? 'Quanto recebeste?' : 'Quanto pagaste?', body);
   setTimeout(() => { body.amount.focus(); body.amount.select(); }, 60);

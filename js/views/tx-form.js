@@ -37,7 +37,7 @@ import { ensureSupportCat, peopleByRecent, personAvatarHtml } from './people.js'
 const r2 = (v) => Math.round(v * 100) / 100;
 const short = (iso) => `${Number(iso.slice(8, 10))} ${MONTH_NAMES[Number(iso.slice(5, 7)) - 1].slice(0, 3).toLowerCase()}`;
 const CAT_WHY = { desc: '· pela descrição', last: '· a última que usaste', habit: '· do habitual' };
-const TYPE_LABEL = { expense: 'Despesa', income: 'Receita', transfer: 'Entre contas' };
+const TYPE_LABEL = { expense: 'Saída', income: 'Entrada', transfer: 'Entre contas' };
 const NOTE_EG = 'Ex: recibo nº 123, para a festa';
 
 /** Despesa · Receita · Entre contas (a transferência só com 2 contas ou mais, e só ao registar). */
@@ -305,7 +305,7 @@ export function openTransactionSheet(existing, forcedType, draft) {
       date: form.date.value || todayISO(),
       accountId: getAcc() || accId
     };
-    if (!record.amount || record.amount <= 0) { showToast('Indica um valor válido', 'warn'); form.amount.focus(); return; }
+    if (!record.amount || record.amount <= 0) { showToast('Indica o valor', 'warn'); form.amount.focus(); return; }
     // Só o que mexe no saldo (valor, tipo, conta ou dia) pode desacertar um dia já conferido.
     const moved = !existing || existing.amount !== record.amount || existing.type !== record.type || existing.accountId !== record.accountId || existing.date !== record.date;
     if (moved && !(await confirmReconciled([...(existing && !existing.offBook ? [{ accountId: existing.accountId, date: existing.date }] : []), { accountId: record.accountId, date: record.date }]))) return;
@@ -340,7 +340,7 @@ export function openTransactionSheet(existing, forcedType, draft) {
     UI.txMonth = mKey;
     render();
     if (alert) showToast(alert, 'warn');
-    else showToast(existing ? 'Movimento atualizado' : link ? `Guardado e ligado a ${ruleName(link.rule)}` : record.recurringId ? 'Guardado. Repete-se todos os meses' : forId ? 'Apoio guardado' : (type === 'income' ? 'Receita guardada' : 'Despesa guardada'));
+    else showToast(existing ? 'Movimento atualizado' : link ? `Guardado e ligado a ${ruleName(link.rule)}` : record.recurringId ? 'Guardado. Repete-se todos os meses' : forId ? 'Apoio guardado' : (type === 'income' ? 'Entrada guardada' : 'Gasto guardado'));
   });
 
   openSheet(existing ? 'Um movimento' : 'Novo movimento', body);
@@ -476,7 +476,7 @@ export function openTransferSheet(existing = null, opts = {}) {
     const amount = parseFloat(form.amount.value);
     const from = getFrom(), to = getTo();
     if (!from || !to || from === to) { showToast('Escolhe duas contas diferentes', 'warn'); return; }
-    if (!amount || amount <= 0) { showToast('Indica um valor válido', 'warn'); return; }
+    if (!amount || amount <= 0) { showToast('Indica o valor', 'warn'); return; }
     const date = form.date.value || todayISO();
     const moved = !existing || existing.amount !== amount || existing.fromId !== from || existing.toId !== to || existing.date !== date;
     const touched = [from, to].map((id) => ({ accountId: id, date }));
@@ -506,13 +506,13 @@ export function openTransferSheet(existing = null, opts = {}) {
    (um gasto ou uma receita que não registaste, que contam nas análises, ou só um engano, que fica como acerto
    neutro) e a conta fica conferida até esse dia. Mexer depois num dia conferido avisa (confirmReconciled). */
 const CHECK_COPY = {
-  bank: { q: 'Quanto diz o banco?', hint: 'Vê no Multicaixa Express, na app do banco ou no extrato.', there: 'No banco' },
-  wallet: { q: 'Quanto diz a carteira digital?', hint: 'Abre a app da carteira e vê o saldo.', there: 'Na carteira' },
+  bank: { q: 'Quanto diz o banco?', hint: 'Vê no Multicaixa Express, no app do banco ou no extrato.', there: 'No banco' },
+  wallet: { q: 'Quanto diz a carteira digital?', hint: 'Abre o app da carteira e vê o saldo.', there: 'Na carteira' },
   cash: { q: 'Quanto dinheiro tens contigo?', hint: 'Conta as notas e as moedas.', there: 'Contigo' }
 };
 const CAUSES = {
-  up: ['Uma entrada que não registaste: um pagamento que te fizeram, uma devolução.', 'Uma despesa registada nesta conta que saiu de outra.', 'Juros ou um estorno.'],
-  down: ['Uma despesa que não registaste: uma compra, um levantamento, uma taxa.', 'Uma receita registada nesta conta que entrou noutra.', 'Uma comissão ou um imposto do banco.']
+  up: ['Uma entrada que não registaste: um pagamento que te fizeram, uma devolução.', 'Um gasto registado nesta conta que saiu de outra.', 'Juros ou um estorno.'],
+  down: ['Um gasto que não registaste: uma compra, um levantamento, uma taxa.', 'Uma entrada registada nesta conta que foi para outra.', 'Uma comissão ou um imposto do banco.']
 };
 const lastMonthEnd = () => { const n = new Date(); return localISO(new Date(n.getFullYear(), n.getMonth(), 0)); };
 
@@ -545,7 +545,7 @@ export function openCheckSheet(accountId, opts = {}) {
       <input class="input hidden" type="date" name="date" max="${today}" value="${today}" aria-label="Dia do saldo">
       <p class="t-foot center" id="ckHint">${c.hint}</p>
       <section class="mv-cmp" aria-live="polite">
-        <div><span id="ckAppL">Na app</span><b id="ckApp"></b></div>
+        <div><span id="ckAppL">No app</span><b id="ckApp"></b></div>
         <div><span>${c.there}</span><b id="ckThere"></b></div>
         <div class="mv-cmp__diff" id="ckDiff"></div>
       </section>
@@ -571,8 +571,8 @@ export function openCheckSheet(accountId, opts = {}) {
     qs('#ckWhat', body).innerHTML = `
       <h3 class="mv-q">O que foi?</h3>
       <div class="ck-opts">
-        ${up ? opt('income', 'Recebi e não registei', 'Entra como receita e conta nas análises.') : opt('expense', 'Gastei e não registei', 'Entra como gasto e conta nas análises.')}
-        ${opt('fix', 'Só corrigir o saldo', 'Foi um engano a registar. Não conta como receita nem despesa.')}
+        ${up ? opt('income', 'Recebi e não registei', 'Conta como entrada nas análises.') : opt('expense', 'Gastei e não registei', 'Entra como gasto e conta nas análises.')}
+        ${opt('fix', 'Só corrigir o saldo', 'Foi um engano a registar. Não conta como entrada nem saída.')}
       </div>
       ${choice !== 'fix' ? `<div class="field ck-cat"><label>Em que categoria? <span class="opt">· se não sabes, fica em Outros</span></label>
         <div class="hscroll" id="ckCats">${(hasOutros ? [] : ['Outros']).map((n) => `<button type="button" class="chip${sel === n ? ' active' : ''}" data-cat="${n}" data-kind="${kind}">${n}</button>`).join('')}${cats.map((x) => `<button type="button" class="chip${sel === x.name ? ' active' : ''}" data-cat="${escapeHtml(x.name)}" data-kind="${kind}">${catDotHtml(x.name, kind)}${escapeHtml(x.name)}</button>`).join('')}</div>
@@ -583,7 +583,7 @@ export function openCheckSheet(accountId, opts = {}) {
     const diff = diffOf();
     const real = diff === null ? null : r2(bal + diff);
     qs('#ckApp', body).textContent = formatKz(bal);
-    qs('#ckAppL', body).textContent = date === today ? 'Na app' : `Na app a ${short(date)}`;
+    qs('#ckAppL', body).textContent = date === today ? 'No app' : `No app a ${short(date)}`;
     qs('#ckThere', body).textContent = real === null ? '—' : formatKz(real);
     const acts = qs('#ckActs', body), foot = qs('#ckFoot', body), line = qs('#ckDiff', body), whyBox = qs('#ckWhyBox', body);
     if (!diff) {
@@ -608,8 +608,8 @@ export function openCheckSheet(accountId, opts = {}) {
       <button type="submit" class="btn btn-accent btn-block">Acertar para ${formatKz(real)}</button>
       <button type="button" class="pp-link ck-exact" data-ck="register">Sei exatamente o que foi: registar com detalhe</button>`;
     foot.innerHTML = choice === 'fix'
-      ? `Entra um acerto de ${up ? '+' : '−'}${formatKz(Math.abs(diff))} ${day(date)}: mexe no saldo, mas não conta como receita nem despesa.`
-      : `Entra ${up ? 'uma receita' : 'um gasto'} de ${formatKz(Math.abs(diff))} ${day(date)}, em ${escapeHtml(catOf())}. Depois podes abri-lo e dizer o que foi.`;
+      ? `Entra um acerto de ${up ? '+' : '−'}${formatKz(Math.abs(diff))} ${day(date)}: mexe no saldo, mas não conta como entrada nem saída.`
+      : `Entra ${up ? 'uma entrada' : 'um gasto'} de ${formatKz(Math.abs(diff))} ${day(date)}, em ${escapeHtml(catOf())}. Depois podes abri-lo e dizer o que foi.`;
   };
 
   const setDate = (d) => {
@@ -659,7 +659,7 @@ export function openCheckSheet(accountId, opts = {}) {
     closeSheet();
     if (opts.from === 'accounts') openAccountsSheet();
     render();
-    showToast(!diff ? `${acc.name} conferido` : choice === 'fix' ? 'Saldo acertado e conferido' : `${diff > 0 ? 'Receita' : 'Gasto'} registado e conta conferida`);
+    showToast(!diff ? `${acc.name} conferido` : choice === 'fix' ? 'Saldo acertado e conferido' : `${diff > 0 ? 'Entrada registada' : 'Gasto registado'} e conta conferida`);
   });
   openSheet(`Conferir ${escapeHtml(acc.name)}`, body);
   setTimeout(() => { form.real.focus(); form.real.select(); }, 120);

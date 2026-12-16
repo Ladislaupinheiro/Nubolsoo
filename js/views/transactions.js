@@ -63,7 +63,7 @@ function entryView(e, accountId) {
       icon: catDotHtml(r.category, r.type),
       title: adjust ? 'Acerto de saldo' : r.description || r.sub || r.category,
       sub: [adjust ? '' : where, (r.tags || []).map((t) => '#' + t).join(' '), who ? `${r.type === 'income' ? 'de' : 'para'} ${shortName(who.name)}` : '', r.note,
-        r.offBook ? 'antes da app' : multi && r.accountId ? accName(r.accountId) : '', r.recurringId ? '↻ repete-se' : ''],
+        r.offBook ? 'antes do app' : multi && r.accountId ? accName(r.accountId) : '', r.recurringId ? '↻ repete-se' : ''],
       action: 'open-tx-sheet'
     };
   }

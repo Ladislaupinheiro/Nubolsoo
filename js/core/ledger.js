@@ -111,7 +111,7 @@ export function accountSeries(accountId, mKey, today = todayISO()) {
 }
 
 /* ----------------------- Filtros ----------------------- */
-export const ENTRY_TYPES = { expense: 'Despesas', income: 'Receitas', transfer: 'Entre contas', save: 'Guardado', people: 'Pessoas', adjust: 'Acertos', recurring: 'Repetem-se' };
+export const ENTRY_TYPES = { expense: 'Saídas', income: 'Entradas', transfer: 'Entre contas', save: 'Guardado', people: 'Pessoas', adjust: 'Acertos', recurring: 'Repetem-se' };
 
 /** Os tipos de filtro a que uma entrada pertence (um acerto é só acerto: não é despesa nem receita). */
 function entryTypes(e) {

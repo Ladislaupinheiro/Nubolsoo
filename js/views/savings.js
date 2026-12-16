@@ -1,7 +1,7 @@
 /* =========================================================
    views/savings.js — Futuro: os três pilares (reserva, poupança e investimento), pela intenção do dinheiro.
-   "Quanto tens no Futuro?" (o total, dividido pelos pilares) → Reserva "Estás protegido?" (o fundo de emergência
-   em meses de despesas e se está à mão) → Poupança "Vais a tempo das metas?" (cada meta e o que guardas contra
+   "Quanto tens no Futuro?" (o total, dividido pelos pilares) → Reserva "Aguentas um imprevisto?" (o fundo de emergência
+   em meses de gastos e se está à mão) → Poupança "Vais a tempo das metas?" (cada meta e o que guardas contra
    o que pedem) → Investimento "Quanto rendeu?" (o que puseste, o que rendeu, o que pode oscilar).
    Meta (#/futuro/meta/<id>): quanto tens, se chegas a tempo ao ritmo de agora, onde está o dinheiro (com os avisos
    junto de cada aplicação) e como foste guardando. Aplicação (#/futuro/<id>): quanto vale e rendeu, o que fazer
@@ -101,7 +101,7 @@ function goalNote(goal, g) {
   if (g.status === 'done') return g.value < g.target ? `${of} · já usaste ${formatNum(g.target - g.value)}` : of;
   if (goal.emergency) {
     const c = emergencyCover(goal);
-    if (c) return `${of} · cobre ${dec(c.months)} de ${dec(c.targetMonths)} meses de despesas`;
+    if (c) return `${of} · cobre ${dec(c.months)} de ${dec(c.targetMonths)} meses de gastos`;
   }
   if (g.status === 'late') return `${of} · o prazo era ${dl}`;
   if (g.monthly) return `${of} · ${formatNum(g.monthly)} por mês até ${dl}`;
@@ -188,7 +188,7 @@ export function openPot(id) {
 
 /* ======================= Futuro ======================= */
 /* Os três pilares, cada um com a sua pergunta (pela intenção do dinheiro, potPillar em core/savings.js):
-   "Quanto tens no Futuro?" (o total, dividido) → Reserva "Estás protegido?" → Poupança "Vais a tempo das metas?"
+   "Quanto tens no Futuro?" (o total, dividido) → Reserva "Aguentas um imprevisto?" → Poupança "Vais a tempo das metas?"
    → Investimento "Quanto rendeu?". Em cada um, as suas aplicações e o que vence em breve. */
 
 export function renderFuture(main) {
@@ -241,7 +241,7 @@ function heroCard() {
     </section>`);
 }
 
-/* Reserva — Estás protegido? O fundo de emergência em meses de despesas, e se está à mão. */
+/* Reserva — Aguentas um imprevisto? O fundo de emergência em meses de gastos, e se está à mão. */
 function emergencyStart() {
   const avg = avgMonthlyExpense();
   const room = planRoom();
@@ -264,7 +264,7 @@ function reserveCard() {
     const st = emergencyStart();
     return el(`
       <section class="card" aria-label="Reserva">
-        ${ask('Reserva · Estás protegido?', 'Ainda não tens reserva.', st.target ? `3 meses das tuas despesas são ${formatKz(st.target)}. ${startText(st)}` : 'Uma reserva de 3 meses das tuas despesas protege-te de um imprevisto.')}
+        ${ask('Reserva · Aguentas um imprevisto?', 'Ainda não tens reserva.', st.target ? `3 meses dos teus gastos são ${formatKz(st.target)}. ${startText(st)}` : 'Uma reserva de 3 meses dos teus gastos protege-te de um imprevisto.')}
         <button type="button" class="btn btn-block rc-soft" data-action="new-emergency" data-amount="${st.target}">Criar a reserva</button>
       </section>`);
   }
@@ -277,12 +277,12 @@ function reserveCard() {
   else if (c.months < 3) {
     const miss = Math.max(0, Math.round(c.avg * 3 - g.value));
     a = `Ainda não: cobre ${dec(c.months)} ${c.months === 1 ? 'mês' : 'meses'}.`;
-    b = `O ideal são 3 a 6 meses das tuas despesas.${miss ? ` Faltam ${formatKz(miss)} para 3 meses.` : ''}`;
-  } else { a = `Sim: cobre ${dec(c.months)} meses.`; b = c.months >= 6 ? 'Já estás no ideal de 3 a 6 meses das tuas despesas.' : 'Dentro do ideal de 3 a 6 meses das tuas despesas.'; }
+    b = `O ideal são 3 a 6 meses dos teus gastos.${miss ? ` Faltam ${formatKz(miss)} para 3 meses.` : ''}`;
+  } else { a = `Sim: cobre ${dec(c.months)} meses.`; b = c.months >= 6 ? 'Já estás no ideal de 3 a 6 meses dos teus gastos.' : 'Dentro do ideal de 3 a 6 meses dos teus gastos.'; }
   if (locked > 0) b += ` ${formatKz(locked)} está preso ou a oscilar: no dia do imprevisto pode não estar à mão.`;
   return el(`
     <section class="card" aria-label="Reserva">
-      ${ask('Reserva · Estás protegido?', a, b)}
+      ${ask('Reserva · Aguentas um imprevisto?', a, b)}
       <div class="bd-cats">${goalRowHtml(em)}</div>
       ${dueHtml(pots)}
       <button type="button" class="btn btn-block rc-soft" data-action="goal-save" data-id="${em.id}">${iconPlus} Guardar na reserva</button>
@@ -491,7 +491,7 @@ function goalPathCard(goal, g, f, c) {
   } else if (!goal.deadline) {
     a = rate ? `Em ${monthYear(reach)}.` : 'Ainda sem ritmo.';
     b = rate ? `${paceWord} ${rate} por mês.` : 'Guarda um valor fixo por mês e o app diz quando chegas lá.';
-    if (c && c.months < 3) b += ' O ideal é cobrir 3 a 6 meses de despesas.';
+    if (c && c.months < 3) b += ' O ideal é cobrir 3 a 6 meses de gastos.';
   } else if (!rate) {
     a = `Se guardares ${formatKz(g.monthly)} por mês, sim.`;
     b = `Até ${monthYear(dlKey)}.`;
@@ -534,7 +534,7 @@ function renderPot(main, p) {
   const tiles = [];
   if (yields) {
     tiles.push(`<div><span>Puseste</span><b>${formatNum(s.contributed)}</b></div>`);
-    tiles.push(`<div><span>Rendeu</span><b class="${s.gain > 0 ? 'pos' : s.gain < 0 ? 'rc-neg' : ''}">${s.gain > 0 ? '+' : s.gain < 0 ? '−' : ''}${formatNum(Math.abs(s.gain))}</b></div>`);
+    tiles.push(`<div><span>Rendeu</span><b class="${s.gain > 0 ? 'pos' : ''}">${s.gain > 0 ? '+' : s.gain < 0 ? '−' : ''}${formatNum(Math.abs(s.gain))}</b></div>`);
     if (yieldM) tiles.push(`<div><span>Por mês</span><b>≈ ${formatNum(yieldM)}</b></div>`);
   }
   const firstMove = movesFor(p.id).slice(-1)[0];
@@ -660,7 +660,7 @@ async function saveMove(move) {
 /** Depois de ligar/criar uma aplicação: se o veículo não serve o prazo da meta, avisa logo. */
 function toastIfWarned(p) {
   const w = potWarnings(potById(p.id) || p);
-  if (w.length) setTimeout(() => showToast('Atenção: vê o aviso sobre o prazo desta meta', 'warn'), 900);
+  if (w.length) setTimeout(() => showToast('Vê o aviso sobre o prazo desta meta', 'warn'), 900);
 }
 
 /* ======================= Criar / editar meta ======================= */
@@ -686,7 +686,7 @@ export function openGoalSheet(goalId, draft = {}) {
     <form class="stack" id="goalForm">
       <div class="cat-preview"><div class="cat-dot cat-dot--lg" id="goalPreview"></div></div>
       <div class="field"><label>Para quê?</label><input class="input" type="text" name="name" maxlength="30" placeholder="Ex: Viagem, Carro, Propinas" value="${existing ? escapeHtml(existing.name) : escapeHtml(draft.name || '')}" required></div>
-      ${otherEmergency ? '' : `<label class="check-row"><input type="checkbox" name="emergency" ${emergency ? 'checked' : ''}> <span>É o fundo de emergência${existing ? '' : ' <span class="opt">· recomendado para começar</span>'}</span></label>`}
+      ${otherEmergency ? '' : `<label class="check-row"><input type="checkbox" name="emergency" ${emergency ? 'checked' : ''}> <span>É a reserva para imprevistos${existing ? '' : ' <span class="opt">· recomendado para começar</span>'}</span></label>`}
       <div class="field">
         <label>Quanto queres juntar?</label>
         <input class="input" type="number" inputmode="decimal" step="0.01" min="0" name="target" placeholder="Kz" value="${existing && existing.target ? existing.target : !existing && draft.target ? draft.target : ''}">
@@ -721,12 +721,12 @@ export function openGoalSheet(goalId, draft = {}) {
     const sg = qs('#goalSuggest', form);
     if (sg) sg.classList.toggle('hidden', !em);
     qs('#goalHint', form).textContent = em
-      ? (avg > 0 ? 'Costuma-se guardar 3 a 6 meses das despesas. Fica num sítio seguro e de acesso rápido.' : 'Costuma-se guardar 3 a 6 meses das despesas, num sítio seguro e de acesso rápido.')
+      ? (avg > 0 ? 'Costuma-se guardar 3 a 6 meses dos gastos. Fica num sítio seguro e de acesso rápido.' : 'Costuma-se guardar 3 a 6 meses dos gastos, num sítio seguro e de acesso rápido.')
       : '';
   };
   form.name.addEventListener('input', sync);
   if (form.emergency) form.emergency.addEventListener('change', () => {
-    if (form.emergency.checked && !form.name.value.trim()) form.name.value = 'Fundo de emergência';
+    if (form.emergency.checked && !form.name.value.trim()) form.name.value = 'Reserva';
     sync();
   });
   qsa('#goalSuggest .chip', form).forEach((c) => c.addEventListener('click', () => {
@@ -795,7 +795,7 @@ export function openPotSheet(potId, presetGoal) {
         <div class="hscroll" id="svType">${INVEST_TYPES.map((t) => `<button type="button" class="chip${t.key === type ? ' active' : ''}" data-type="${t.key}">${catIconSvg(t.icon)}${t.label}</button>`).join('')}</div>
         <span id="svTypeHint"></span>
       </div>
-      <div class="field"><label>Nome</label><input class="input" type="text" name="name" maxlength="30" placeholder="Ex: Depósito BAI, Poupança BFA, Cofre de casa" value="${existing ? escapeHtml(existing.name) : ''}" required></div>
+      <div class="field"><label>Nome</label><input class="input" type="text" name="name" maxlength="30" placeholder="Ex: Depósito BAI, Poupança BFA, Dinheiro em casa" value="${existing ? escapeHtml(existing.name) : ''}" required></div>
       <div class="grid-2" id="svYield">
         <div class="field"><label>Taxa anual <span class="opt">(%)</span></label><input class="input" type="number" inputmode="decimal" step="0.01" min="0" name="rate" placeholder="Ex: 12" value="${existing && existing.rate ? existing.rate : ''}"></div>
         <div class="field"><label>Vencimento <span class="opt">(opc.)</span></label><input class="input" type="date" name="maturity" value="${existing && existing.maturity ? existing.maturity : ''}"></div>
@@ -819,7 +819,7 @@ export function openPotSheet(potId, presetGoal) {
         <input class="input" type="number" inputmode="decimal" step="0.01" min="0" name="opening" placeholder="Kz 0">
         <div class="stack-sm hidden" id="svOpenFrom">
           <div class="hscroll" id="svAcc">${accountChipsHtml('', 'Fora das contas')}</div>
-          <span>Se este dinheiro ainda está numa conta da app, escolhe-a: o saldo dela desce o mesmo valor.</span>
+          <span>Se este dinheiro ainda está numa conta do app, escolhe-a: o saldo dela desce o mesmo valor.</span>
         </div>
       </div>`}
       ${moreFieldsHtml('Ícone e cor', `
@@ -995,7 +995,7 @@ function moveFormHtml(isIn, quick, accId, extra, max) {
       <div class="field">
         <label>${isIn ? 'Sai de' : 'Entra em'}</label>
         <div class="hscroll" id="svAcc">${accountChipsHtml(accId)}</div>
-        <span>${isIn ? 'O saldo da conta desce e o dinheiro passa a estar guardado. Não conta como despesa.' : 'O dinheiro volta à conta. Não conta como receita.'}</span>
+        <span>${isIn ? 'O saldo da conta desce e o dinheiro passa a estar guardado. Não conta como gasto.' : 'O dinheiro volta à conta. Não conta como entrada.'}</span>
       </div>` : ''}
       ${moreFieldsHtml('Data e nota', dateFieldHtml(todayISO()) + noteFieldHtml('', isIn ? 'Ex: parte do salário' : 'Ex: para a propina'))}
       <div class="sheet-actions"><button type="submit" class="btn btn-accent btn-block">${isIn ? 'Guardar' : 'Retirar'}</button></div>
@@ -1012,7 +1012,7 @@ function wireMoveForm(form) {
 }
 const reachedToast = (goal, wasDone, amount) => {
   const nowDone = goal && goalInfo(goal).status === 'done';
-  showToast(nowDone && !wasDone ? `${goal.emergency ? 'Fundo de emergência completo' : `Meta atingida: ${goal.name}`}! 🎉` : `Guardaste ${formatKz(amount)}`);
+  showToast(nowDone && !wasDone ? `${goal.emergency ? 'Reserva completa' : `Meta atingida: ${goal.name}`}! 🎉` : `Guardaste ${formatKz(amount)}`);
 };
 
 /** Guardar numa meta: escolhe a aplicação (ou cria "Dinheiro guardado" se ainda não houver nenhuma). */
@@ -1161,7 +1161,7 @@ export function openPotMoveEditSheet(moveId) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const amount = parseFloat(form.amount.value);
-    if (!Number.isFinite(amount) || amount === 0 || (!isValue && amount < 0)) { showToast('Indica um valor válido', 'warn'); return; }
+    if (!Number.isFinite(amount) || amount === 0 || (!isValue && amount < 0)) { showToast('Indica o valor', 'warn'); return; }
     await saveMove({ ...m, amount, date: form.date.value || m.date, accountId: isValue ? null : getAcc() || null, note: form.note.value.trim() });
     closeSheet();
     render();

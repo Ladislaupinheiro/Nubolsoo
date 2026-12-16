@@ -225,7 +225,7 @@ function soonCard(first, all, today) {
   const left = Math.round((new Date(mEnd) - new Date(today)) / 864e5);
   const items = [
     [shiftMonth(today.slice(0, 7), 1), 'O que está diferente do normal?', 'Compara cada mês com os anteriores, categoria a categoria.'],
-    [shiftMonth(firstFull, 1), 'Quanto custa o teu mês?', 'Precisa de um mês completo de registos.'],
+    [shiftMonth(firstFull, 1), 'Quanto custa o teu mês?', 'Precisa de um mês completo de movimentos.'],
     [shiftMonth(firstFull, 6), 'O teu custo de vida está a subir?', 'Com 6 meses já se vê para onde vai.']
   ];
   return el(`
@@ -257,7 +257,7 @@ function whereCard(mKey, cmp, today, all) {
   const rest = sorted.slice(keep.length);
   const note = (cat, v) => {
     const r = cmp && cmp.rows.find((x) => x.cat === cat);
-    if (!r || cat === ADJUST_CAT) return `${pct(v, total)}% das despesas`;
+    if (!r || cat === ADJUST_CAT) return `${pct(v, total)}% dos gastos`;
     if (!r.normal) return 'não costumas ter';
     if (nearNormal(r)) return 'igual ao normal';
     return `${r.diff > 0 ? '+' : '−'}${formatNum(Math.abs(round100(r.diff)))} do normal`;
@@ -271,7 +271,7 @@ function whereCard(mKey, cmp, today, all) {
     </button>`;
   return el(`
     <section class="card" aria-label="Onde gastaste">
-      ${ask(`Onde gastaste em ${low(mKey)}?`, sorted.length ? `Mais em ${escapeHtml(sorted[0][0])}: ${formatKz(sorted[0][1])}.` : 'Ainda sem despesas.', `<b>${formatKz(total)}</b> em despesas.`)}
+      ${ask(`Onde gastaste em ${low(mKey)}?`, sorted.length ? `Mais em ${escapeHtml(sorted[0][0])}: ${formatKz(sorted[0][1])}.` : 'Ainda sem gastos.', `<b>${formatKz(total)}</b> em gastos.`)}
       <div class="an-cats">
         ${keep.map(([c, v]) => row(c, v)).join('')}
         ${rest.length ? `

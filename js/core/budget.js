@@ -146,7 +146,7 @@ export function budgetAlert(category, mKey, before, after) {
   const limits = limitsFor(mKey);
   const limit = limits[category] || 0;
   if (limit > 0) {
-    if (before <= limit && after > limit) return `${category}: passaste o limite em ${formatKz(after - limit)}`;
+    if (before <= limit && after > limit) return `${category} ficou ${formatKz(after - limit)} além do limite`;
     if (before < limit * 0.8 && after >= limit * 0.8) return `${category}: já usaste ${Math.round((after / limit) * 100)}% do limite`;
     return null;
   }
@@ -154,7 +154,7 @@ export function budgetAlert(category, mKey, before, after) {
   if (total > 0) {
     const all = Object.values(variableSpend(mKey)).reduce((s, v) => s + v, 0);
     const prev = all - (after - before);
-    if (prev <= total && all > total) return `Passaste o plano do mês em ${formatKz(all - total)}`;
+    if (prev <= total && all > total) return `O mês ficou ${formatKz(all - total)} além do plano`;
   }
   return null;
 }

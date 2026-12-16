@@ -31,13 +31,13 @@ export function openCategoriesSheet() {
   const body = el(`
     <div class="stack">
       <div class="row-between">
-        <p class="section-title">Despesas</p>
+        <p class="section-title">Saídas</p>
         <button type="button" class="btn btn-sm btn-ghost" data-action="open-category-sheet" data-type="expense">+ Nova</button>
       </div>
       <div class="stack" id="catExpenseList"></div>
       <hr class="rule">
       <div class="row-between">
-        <p class="section-title">Receitas</p>
+        <p class="section-title">Entradas</p>
         <button type="button" class="btn btn-sm btn-ghost" data-action="open-category-sheet" data-type="income">+ Nova</button>
       </div>
       <div class="stack" id="catIncomeList"></div>
@@ -48,9 +48,9 @@ export function openCategoriesSheet() {
   const expCats = catList('expense');
   const incCats = catList('income');
   if (expCats.length) expCats.forEach((c) => expHolder.appendChild(categoryRow(c)));
-  else expHolder.appendChild(el(`<p class="t-foot">Nenhuma categoria de despesa.</p>`));
+  else expHolder.appendChild(el(`<p class="t-foot">Nenhuma categoria de saída.</p>`));
   if (incCats.length) incCats.forEach((c) => incHolder.appendChild(categoryRow(c)));
-  else incHolder.appendChild(el(`<p class="t-foot">Nenhuma categoria de receita.</p>`));
+  else incHolder.appendChild(el(`<p class="t-foot">Nenhuma categoria de entrada.</p>`));
   openSheet('Categorias', body);
 }
 
@@ -62,8 +62,8 @@ export function openCategorySheet(existing, forcedType) {
     <form class="stack" id="categoryForm">
       <div class="cat-preview"><div class="cat-dot cat-dot--lg" id="catPreview"></div></div>
       <div class="segmented" id="catTypeSeg">
-        <button type="button" class="${type === 'expense' ? 'active expense' : ''}" data-type="expense">Despesa</button>
-        <button type="button" class="${type === 'income' ? 'active income' : ''}" data-type="income">Receita</button>
+        <button type="button" class="${type === 'expense' ? 'active expense' : ''}" data-type="expense">Saída</button>
+        <button type="button" class="${type === 'income' ? 'active income' : ''}" data-type="income">Entrada</button>
       </div>
       <div class="field">
         <label>Nome da categoria</label>

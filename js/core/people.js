@@ -255,7 +255,7 @@ export function personTimeline(personId) {
   supportTx(personId).filter((t) => !t.forgiveId).forEach((t) => {
     items.push({
       type: 'support', id: t.id, date: t.date, sort: t.date + 'z' + t.id, amount: t.amount, title: 'Apoiaste',
-      text: `${t.description ? t.description + '. ' : ''}Não é para devolver.${t.offBook ? ' Antes da app.' : ''}`, side: 'me'
+      text: `${t.description ? t.description + '. ' : ''}Não é para devolver.${t.offBook ? ' Antes do app.' : ''}`, side: 'me'
     });
   });
   (p && p.reminders ? p.reminders : []).forEach((d) => items.push({ type: 'reminder', date: d, sort: d + 'zz', side: 'mid' }));
@@ -312,9 +312,9 @@ export function reminderText(person, tone = 'gentle') {
   const when = due ? `, que tínhamos combinado para ${dayMonth(due.nextDate)}` : '';
   if (tone === 'direct') {
     const late = due && due.days < 0 ? ` Já passou do prazo (${dayMonth(due.nextDate)}).` : due ? ` Combinámos para ${dayMonth(due.nextDate)}.` : '';
-    return `Olá, ${first}. Falta pagar ${plan ? `a prestação de ${formatKz(due.plan.nextAmount)}` : formatKz(bal)} do kilape.${late} Consegues tratar disso esta semana? Obrigado.`;
+    return `Olá, ${first}. Falta pagar ${plan ? `a prestação de ${formatKz(due.plan.nextAmount)}` : formatKz(bal)} do kilape.${late} Consegues tratar disso esta semana? Agradeço.`;
   }
-  return `Olá, ${first}! Espero que esteja tudo bem por aí. Só a lembrar ${what}${when}. Quando der, avisa-me. Obrigado!`;
+  return `Olá, ${first}! Espero que esteja tudo bem por aí. Só a lembrar ${what}${when}. Quando der, avisa-me. Agradeço!`;
 }
 
 /** Extrato em texto simples (para WhatsApp ou copiar). */

@@ -418,7 +418,7 @@ function renderCategory(main) {
   const used = Math.round(pct(r.spent, r.limit)), gone = Math.round(o.progress * 100);
   let text, tone = '';
   if (!r.limit) text = `Sem limite em ${low(mKey)}.${avg ? ` Costumas gastar ${formatKz(avg)} por mês.` : ''}`;
-  else if (r.status === 'over') { text = `Passaste o limite em <b>${formatKz(-r.left)}</b>.${live ? ' Até ao fim do mês, o melhor é não gastar mais aqui.' : ''}`; tone = 'bad'; }
+  else if (r.status === 'over') { text = `Está <b>${formatKz(-r.left)}</b> além do limite.${live ? ' Até ao fim do mês, o melhor é não gastar mais aqui.' : ''}`; tone = 'bad'; }
   else if (r.status === 'ahead') { text = `<b>Acima do ritmo.</b> Já foi ${used}% do limite e o mês vai em ${gone}%. Até ao fim do mês, fica pelos <b>${formatKz(perDay)} por dia</b> em ${escapeHtml(name)}.`; tone = 'warn'; }
   else if (live) text = `<b>Vais a tempo.</b> Podes gastar até ${formatKz(perDay)} por dia em ${escapeHtml(name)}.`;
   else if (mKey < cur) text = `Ficaste dentro do limite: sobraram ${formatKz(r.left)}.`;
@@ -443,7 +443,7 @@ function renderCategory(main) {
       tip: `${monthName(h.month)}: ${formatKz(h.spent)}${h.limit ? ` de ${formatKz(h.limit)}` : ''}`
     }));
     let t = `Nos meses anteriores gastaste em média <b>${formatKz(r100(mean))}</b>.`;
-    if (overs.length) t += ` Passaste o limite em ${listText(overs.map((h) => low(h.month)))}.`;
+    if (overs.length) t += ` Ficou além do limite em ${listText(overs.map((h) => low(h.month)))}.`;
     if (live && r.spent > mean * 1.1) t += ` ${monthName(mKey)} já vai acima disso, e ainda faltam ${plural(o.daysLeft, 'dia', 'dias')}.`;
     wrap.appendChild(el(`
       <section class="card" aria-label="É normal gastar isto">
@@ -541,7 +541,7 @@ export function openBudgetPlanSheet(fill) {
       ${avgTotal ? `<button type="button" class="btn btn-block" id="bdSuggest">Usar o que costumas gastar · ${formatNum(avgTotal)}</button>` : ''}
       <div class="bd-plan-list">${main.map(row).join('')}</div>
       ${more.length ? `<details class="bd-more"><summary>Mais ${plural(more.length, 'categoria', 'categorias')}</summary><div class="bd-plan-list">${more.map(row).join('')}</div></details>` : ''}
-      <p class="t-foot">Deixa em branco o que não queres controlar. A renda, a internet e as outras recorrentes ficam de fora: já estão contadas à parte.</p>
+      <p class="t-foot">Em branco fica sem limite. As recorrentes, como a renda, já estão contadas à parte.</p>
       <div class="sheet-actions"><button type="submit" class="btn btn-accent btn-block">Guardar plano</button></div>
     </form>`);
   const form = body;

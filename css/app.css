@@ -952,7 +952,7 @@ button.bd-cat:active { opacity: 0.6; }
 .sv-row__end { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
 /* Metas: nome e estado podem ocupar duas linhas em vez de serem cortados. */
 .kp-entry__ic.gain { background: var(--pos-soft); color: var(--pos); }
-.kp-entry__ic.loss { background: var(--neg-soft); color: var(--neg); }
+.kp-entry__ic.loss { background: var(--surface-2); color: var(--text-2); }
 .chip > svg { width: 16px; height: 16px; margin-left: -3px; }
 .chip .avatar { margin-left: -8px; }
 
@@ -1928,9 +1928,9 @@ path.viz-s3, .viz-legend i.viz-s3 { fill: var(--sup); background: var(--sup); }
 .acc-bal { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: 14px 16px; border-radius: var(--r-md, 14px); background: var(--sheet-field); }
 .acc-bal__txt span { display: block; font-size: var(--fs-small); font-weight: 600; color: var(--text-3); }
 .acc-bal__txt b { display: block; font-size: var(--fs-body); font-weight: 800; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
-.acc-bal__txt b.is-bad { color: var(--neg); }
 .acc-bal__txt small { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; font-size: var(--fs-small); font-weight: 700; color: var(--text-3); }
 .acc-bal__txt small svg { width: 13px; height: 13px; stroke-width: 2.6; color: var(--pos); }
+.acc-bal__txt small.is-warn, .acc-bal__txt small.is-warn svg { color: var(--warn); }
 .acc-bal__btn { flex: 0 0 auto; font-weight: 800; }
 .ck-opts { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .ck-opt { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 12px 14px; border-radius: 14px; border: 1.5px solid transparent; background: var(--sheet-field); text-align: left; color: var(--text); }

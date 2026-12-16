@@ -81,7 +81,7 @@ export async function importDataFromFile(file) {
   try {
     data = JSON.parse(await file.text());
   } catch (e) {
-    showToast('Ficheiro inválido', 'warn'); return;
+    showToast('Este ficheiro não abre. Escolhe outra cópia.', 'warn'); return;
   }
   const present = BACKUP_STORES.filter((s) => Array.isArray(data && data[s]));
   if (!data || typeof data !== 'object' || !present.length) { showToast('Este ficheiro não é uma cópia do Nubolso', 'warn'); return; }
@@ -95,7 +95,7 @@ export async function importDataFromFile(file) {
     render();
     showToast('Cópia restaurada');
   } catch (err) {
-    showToast('Não foi possível restaurar', 'warn');
+    showToast('Não deu para restaurar. Tenta outra vez.', 'warn');
   }
 }
 

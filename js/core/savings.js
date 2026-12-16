@@ -220,7 +220,7 @@ export function goalWarnings(goal) {
   const status = goalInfo(goal).status;
   if (status === 'done' && !goal.emergency) return out;
   const safe = needsSafety(goal);
-  const why = goal.emergency ? 'O fundo de emergência precisa de dinheiro seguro e à mão.' : 'Para um prazo de menos de 1 ano, prefere algo seguro e de acesso rápido.';
+  const why = goal.emergency ? 'A reserva precisa de dinheiro seguro e à mão.' : 'Para um prazo de menos de 1 ano, prefere algo seguro e de acesso rápido.';
   potsOfGoal(goal.id).forEach((p) => {
     if (potValue(p.id) <= 0) return;
     const t = investType(p.invest);

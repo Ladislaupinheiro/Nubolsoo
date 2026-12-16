@@ -125,8 +125,8 @@ export function openAccountSheet(existing) {
     <form class="stack" id="accountForm">
       ${existing ? `
       <div class="acc-bal">
-        <div class="acc-bal__txt"><span>Saldo hoje</span><b class="${bal < 0 ? 'is-bad' : ''}">${formatKz(bal)}</b>
-          <small>${existing.checkedAt ? `${iconCheck}Conferido até ${shortDate(existing.checkedAt)}` : 'Ainda não conferido'}</small></div>
+        <div class="acc-bal__txt"><span>Saldo hoje</span><b>${formatKz(bal)}</b>
+          <small${bal < 0 ? ' class="is-warn"' : ''}>${bal < 0 ? `${iconOver}Abaixo de zero: falta registar algo?` : existing.checkedAt ? `${iconCheck}Conferido até ${shortDate(existing.checkedAt)}` : 'Ainda não conferido'}</small></div>
         <button type="button" class="btn btn-sm acc-bal__btn" data-action="tx-check" data-from="accounts" data-id="${existing.id}">Acertar saldo</button>
       </div>` : ''}
       <div class="field">
@@ -144,7 +144,7 @@ export function openAccountSheet(existing) {
         <summary>Saldo inicial<span class="rec-sum">${formatKz(existing.openingBalance || 0)}</span></summary>
         <div class="field">
           <input class="input" type="number" inputmode="decimal" step="0.01" name="opening" placeholder="0,00" value="${existing.openingBalance || 0}" aria-label="Saldo inicial">
-          <span>O que tinhas quando começaste a usar a app. Mudar isto muda o saldo de todos os dias para trás; para acertar o de hoje, usa <b>Acertar saldo</b>.</span>
+          <span>O que tinhas quando começaste a usar o app. Mudar isto muda o saldo de todos os dias para trás; para acertar o de hoje, usa <b>Acertar saldo</b>.</span>
         </div>
       </details>` : `
       <div class="field">
@@ -221,7 +221,7 @@ export function openAdjustInfoSheet(tx) {
       <div class="field">
         <label>O que foi?</label>
         <div class="ck-opts" id="adjMode">
-          <button type="button" class="ck-opt is-on" data-m="fix" aria-pressed="true"><b>Só uma correção do saldo</b><span>Não conta como receita nem despesa.</span></button>
+          <button type="button" class="ck-opt is-on" data-m="fix" aria-pressed="true"><b>Só uma correção do saldo</b><span>Não conta como entrada nem saída.</span></button>
           <button type="button" class="ck-opt" data-m="real" aria-pressed="false"><b id="adjRealT"></b><span>Passa a contar nas análises e no orçamento.</span></button>
         </div>
       </div>
@@ -242,7 +242,7 @@ export function openAdjustInfoSheet(tx) {
     const cats = catList(k);
     const names = cats.some((c) => c.name === 'Outros') ? cats.map((c) => c.name) : ['Outros', ...cats.map((c) => c.name)];
     qs('#adjCats', body).innerHTML = names.map((n) => `<button type="button" class="chip${n === 'Outros' ? ' active' : ''}" data-cat="${escapeHtml(n)}">${n === 'Outros' && !cats.some((c) => c.name === n) ? '' : catDotHtml(n, k)}${escapeHtml(n)}</button>`).join('');
-    qs('#adjRealT', body).textContent = k === 'income' ? 'Afinal foi uma receita' : 'Afinal foi um gasto';
+    qs('#adjRealT', body).textContent = k === 'income' ? 'Afinal foi uma entrada' : 'Afinal foi um gasto';
   };
   drawCats();
   form.amount.addEventListener('input', drawCats);
@@ -275,7 +275,7 @@ export function openAdjustInfoSheet(tx) {
     await loadState();
     closeSheet();
     render();
-    showToast(mode === 'real' ? (kind() === 'income' ? 'Passou a receita' : 'Passou a gasto') : 'Acerto atualizado');
+    showToast(mode === 'real' ? (kind() === 'income' ? 'Agora é uma entrada' : 'Agora é um gasto') : 'Acerto atualizado');
   });
   openSheet('Acerto de saldo', body);
 }

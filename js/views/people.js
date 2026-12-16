@@ -224,7 +224,7 @@ function rowHtml(r, inLate = false) {
     small = support.year ? `em ${currentYear()}` : 'ao todo';
   } else {
     const since = settledSince(p.id);
-    sub = since ? `Quites desde ${agoText(since).replace(/^(em|a|há) /, '')}` : 'Sem registos';
+    sub = since ? `Quites desde ${agoText(since).replace(/^(em|a|há) /, '')}` : 'Sem movimentos';
   }
   return `
     <div class="pp-row" role="button" tabindex="0" data-action="open-person" data-id="${p.id}">
@@ -406,7 +406,7 @@ function timelineCard(p, bal) {
   const card = el(`<section class="card pp-chat-card" aria-label="Histórico"><div class="card-head"><h2>O que aconteceu entre vocês?</h2></div><div class="pp-chat"></div></section>`);
   const list = qs('.pp-chat', card);
   if (!items.length) {
-    list.appendChild(el(`<p class="t-foot">Ainda sem registos com ${escapeHtml(shortName(p.name))}.</p>`));
+    list.appendChild(el(`<p class="t-foot">Ainda nada com ${escapeHtml(shortName(p.name))}.</p>`));
     return card;
   }
   const shown = UI.personShowAll || items.length <= VISIBLE ? items : items.slice(-VISIBLE);
@@ -652,7 +652,7 @@ export function openRegisterSheet(opts = {}) {
           <div class="field" id="ppNoteField"><label>Nota <span class="opt">(opcional)</span></label><input class="input" type="text" name="note" maxlength="60" placeholder="Ex: para a renda"></div>
           <div id="ppSupOpts">
             <label class="pp-switch"><span><b>Todos os meses</b><small>Para uma ajuda fixa, como a da mãe</small></span><input type="checkbox" name="monthly" role="switch"></label>
-            <label class="pp-switch"><span><b>Foi antes de usar a app</b><small>Fica no histórico e nos totais, mas não mexe no saldo de hoje.</small></span><input type="checkbox" name="offBook" role="switch"></label>
+            <label class="pp-switch"><span><b>Foi antes de usar o app</b><small>Fica no histórico e nos totais, mas não mexe no saldo de hoje.</small></span><input type="checkbox" name="offBook" role="switch"></label>
           </div>
         </div>
       </details>
@@ -674,14 +674,14 @@ export function openRegisterSheet(opts = {}) {
   function updateSum() {
     const off = kind === 'support' && form.offBook.checked;
     const acc = getAcc();
-    const where = off ? 'Antes da app' : acc ? `${KIND_COPY[kind].acc} ${accName(acc)}` : 'Fora das contas';
+    const where = off ? 'Antes do app' : acc ? `${KIND_COPY[kind].acc} ${accName(acc)}` : 'Fora das contas';
     const parts = [where, dateWord(form.date.value || todayISO())];
     if (kind === 'support') { if (form.monthly.checked && !off) parts.push('todos os meses'); }
     else parts.push(form.note.value.trim() ? 'com nota' : 'sem nota');
     qs('#ppSum', form).textContent = parts.join(' · ');
   }
   function updateCopy() {
-    qs('#ppSupNote', form).innerHTML = `Fica como despesa em <b>${SUPPORT_CAT}</b>. Conta no orçamento, nas análises e no que já deste a ${escapeHtml(name)}.`;
+    qs('#ppSupNote', form).innerHTML = `Fica como saída em <b>${SUPPORT_CAT}</b>. Conta no orçamento, nas análises e no que já deste a ${escapeHtml(name)}.`;
   }
   const setKind = (k) => {
     kind = k;
@@ -881,7 +881,7 @@ export function openForgiveSheet(personId) {
       <div class="amount-field hidden" id="ppPartField"><span class="cur">Kz</span><input type="number" inputmode="decimal" step="0.01" min="0" name="amount" value="${bal}" aria-label="Valor a perdoar"></div>
       <section class="pp-steps" aria-label="O que acontece">
         <div class="pp-step"><span class="pp-step__ic">${iconCheck}</span><span>${first} <b>deixa de te dever</b><span id="ppStepAll"> e o prazo acaba</span>.</span></div>
-        <div class="pp-step"><span class="pp-step__ic pp-step__ic--sup">${iconHeart}</span><span>Os <b id="ppStepV">${formatKz(bal)}</b> passam a <b>apoio</b>: despesa de hoje em ${SUPPORT_CAT}, no orçamento e nas análises.</span></div>
+        <div class="pp-step"><span class="pp-step__ic pp-step__ic--sup">${iconHeart}</span><span>Os <b id="ppStepV">${formatKz(bal)}</b> passam a <b>apoio</b>: saída de hoje em ${SUPPORT_CAT}, no orçamento e nas análises.</span></div>
         <div class="pp-step"><span class="pp-step__ic">${iconDoc}</span><span><b>O histórico fica</b>${since ? `: emprestaste a ${shortDate(since)} e perdoaste a ${shortDate(todayISO())}` : ''}.</span></div>
       </section>
       <p class="t-foot">O saldo das tuas contas não muda: o dinheiro já tinha saído quando emprestaste.</p>
@@ -955,7 +955,7 @@ export function openRemindSheet(personId, mode = 'remind') {
         <a class="btn btn-accent btn-block" id="ppWa" target="_blank" rel="noopener">${iconMessage}Enviar no WhatsApp</a>
         <button type="button" class="btn btn-block" id="ppCopy">Copiar texto</button>
       </div>
-      ${remind ? '<p class="t-foot center">A app regista que lembraste hoje.</p>' : ''}
+      ${remind ? '<p class="t-foot center">O app regista que lembraste hoje.</p>' : ''}
     </div>`);
   let tone = 'gentle';
   const text = () => {
@@ -1009,7 +1009,7 @@ export function openEntrySheet(entryId) {
     <form class="stack" id="ppEntry">
       <p class="t-sub center">${ENTRY_LABEL[k.kind]}${p ? ` · ${escapeHtml(p.name)}` : ''}</p>
       <div class="amount-field"><span class="cur">Kz</span><input type="number" inputmode="decimal" step="0.01" min="0" name="amount" value="${k.amount}" required aria-label="Valor em kwanzas"></div>
-      ${k.kind === 'forgive' ? `<p class="pp-note pp-note--sup">${iconHeart}<span>Está também em Movimentos, como despesa em ${SUPPORT_CAT}. Mudar ou apagar aqui muda os dois.</span></p>` : ''}
+      ${k.kind === 'forgive' ? `<p class="pp-note pp-note--sup">${iconHeart}<span>Está também em Movimentos, como saída em ${SUPPORT_CAT}. Mudar ou apagar aqui muda os dois.</span></p>` : ''}
       ${loan ? `<button type="button" class="menu-row pp-terms-row" data-action="loan-terms" data-id="${k.id}"><span class="menu-row__label">Prazo<span>${terms || 'Sem prazo combinado'}</span></span>${iconChevronRight}</button>` : ''}
       ${STATE.accounts.length && k.kind !== 'forgive' ? `<div class="field"><label>Conta</label><div class="hscroll" id="ppAcc">${accountChipsHtml(k.accountId || '', 'Nenhuma')}</div></div>` : ''}
       ${dateFieldHtml(k.date)}
@@ -1032,16 +1032,16 @@ export function openEntrySheet(entryId) {
     const date = form.date.value || k.date;
     await DB.put('kilapes', { ...k, amount, date, accountId: getAcc() || null, note: form.note.value.trim() });
     if (linkedTx) await DB.put('transactions', { ...linkedTx, amount, date });
-    await done('Registo atualizado');
+    await done('Movimento atualizado');
   });
   qs('#ppEntryDel', form).addEventListener('click', async () => {
-    const detail = k.kind === 'forgive' ? 'A despesa de apoio ligada também sai, e a pessoa volta a dever este valor.' : 'Não dá para desfazer.';
+    const detail = k.kind === 'forgive' ? 'O apoio ligado também sai, e a pessoa volta a dever este valor.' : 'Não dá para desfazer.';
     if (!(await askConfirm(`Apagar “${ENTRY_LABEL[k.kind]} ${formatKz(k.amount)}”?`, 'Apagar', true, detail))) return;
     await DB.delete('kilapes', k.id);
     if (linkedTx) await DB.delete('transactions', linkedTx.id);
-    await done('Registo apagado');
+    await done('Movimento apagado');
   });
-  openSheet('Registo', body);
+  openSheet('Um movimento', body);
 }
 
 /** Prazo de um empréstimo (de uma vez, em prestações ou sem prazo). */
@@ -1131,7 +1131,7 @@ export async function deletePerson(personId) {
   const entries = STATE.kilapes.filter((k) => k.personId === p.id);
   const support = supportTx(p.id).filter((t) => !t.forgiveId);
   const parts = [
-    entries.length ? `Os ${plural(entries.length, 'registo', 'registos')} de kilapes saem, e os saldos das contas voltam ao que eram.` : '',
+    entries.length ? `Os ${plural(entries.length, 'movimento', 'movimentos')} de kilapes saem, e os saldos das contas voltam ao que eram.` : '',
     support.length ? `O apoio (${formatKz(support.reduce((s, t) => s + t.amount, 0))}) fica nos movimentos, sem o nome.` : ''
   ].filter(Boolean).join(' ');
   if (!(await askConfirm(`Apagar ${escapeHtml(p.name)}?`, 'Apagar', true, parts))) return;

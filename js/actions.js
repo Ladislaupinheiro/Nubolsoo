@@ -67,7 +67,7 @@ document.addEventListener('click', async (e) => {
     const what = tx ? `${tx.type === 'income' ? '+' : '−'}${formatKz(tx.amount)}${tx.description ? ` · ${escapeHtml(tx.description)}` : ''}. ` : '';
     const hit = tx && !tx.offBook ? reconciledHits([{ accountId: tx.accountId, date: tx.date }]) : [];
     if (await askConfirm(adj ? 'Apagar este acerto?' : 'Apagar este movimento?', 'Apagar', true,
-      (adj ? `${what}O saldo da conta volta ao que a app calculava antes do acerto.` : `${what}Não dá para desfazer.`) + reconciledNote(hit))) {
+      (adj ? `${what}O saldo da conta volta ao que o app calculava antes do acerto.` : `${what}Não dá para desfazer.`) + reconciledNote(hit))) {
       await clearReconciled(hit);
       await DB.delete('transactions', t.dataset.id);
       await loadState();
@@ -212,7 +212,7 @@ document.addEventListener('click', async (e) => {
 
   // Futuro: metas (destino) e aplicações (veículo)
   if (action === 'new-goal') { openGoalSheet(); return; }
-  if (action === 'new-emergency') { openGoalSheet(null, { name: 'Fundo de emergência', target: Number(t.dataset.amount) || 0, emergency: true }); return; }
+  if (action === 'new-emergency') { openGoalSheet(null, { name: 'Reserva', target: Number(t.dataset.amount) || 0, emergency: true }); return; }
   if (action === 'goal-moves-all') { UI.goalMovesAll = true; render(); return; }
   if (action === 'open-goal') { openGoal(t.dataset.id); return; }
   if (action === 'edit-goal') { openGoalSheet(t.dataset.id); return; }
@@ -235,7 +235,7 @@ document.addEventListener('click', async (e) => {
   }
   if (action === 'delete-account') {
     const id = t.dataset.id;
-    if (STATE.accounts.length <= 1) { showToast('Tem de existir pelo menos uma conta', 'warn'); return; }
+    if (STATE.accounts.length <= 1) { showToast('Precisas de pelo menos uma conta', 'warn'); return; }
     if (STATE.transactions.some((x) => x.accountId === id) || STATE.transfers.some((x) => x.fromId === id || x.toId === id) || STATE.recurring.some((x) => x.accountId === id)) {
       showToast('Esta conta tem movimentos: não dá para a apagar.', 'warn'); return;
     }
