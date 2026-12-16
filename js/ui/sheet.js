@@ -102,3 +102,38 @@ export function askConfirm(message, confirmLabel = 'Apagar', danger = true, deta
     qs('[data-cancel]', box).addEventListener('click', () => done(false));
   });
 }
+
+/**
+ * Confirmação com atrito, para o que não se desfaz e custa muito: o botão só liga depois de escreveres a palavra.
+ * `extra`: { label, run } é um caminho mais seguro, à vista (ex.: fazer a cópia primeiro). Resolve true/false.
+ */
+export function askTypedConfirm(message, word, confirmLabel, detail = '', extra = null) {
+  const same = (a, b) => a.trim().toLowerCase() === b.toLowerCase();
+  return new Promise((resolve) => {
+    const overlay = el('<div class="sheet-overlay sheet-overlay--top" id="confirmOverlay"></div>');
+    const box = el(`
+      <form class="sheet confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirmMsg" aria-describedby="confirmDetail" tabindex="-1">
+        <div class="sheet__grab"><div class="sheet__handle"></div></div>
+        <p class="confirm__msg" id="confirmMsg">${message}</p>
+        <p class="confirm__detail" id="confirmDetail">${detail}</p>
+        ${extra ? `<button type="button" class="btn btn-block confirm__extra" data-extra>${extra.label}</button>` : ''}
+        <div class="field confirm__type">
+          <label for="confirmWord">Para confirmar, escreve <b>${word}</b></label>
+          <input class="input" id="confirmWord" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+        </div>
+        <div class="stack-sm">
+          <button type="submit" class="btn btn-block btn-danger" data-ok disabled>${confirmLabel}</button>
+          <button type="button" class="btn btn-block btn-ghost" data-cancel>Cancelar</button>
+        </div>
+      </form>
+    `);
+    let close = null;
+    const done = (v) => { close(); resolve(v); };
+    close = mount(overlay, box, { onDismiss: () => done(false) });
+    const input = qs('#confirmWord', box), ok = qs('[data-ok]', box);
+    input.addEventListener('input', () => { ok.disabled = !same(input.value, word); });
+    box.addEventListener('submit', (e) => { e.preventDefault(); if (same(input.value, word)) done(true); });
+    qs('[data-cancel]', box).addEventListener('click', () => done(false));
+    if (extra) qs('[data-extra]', box).addEventListener('click', () => extra.run());
+  });
+}

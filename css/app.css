@@ -769,6 +769,9 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
 .confirm__detail { margin: 0 0 var(--s6); font-size: var(--fs-body); font-weight: 600; line-height: 1.5; color: var(--text-2); text-wrap: pretty; }
 .confirm .btn-danger { background: var(--neg) !important; color: var(--bg); }
 .confirm__detail b { color: var(--text); font-weight: 800; }
+.confirm__extra { margin-bottom: var(--s4); }
+.confirm__type { margin-bottom: var(--s4); }
+.confirm .btn-danger:disabled { opacity: 0.35; }
 
 /* ---------------------- 11 · Componentes de ecrã ---------------------- */
 /* Navegação de mês */

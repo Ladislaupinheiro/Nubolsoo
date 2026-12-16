@@ -6,7 +6,7 @@
 import { todayISO } from './core/format.js';
 import { STATE, loadState, resetView } from './core/state.js';
 import { render } from './router.js';
-import { askConfirm, closeSheet } from './ui/sheet.js';
+import { askConfirm, askTypedConfirm, closeSheet } from './ui/sheet.js';
 import { startOnboarding } from './views/onboarding.js';
 import { showToast } from './ui/toast.js';
 
@@ -102,7 +102,10 @@ export async function importDataFromFile(file) {
 
 /* ----------------------- Apagar tudo ----------------------- */
 export async function wipeAllData() {
-  if (!(await askConfirm('Apagar todos os dados?', 'Apagar tudo', true, 'Movimentos, contas, metas, pessoas… tudo sai desta app, para sempre. Se tiveres dúvidas, faz antes uma cópia de segurança.'))) return;
+  const copy = backupLabel();
+  const detail = `Movimentos, contas, metas, pessoas… <b>tudo sai deste telemóvel, para sempre</b>. Não há como voltar atrás. ${copy === 'nunca' ? 'Ainda <b>não fizeste nenhuma cópia de segurança</b>.' : `A tua última cópia foi ${copy}.`}`;
+  const sure = await askTypedConfirm('Apagar todos os dados?', 'APAGAR', 'Apagar tudo', detail, { label: 'Fazer uma cópia de segurança primeiro', run: exportData });
+  if (!sure) return;
   await DB.clearAll();
   await loadState();
   resetView();
