@@ -41,3 +41,16 @@ export const answer = (html, tone = '') => {
   const t = tone === true ? 'bad' : tone || '';
   return `<p class="flow__answer${TONE[t] || ''}">${t === 'bad' ? iconOver : t === 'warn' ? iconAlert : ''}<span>${html}</span></p>`;
 };
+
+/**
+ * A resposta curta de um mês: quanto sobrou. Uma só frase para todos os ecrãs, no tempo certo:
+ * `when` = 'now' (mês a decorrer), 'past' (já acabou) ou 'future' (ainda não começou).
+ */
+export function monthAnswer(net, kz, when = 'now') {
+  if (when === 'future') return net >= 0 ? `Vão sobrar ${kz}.` : `Vão faltar ${kz}.`;
+  if (net === 0) return 'Saiu tudo o que entrou.';
+  if (net < 0) return `Saiu mais ${kz} do que entrou.`;
+  return when === 'past' ? `Sobraram ${kz}.` : `Sobram ${kz}.`;
+}
+/** Um mês sem movimentos: nunca é "erro", é só o estado (mês novo, passado vazio ou futuro). */
+export const monthEmptyText = (when = 'now') => (when === 'future' ? 'Ainda nada registado para este mês.' : when === 'past' ? 'Não registaste nada neste mês.' : 'Ainda nada neste mês.');

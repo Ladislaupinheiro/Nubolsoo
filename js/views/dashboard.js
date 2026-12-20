@@ -25,7 +25,7 @@ import { accountDotHtml } from './accounts.js';
 import { personAvatarHtml } from './people.js';
 import { tileHtml } from './savings.js';
 import { budgetOverview } from '../core/budget.js';
-import { plural, ask, more, compact as short } from '../ui/text.js';
+import { plural, ask, more, compact as short, monthAnswer, monthEmptyText } from '../ui/text.js';
 
 const monthShort = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1].slice(0, 3).toLowerCase();
 const monthLow = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1].toLowerCase();
@@ -320,12 +320,12 @@ function monthCard(mKey, withSteps) {
   // Um mês normal: a média do que sobrou nos 5 meses inteiros anteriores com movimentos.
   const past = fullMonthsBefore(mKey, 5).map((k) => monthTotals(k)).filter((x) => x.in || x.out).map((x) => x.left);
   const avg = past.length ? Math.round(past.reduce((t, v) => t + v, 0) / past.length / 1000) * 1000 : null;
-  const answerText = l.left >= 0 ? `Sobraram ${formatKz(l.left)} até hoje.` : `Saiu mais ${formatKz(-l.left)} do que entrou.`;
+  const answerText = monthAnswer(l.left, formatKz(Math.abs(l.left)), mKey < currentMonthKey() ? 'past' : 'now');
   const normal = avg == null ? '' : avg >= 0 ? `Num mês normal sobram ${formatKz(avg)}.` : `Num mês normal faltam ${formatKz(-avg)}.`;
   const saved = l.saved.total;
   return el(`
     <section class="card" aria-label="Como vai o teu mês">
-      ${ask('Como vai o teu mês?', l.count ? answerText : 'Ainda sem movimentos este mês.', l.count ? normal : '')}
+      ${ask('Como vai o teu mês?', l.count ? answerText : monthEmptyText(mKey < currentMonthKey() ? 'past' : 'now'), l.count ? normal : '')}
       <div class="in-lines">
         ${row('Entrou', `<span class="t-pos">+${formatNum(l.in.total)}</span>`, 'data-action="nav" data-now="1" data-tab="transacoes"')}
         ${row('Saiu', `${l.out.total ? '−' : ''}${formatNum(l.out.total)}`, 'data-action="nav" data-now="1" data-tab="analises"')}

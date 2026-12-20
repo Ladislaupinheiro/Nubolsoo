@@ -28,7 +28,7 @@ import { monthLineSvg, wireTips } from '../ui/viz.js';
 import { accountDotHtml } from './accounts.js';
 import { personAvatarHtml } from './people.js';
 import { catOrder, limitChips } from './form-parts.js';
-import { plural, ask, more, monthName, mon3 } from '../ui/text.js';
+import { plural, ask, more, monthName, mon3, monthAnswer, monthEmptyText } from '../ui/text.js';
 
 const short = (iso) => `${Number(iso.slice(8, 10))} ${mon3(iso)}`;
 const pad = (n) => String(n).padStart(2, '0');
@@ -256,9 +256,8 @@ function summaryCard(entries, mKey) {
   const cur = mKey === currentMonthKey(), future = mKey > currentMonthKey();
   const net = t.in - t.out;
   const kz = formatKz(Math.abs(net));
-  const a = !t.in && !t.out ? (future ? 'Ainda nada registado para este mês.' : 'Ainda nada neste mês.')
-    : future ? (net >= 0 ? `Vão sobrar ${kz}.` : `Vão faltar ${kz}.`)
-    : net >= 0 ? `${cur ? 'Sobram' : 'Sobraram'} ${kz}.` : `Saiu mais ${kz} do que entrou.`;
+  const when = future ? 'future' : cur ? 'now' : 'past';
+  const a = !t.in && !t.out ? monthEmptyText(when) : monthAnswer(net, kz, when);
   const b = [t.in || t.out ? `Entrou <b>${formatNum(t.in)}</b> e saiu <b>${formatNum(t.out)}</b>.` : '', laterText(later, false)].filter(Boolean).join(' ');
   return `
     ${monthNav(mKey)}
