@@ -2,7 +2,7 @@
    ui/widgets.js — Pequenos componentes de UI reutilizáveis (bolinha de categoria, avatar, redimensionamento de imagem para avatar).
    ========================================================= */
 
-import { CAT_ICONS, catIconSvg, guessCatIcon } from '../core/cat-icons.js';
+import { CAT_ICONS, catIconSvg, guessCatIcon, subIconKey } from '../core/cat-icons.js';
 import { escapeHtml } from '../core/dom.js';
 import { STATE } from '../core/state.js';
 import { tintStyle } from '../core/colors.js';
@@ -12,13 +12,23 @@ import { iconUser } from '../core/icons.js';
 /* ----------------------- Ícone de categoria (azulejo tingido) ----------------------- */
 /** `size`: '' (40 px) ou 'sm' (30 px). O ícone vem da categoria (escolhido) ou é deduzido do nome.
  *  `label` (opcional): nome mais específico (ex.: "Internet" numa conta fixa de Moradia) — se dele se deduzir um ícone, ganha. */
+/** O ícone de uma categoria: o escolhido, ou o que o nome sugere. */
+function catIconKey(category, type) {
+  const rec = STATE.categories.find((c) => c.type === type && c.name === category);
+  return (rec && rec.icon) || guessCatIcon(category);
+}
+
+/** O ícone (na cor da categoria); `label` (a subcategoria, ou a descrição de uma recorrente) afina-o: Praça → cesto. */
 export function catDotHtml(category, type, size, label) {
   const rec = STATE.categories.find((c) => c.type === type && c.name === category);
   const color = rec ? rec.color : 'c0';
-  const fromLabel = label ? guessCatIcon(label) : 'tag';
-  const key = fromLabel !== 'tag' ? fromLabel : (rec && rec.icon) || guessCatIcon(category);
+  const own = catIconKey(category, type);
+  const key = label ? subIconKey(label, own) : own;
   return `<div class="cat-dot${size === 'sm' ? ' cat-dot--sm' : ''}" style="${tintStyle(color)}">${catIconSvg(key)}</div>`;
 }
+
+/** O ícone de uma subcategoria, para pôr num chip (traço simples, sem fundo). */
+export const subIconHtml = (category, type, sub) => catIconSvg(subIconKey(sub, catIconKey(category, type)));
 
 /* ----------------------- Ilustração dos estados vazios ----------------------- */
 const ART_PATHS = {

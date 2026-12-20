@@ -25,7 +25,6 @@ export const iconChevronLeft = icon('<path d="M15 18l-6-6 6-6"/>');
 
 export const iconChevronRight = icon('<path d="M9 18l6-6-6-6"/>');
 
-export const iconHash = icon('<path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18"/>');
 export const iconTag = icon('<path d="M20.59 13.41 11 3.83A2 2 0 0 0 9.59 3.24L4 3a1 1 0 0 0-1 1l.24 5.59a2 2 0 0 0 .59 1.41l9.58 9.59a2 2 0 0 0 2.83 0l4.35-4.35a2 2 0 0 0 0-2.83z"/><circle cx="7.5" cy="7.5" r="1.2" fill="currentColor" stroke="none"/>');
 
 export const iconLock = icon('<rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>');

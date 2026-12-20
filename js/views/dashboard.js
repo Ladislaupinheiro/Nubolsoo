@@ -336,6 +336,40 @@ function monthCard(mKey, withSteps) {
     </section>`);
 }
 
+/* ----------------------- Categorias arrumadas (uma vez, depois da atualização) ----------------------- */
+const noticeTotal = (n) => n.lines.reduce((s, l) => s + l.count, 0);
+
+function catNoticeCard() {
+  const n = STATE.catNotice;
+  if (!n || !Array.isArray(n.lines) || !n.lines.length) return null;
+  const total = noticeTotal(n);
+  return el(`
+    <section class="card" aria-label="Categorias arrumadas">
+      ${ask('Arrumámos as tuas categorias', `${plural(total, 'movimento mudou', 'movimentos mudaram')} de categoria.`, 'Os valores, as datas e as contas ficam iguais.')}
+      <div class="cn-acts">
+        <button type="button" class="btn-soft" data-action="cat-notice">Ver o que mudou</button>
+        <button type="button" class="btn-soft" data-action="cat-notice-ok">Percebi</button>
+      </div>
+    </section>`);
+}
+
+/** O que mudou de sítio, linha a linha. */
+export function openCatNoticeSheet() {
+  const n = STATE.catNotice;
+  if (!n || !Array.isArray(n.lines)) return;
+  openSheet('Arrumámos as tuas categorias', el(`
+    <div class="stack">
+      <p class="card__b">Os teus valores, datas e contas ficam iguais. Só mudou onde cada gasto está arrumado.</p>
+      <div class="cn-list">${n.lines.map((l) => `
+        <div class="cn-row">
+          <b>${l.count > 1 ? `${l.count} × ` : ''}${escapeHtml(l.desc || l.from)}</b>
+          <span>${l.desc ? `${escapeHtml(l.from)} → ` : '→ '}${escapeHtml(l.to)}</span>
+        </div>`).join('')}</div>
+      <p class="t-foot">Orçamentos e recorrentes acompanharam a mudança. Podes mudar tudo em Ajustes › Categorias.</p>
+      <button type="button" class="btn btn-accent btn-block" data-action="cat-notice-ok" data-close-sheet>Percebi</button>
+    </div>`));
+}
+
 /** Por onde começar: guia discreto até o essencial estar configurado (some quando tudo está feito). */
 function firstStepsCard() {
   const steps = [
@@ -365,5 +399,5 @@ export function renderDashboard(main) {
   main.appendChild(wrap);
   wrap.appendChild(heroEl(mKey));
   const steps = firstStepsCard();
-  [steps, todoCard(todoItems()), monthCard(mKey, !!steps)].filter(Boolean).forEach((c) => wrap.appendChild(c));
+  [catNoticeCard(), steps, todoCard(todoItems()), monthCard(mKey, !!steps)].filter(Boolean).forEach((c) => wrap.appendChild(c));
 }

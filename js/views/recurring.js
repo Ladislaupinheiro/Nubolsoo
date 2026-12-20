@@ -5,7 +5,7 @@
 
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { MONTH_NAMES } from '../core/constants.js';
-import { catList, suggestCategory } from '../core/finance-selectors.js';
+import { catList, dailyAccounts, suggestCategory } from '../core/finance-selectors.js';
 import { formatNum, todayISO } from '../core/format.js';
 import { FREQUENCY_LABELS, autoPostedText, firstIndexFrom, isAuto, movedDates, paused, processRecurring, resumed, settleOccurrence, settlePlan } from '../core/recurring.js';
 import { STATE, loadState } from '../core/state.js';
@@ -36,7 +36,7 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
   const cats = withOwnCat(catList(type), existing && existing.type === type ? existing.category : '', type);
   const d = draft || {};
   const freq = d.frequency || (existing ? existing.frequency : 'monthly');
-  const accId = d.accountId || (existing ? existing.accountId : STATE.accounts[0].id);
+  const accId = d.accountId || (existing ? existing.accountId : (dailyAccounts()[0] || STATE.accounts[0]).id);
   // Por omissão nada é automático: marcas "Paguei" / "Recebi" quando acontece. Automático só se o escolheres.
   const auto = d.auto !== undefined ? d.auto : (existing ? isAuto(existing) : false);
   const variable = d.variable !== undefined ? d.variable : !!(existing && existing.variable);
@@ -65,7 +65,7 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
         <p class="t-foot" id="recModeHint"></p>
         <label class="check-row"><input type="checkbox" name="variable" ${variable ? 'checked' : ''}> O valor varia <span class="opt">(confirmo o valor ao marcar)</span></label>
       </div>
-      ${STATE.accounts.length > 1 ? `<div class="field"><label>Conta</label><div class="hscroll" id="recAccChips">${STATE.accounts.map((a) => `<button type="button" class="chip${a.id === accId ? ' active' : ''}" data-acc="${a.id}">${accountDotHtml(a)}${escapeHtml(a.name)}</button>`).join('')}</div></div>` : ''}
+      ${dailyAccounts(accId).length > 1 ? `<div class="field"><label>Conta</label><div class="hscroll" id="recAccChips">${dailyAccounts(accId).map((a) => `<button type="button" class="chip${a.id === accId ? ' active' : ''}" data-acc="${a.id}">${accountDotHtml(a)}${escapeHtml(a.name)}</button>`).join('')}</div></div>` : ''}
       <div class="field"><label>Termina em <span class="opt">(opcional)</span></label><input class="input" type="date" name="end" value="${endVal}"></div>
       ${existing ? `<label class="check-row"><input type="checkbox" name="active" ${existing.active !== false ? 'checked' : ''}> Ativa</label>` : ''}`;
 

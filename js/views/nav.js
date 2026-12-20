@@ -5,7 +5,7 @@
 
 import { NAV_ITEMS, THEME_LABELS } from '../core/constants.js';
 import { el, escapeHtml, qs } from '../core/dom.js';
-import { iconAlert, iconWallet, iconChevronRight, iconDownload, iconLock, iconMoon, iconSun, iconTag, iconHash, iconTrash, iconUpload } from '../core/icons.js';
+import { iconAlert, iconWallet, iconChevronRight, iconDownload, iconLock, iconMoon, iconSun, iconTag, iconTrash, iconUpload } from '../core/icons.js';
 import { STATE, UI, closeDetails } from '../core/state.js';
 import { render } from '../router.js';
 import { avatarHtml } from '../ui/widgets.js';
@@ -82,8 +82,7 @@ export function renderSettings(main) {
 
       ${group('O teu dinheiro', `
         ${menuRow(iconWallet, 'Contas e carteiras', { action: 'open-accounts-sheet' }, String(STATE.accounts.length), 'wallet')}
-        ${menuRow(iconTag, 'Categorias', { action: 'open-categories-sheet' }, String(STATE.categories.length), 'tag')}
-        ${menuRow(iconHash, 'Etiquetas', { action: 'open-tags-sheet' }, '', 'hash')}`)}
+        ${menuRow(iconTag, 'Categorias', { action: 'open-categories-sheet' }, String(STATE.categories.length), 'tag')}`)}
 
       ${group('O app', `
         ${menuRow(UI.themeResolved === 'light' ? iconSun : iconMoon, 'Aparência', { action: 'open-theme-sheet' }, THEME_LABELS[UI.themePref] || '', 'theme')}

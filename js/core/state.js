@@ -4,12 +4,13 @@
 
 import { DEFAULT_EXPENSE_CATS, DEFAULT_INCOME_CATS } from './constants.js';
 import { currentMonthKey } from './format.js';
+import { migrate } from './migrate.js';
 
 /* ----------------------- Estado global ----------------------- */
 /** Filtros de Movimentos sem nada escolhido (período = o mês do ecrã). */
-export const emptyFilter = () => ({ period: 'month', from: '', to: '', types: [], cats: [], subs: [], tags: [], min: 0, max: 0 });
+export const emptyFilter = () => ({ period: 'month', from: '', to: '', types: [], cats: [], subs: [], min: 0, max: 0 });
 
-export let STATE = { transactions: [], budgetPlans: [], goals: [], savings: [], savingMoves: [], categories: [], security: null, kilapes: [], people: [], accounts: [], transfers: [], recurring: [], recDismissed: [], backup: null, profile: { name: '', photo: null } };
+export let STATE = { transactions: [], budgetPlans: [], goals: [], savings: [], savingMoves: [], categories: [], security: null, kilapes: [], people: [], accounts: [], transfers: [], recurring: [], recDismissed: [], backup: null, catNotice: null, profile: { name: '', photo: null } };
 
 export let UI = {
   tab: 'dashboard',
@@ -29,6 +30,7 @@ export let UI = {
   biMonth: currentMonthKey(),
   biYear: Number(currentMonthKey().slice(0, 4)),
   biCat: null,
+  biProduct: null,        // Análises: a página de um produto (a chave do nome), dentro da categoria
   personId: null,
   peopleFilter: 'todos',
   personShowAll: false,
@@ -41,7 +43,7 @@ export let UI = {
 
 /** Fecha as páginas de detalhe e a pesquisa: volta ao primeiro nível de cada ecrã. */
 export function closeDetails() {
-  Object.assign(UI, { personId: null, potId: null, goalId: null, txSearch: false, biCat: null, recRule: null, budgetCat: null });
+  Object.assign(UI, { personId: null, potId: null, goalId: null, txSearch: false, biCat: null, biProduct: null, recRule: null, budgetCat: null });
 }
 
 /** Tudo no mês atual e sem filtros: quem vem do Início ("Entrou", "Saiu"…) vê os números que lá leu. */
@@ -70,7 +72,13 @@ export function resetView() {
 let asked = 0, shown = 0;
 export async function loadState() {
   const turn = ++asked;
-  const all = await DB.exportAll(); // tudo do mesmo instante
+  let all = await DB.exportAll(); // tudo do mesmo instante
+  // Dados de uma versão anterior do app: passam à forma de agora numa só gravação (tudo ou nada).
+  // Se a gravação falhar, o app abre com os dados como estavam e tenta outra vez da próxima vez.
+  const mig = migrate(all);
+  if (mig.changed) {
+    try { await DB.batch(mig.ops); all = mig.data; } catch (e) { /* fica para a próxima abertura */ }
+  }
   if (turn < shown) return;         // entretanto já entrou uma leitura mais recente: esta não a desfaz
   shown = turn;
   const setting = (key) => all.settings.find((s) => s.key === key) || null;
@@ -90,6 +98,7 @@ export async function loadState() {
   STATE.transfers = all.transfers.sort(byDay);
   STATE.recurring = all.recurring;
   STATE.backup = setting('backup');
+  STATE.catNotice = setting('catNotice');
   // Sugestões de recorrentes dispensadas ("Não é").
   STATE.recDismissed = (setting('recDismissed') || {}).keys || [];
 
@@ -97,8 +106,8 @@ export async function loadState() {
     // As tabelas leem-se pela ordem do id: numerado, as categorias aparecem sempre por esta ordem (a mais usada primeiro).
     const base = DB.uid();
     const seeds = [
-      ...DEFAULT_EXPENSE_CATS.map((c) => ({ name: c.name, type: 'expense', color: c.color, subs: [...c.subs] })),
-      ...DEFAULT_INCOME_CATS.map((c) => ({ name: c.name, type: 'income', color: c.color }))
+      ...DEFAULT_EXPENSE_CATS.map((c) => ({ name: c.name, type: 'expense', color: c.color, icon: c.icon, subs: [...c.subs] })),
+      ...DEFAULT_INCOME_CATS.map((c) => ({ name: c.name, type: 'income', color: c.color, icon: c.icon }))
     ].map((c, i) => ({ id: base + String(i).padStart(2, '0'), ...c }));
     STATE.categories = await DB.seed('categories', seeds);
   }

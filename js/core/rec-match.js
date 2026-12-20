@@ -93,7 +93,7 @@ export async function unlinkTx(tx) {
 /* ----------------------- Parece repetir-se? ----------------------- */
 /** Subcategorias e palavras que quase sempre se repetem todos os meses. */
 // Já em minúsculas e sem acentos (comparam-se com norm); sem chamar norm aqui: os módulos carregam em ciclo.
-const RECURRING_SUBS = new Set(['renda', 'agua', 'luz', 'internet', 'gas', 'propinas', 'assinaturas']);
+const RECURRING_SUBS = new Set(['renda', 'agua', 'luz', 'electricidade', 'internet', 'internet fixa', 'gas', 'propinas', 'assinaturas', 'assinaturas e servicos digitais']);
 const RECURRING_WORDS = ['salario', 'renda', 'propina', 'mensalidade', 'condominio', 'internet', 'netflix', 'ginasio', 'seguro', 'avenca'];
 
 /**

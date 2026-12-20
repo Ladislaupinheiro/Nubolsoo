@@ -48,25 +48,109 @@ export const CAT_ICONS = {
   card: '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6 15h4"/>',
   cash: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v.01M18 14.5v.01"/>',
   adjust: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+  /* Mais perto da vida real (subcategorias da lista aprovada): onde se compra, a casa, a comunicação, o corpo, os papéis. */
+  basket: '<path d="M3.5 10h17l-1.7 9.2a1.5 1.5 0 0 1-1.5 1.3H6.7a1.5 1.5 0 0 1-1.5-1.3z"/><path d="M8 10l3-6M16 10l-3-6M9 14v3M12 14v3M15 14v3"/>',
+  store: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0"/><path d="M5 11.5V20h14v-8.5M10 20v-5h4v5"/>',
+  stall: '<path d="M3 9l2-5h14l2 5z"/><path d="M3 9a2.25 2.25 0 0 0 4.5 0 2.25 2.25 0 0 0 4.5 0 2.25 2.25 0 0 0 4.5 0 2.25 2.25 0 0 0 4.5 0"/><path d="M5 11.5V20M19 11.5V20M5 15h14M3 20h18"/>',
+  burger: '<path d="M4 11a8 6.5 0 0 1 16 0z"/><path d="M3.5 14.5h17"/><path d="M4.5 17.5h15a2.5 2.5 0 0 1-2.5 2.5H7a2.5 2.5 0 0 1-2.5-2.5z"/>',
+  bread: '<path d="M6 20v-8.6A3.5 3.5 0 0 1 7.5 4.5C9 3.8 10.4 3.5 12 3.5s3 .3 4.5 1A3.5 3.5 0 0 1 18 11.4V20z"/><path d="M10 9l-1.5 2.5M14.5 9L13 11.5"/>',
+  glass: '<path d="M6.5 3h11l-1.3 15.3a2 2 0 0 1-2 1.7H9.8a2 2 0 0 1-2-1.7z"/><path d="M7 8.5h10"/>',
+  cocktail: '<path d="M4 4h16l-8 9z"/><path d="M12 13v7M8 20h8M15 4l2.5-2"/>',
+  key: '<circle cx="7.5" cy="15.5" r="4"/><path d="M10.5 12.5L20 3M16 7l3 3M13.5 9.5l2 2"/>',
+  flame: '<path d="M12 21a6 6 0 0 0 6-6c0-3.6-2.5-5.6-3.5-9-1.5 2-2 3.5-2 5-1-1-1.5-2.5-1.5-4C8 8.6 6 11.6 6 15a6 6 0 0 0 6 6z"/>',
+  spray: '<path d="M7.5 11h6v9a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1z"/><path d="M8.5 11V8h4v3M12.5 8.5h2.5L16.5 7"/><path d="M19 5v.01M20.5 8v.01M19 11v.01"/>',
+  box: '<path d="M3 7.5L12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5L12 12l9-4.5M12 12v9"/>',
+  signal: '<path d="M5 20v-3M10 20v-7M15 20v-11M20 20V4"/>',
+  chat: '<path d="M4 5h16v11H9.5L4 20z"/><path d="M8 9.5h8M8 12.5h5"/>',
+  moto: '<circle cx="5.5" cy="16.5" r="3"/><circle cx="18.5" cy="16.5" r="3"/><path d="M5.5 16.5l4-6h5l4 6M14.5 10.5l-1.2-3.5H11M9.5 10.5H7"/>',
+  scissors: '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 7.5L20 18M8 16.5L20 6"/>',
+  soap: '<rect x="4" y="11" width="16" height="9" rx="3"/><circle cx="9" cy="6.5" r="2"/><circle cx="14.5" cy="4.5" r="1.3"/><circle cx="15.5" cy="8.5" r="1"/>',
+  bottle: '<path d="M9.5 3h5v3h-5z"/><path d="M8.5 6h7l1 3v10a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2V9z"/><path d="M7.5 12.5h9"/>',
+  shoe: '<path d="M3 17V8.5A1.5 1.5 0 0 1 4.5 7H7l2 4 4 1.5 6 1.5a2.5 2.5 0 0 1 2 2.5V17z"/><path d="M3 17v2.5h18V17"/>',
+  watch: '<circle cx="12" cy="12" r="5"/><path d="M12 10v2l1.5 1.5M9 7.5L9.7 3h4.6l.7 4.5M9 16.5l.7 4.5h4.6l.7-4.5"/>',
+  stethoscope: '<path d="M5 3v5a4 4 0 0 0 8 0V3"/><path d="M9 12v3a5 5 0 0 0 10 0v-2"/><circle cx="19" cy="11" r="2"/>',
+  flask: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M7.5 15h9"/>',
+  bandage: '<path d="M4.2 13.6l9.4-9.4a3.9 3.9 0 0 1 5.6 5.6l-9.4 9.4a3.9 3.9 0 0 1-5.6-5.6z"/><path d="M10.5 10.5h.01M13.5 13.5h.01M10.5 13.5h.01M13.5 10.5h.01"/>',
+  pencil: '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>',
+  film: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 8h4M3 12h18M3 16h4M17 8h4M17 16h4"/>',
+  play: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M10 8v5l4.5-2.5z"/><path d="M8 21h8"/>',
+  handcoins: '<circle cx="16" cy="6.5" r="3"/><path d="M2 14h3l3.5-1.5H12a1.5 1.5 0 0 1 0 3H9.5"/><path d="M12 15.5l5-1.8a1.6 1.6 0 0 1 1.5 2.8L13 20H5l-3-1"/>',
+  handheart: '<path d="M12 11.5s-4-2.4-4-5.2a2.2 2.2 0 0 1 4-1.2 2.2 2.2 0 0 1 4 1.2c0 2.8-4 5.2-4 5.2z"/><path d="M2 15h3l3.5-1.5H13a1.5 1.5 0 0 1 0 3h-3"/><path d="M13 16.5l5-1.8a1.6 1.6 0 0 1 1.5 2.8L14 21H6l-4-1"/>',
+  building: '<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h.01M12 7h.01M15 7h.01M9 11h.01M12 11h.01M15 11h.01M9 15h.01M15 15h.01M10.5 21v-3.5h3V21"/>',
+  idcard: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16a3 3 0 0 1 6 0M14 10h4M14 13.5h4"/>',
+  camera: '<path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2.8L9 4.5h6L16.7 7h2.8A1.5 1.5 0 0 1 21 8.5V18a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z"/><circle cx="12" cy="13" r="3.5"/>',
+  percent: '<path d="M19 5L5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>',
   tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8" r="1.3"/>',
   dots: '<circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/>'
 };
 
 /** O nome de cada ícone (lido em voz alta), pela ordem do seletor: os mais comuns primeiro. */
 export const CAT_ICON_NAMES = {
-  cart: 'Carrinho de compras', utensils: 'Talheres', coffee: 'Café', car: 'Carro', bus: 'Autocarro',
-  fuel: 'Combustível', home: 'Casa', bolt: 'Luz', droplet: 'Água', wifi: 'Internet', phone: 'Telemóvel',
-  heart: 'Saúde', pill: 'Comprimido', cap: 'Estudos', book: 'Livro', ticket: 'Bilhete', music: 'Música',
-  game: 'Jogos', shirt: 'Roupa', care: 'Coração', users: 'Pessoas', baby: 'Bebé', paw: 'Animais',
-  dumbbell: 'Ginásio', sparkle: 'Brilho', gift: 'Presente', plane: 'Avião', tools: 'Ferramentas',
-  receipt: 'Recibo', bank: 'Banco', briefcase: 'Pasta de trabalho', laptop: 'Computador',
-  trend: 'Gráfico a subir', coins: 'Moedas', piggy: 'Mealheiro', sprout: 'Planta', church: 'Igreja',
-  wallet: 'Carteira', card: 'Cartão', cash: 'Notas', tag: 'Etiqueta', dots: 'Outros'
+  // Comer e beber
+  cart: 'Carrinho de compras', basket: 'Cesto da praça', store: 'Supermercado', stall: 'Banca do mercado', utensils: 'Talheres',
+  burger: 'Lanche', bread: 'Pão', coffee: 'Café', glass: 'Bebida', cocktail: 'Saída à noite',
+  // Casa
+  home: 'Casa', key: 'Chave', droplet: 'Água', bolt: 'Luz', flame: 'Gás', spray: 'Limpeza', box: 'Caixa', tools: 'Ferramentas',
+  // Comunicação
+  phone: 'Telemóvel', signal: 'Dados móveis', wifi: 'Internet', chat: 'Mensagens',
+  // Andar
+  car: 'Carro', bus: 'Autocarro', moto: 'Mota', fuel: 'Combustível', plane: 'Avião',
+  // Corpo, roupa e saúde
+  sparkle: 'Brilho', soap: 'Sabonete', scissors: 'Tesoura', bottle: 'Creme', shirt: 'Roupa', shoe: 'Sapato', watch: 'Relógio',
+  heart: 'Saúde', pill: 'Comprimido', stethoscope: 'Consulta', flask: 'Análises', bandage: 'Penso', dumbbell: 'Ginásio',
+  // Aprender e lazer
+  cap: 'Estudos', book: 'Livro', pencil: 'Lápis', ticket: 'Bilhete', film: 'Cinema', play: 'Assinatura', music: 'Música', game: 'Jogos',
+  // Pessoas e dar
+  care: 'Coração', users: 'Pessoas', baby: 'Bebé', paw: 'Animais', handcoins: 'Dar dinheiro', handheart: 'Dar com o coração',
+  gift: 'Presente', church: 'Igreja', building: 'Instituição',
+  // Papéis e dinheiro
+  receipt: 'Recibo', idcard: 'Documento', camera: 'Fotografia', bank: 'Banco', percent: 'Juros', briefcase: 'Pasta de trabalho',
+  laptop: 'Computador', trend: 'Gráfico a subir', coins: 'Moedas', piggy: 'Mealheiro', sprout: 'Planta',
+  wallet: 'Carteira', card: 'Cartão', cash: 'Notas', tag: 'Rótulo', dots: 'Outros'
 };
 export const CAT_ICON_ORDER = Object.keys(CAT_ICON_NAMES);
 
+/* As regras mais finas primeiro (servem às subcategorias e aos nomes que escreves), depois as gerais. */
 const RULES = [
   [/acerto/, 'adjust'],
+  [/praca|feira|quitanda/, 'basket'],
+  [/supermerc|hipermerc|shoprite|kero|candando|maxi\b/, 'store'],
+  [/taxas? bancar|bancari/, 'bank'],
+  [/mercado|kikolo|roque|\bbancas?\b/, 'stall'],
+  [/lanche|snack|hamburg|sandes|fast.?food|pizza/, 'burger'],
+  [/padaria|\bpao\b|paes\b/, 'bread'],
+  [/bebida|sumo|refrigerante|cerveja|alcool|vinho/, 'glass'],
+  [/\bsaidas?\b|discoteca|\bbar\b|noite/, 'cocktail'],
+  [/\brenda\b|aluguel|arrendamento/, 'key'],
+  [/\bgas\b|botija/, 'flame'],
+  [/limpeza|detergente|lixivia/, 'spray'],
+  [/consumive|descartave|utensilio|apoio material|cesta basica/, 'box'],
+  [/dados moveis|\bdados\b|megas|bundle/, 'signal'],
+  [/chamadas?|sms|mensage/, 'chat'],
+  [/mototaxi|\bmotas?\b|motorizada|kupapata/, 'moto'],
+  [/candongueiro|autocarro|machimbombo/, 'bus'],
+  [/higiene|sabonete|sabao|pasta de dentes|desodoriz/, 'soap'],
+  [/cabelo|barbe|trancas|cabeleir/, 'scissors'],
+  [/cosmetic|maquilh|perfum|creme|pele\b/, 'bottle'],
+  [/calcad|sapat|tenis|chinelo/, 'shoe'],
+  [/acessori|relogio|joia|oculos/, 'watch'],
+  [/manuten|reparac|ajustes|costur|alfaiat|oficina|mecanic|canaliz/, 'tools'],
+  [/consulta|medico|dentista/, 'stethoscope'],
+  [/analises clin|^analises$|laborator|exames?\b/, 'flask'],
+  [/tratamento|curativo|fisioterap/, 'bandage'],
+  [/material de estudo|caderno|papelaria|caneta/, 'pencil'],
+  [/formacao profissional|certifica/, 'briefcase'],
+  [/cinema|eventos?\b|concerto|teatro|espetac/, 'film'],
+  [/assinatura|digita|netflix|streaming|spotify|dstv|\bzap\b/, 'play'],
+  [/apoio financeiro/, 'handcoins'],
+  [/donativ|doacao|caridade/, 'handheart'],
+  [/comunitari|bairro|associac/, 'users'],
+  [/igreja|dizimo|culto/, 'church'],
+  [/institucion/, 'building'],
+  [/identifica|bilhete de identidade|passaporte|\bbi\b|cartao de residente/, 'idcard'],
+  [/fotografia|\bfotos?\b/, 'camera'],
+  [/\bjuros?\b|comiss/, 'percent'],
+  [/taxas? bancar|bancari/, 'bank'],
   [/aliment|comida|supermerc|mercado|mercearia|cantina/, 'cart'],
   [/restaur|almoco|jantar|refeic|take.?away|fast/, 'utensils'],
   [/cafe|pastelaria|padaria|lanche/, 'coffee'],
@@ -74,10 +158,10 @@ const RULES = [
   [/autocarro|bus|candongueiro|metro|comboio/, 'bus'],
   [/transport|uber|taxi|yango|heetch|carro|viatura|estaciona|portagem/, 'car'],
   [/moradia|renda|casa|aluguel|arrendamento|condominio|habita/, 'home'],
-  [/luz|energia|eletric|ende|gerador/, 'bolt'],
+  [/luz|energia|eletric|electric|ende|gerador/, 'bolt'],
   [/agua|epal/, 'droplet'],
   [/internet|wifi|net|tv|zap|dstv|streaming|netflix/, 'wifi'],
-  [/telefon|telemovel|saldo|unitel|africell|movicel|recarga/, 'phone'],
+  [/telefon|telemovel|saldo|unitel|africell|movicel|recarga|comunica|dados moveis|chamada|sms/, 'phone'],
   [/farmac|medicament|remedio/, 'pill'],
   [/saude|medic|hospital|clinica|consulta|dentista/, 'heart'],
   [/educa|escola|propina|curso|universidade|faculdade|explica/, 'cap'],
@@ -92,12 +176,12 @@ const RULES = [
   [/pet|animal|cao|gato|veterin/, 'paw'],
   [/ginasio|desporto|fitness|futebol|treino/, 'dumbbell'],
   [/beleza|cabelo|salao|barbe|cuidado|cosmet|unhas/, 'sparkle'],
-  [/presente|oferta|prenda|doacao/, 'gift'],
+  [/presente|oferta|prenda|doacao|donativ|contribui|mesada/, 'gift'],
   [/igreja|dizimo|culto/, 'church'],
   [/viage|ferias|hotel|voo|passagem/, 'plane'],
   [/manuten|repara|oficina|mecanic|obra/, 'tools'],
-  [/imposto|taxa|fatura|multa|agt/, 'receipt'],
-  [/banco|juro|comiss|credito|emprestimo|prestac/, 'bank'],
+  [/imposto|taxa|fatura|multa|agt|document|nif\b|bilhete de identidade|passaporte|fotografia tipo passe/, 'receipt'],
+  [/banco|bancari|juro|comiss|credito|emprestimo|prestac|financeir|encargo/, 'bank'],
   [/salario|ordenado|vencimento|subsidio/, 'briefcase'],
   [/freelance|trabalho|biscato|projeto|servico|consultoria/, 'laptop'],
   [/investiment|rendiment|dividend|lucro|acoes|bolsa|fundos?\b|obrigac|titulos/, 'trend'],
@@ -115,6 +199,18 @@ export function guessCatIcon(name) {
   const n = norm(name);
   const hit = RULES.find(([re]) => re.test(n));
   return hit ? hit[1] : 'tag';
+}
+
+/**
+ * O ícone de uma subcategoria (ou de um nome mais fino, como a descrição de uma recorrente): o que o nome diz
+ * ("Praça" → cesto, "Gás" → chama); se não diz nada, ou é "Outros …", o da categoria (`parent`).
+ */
+export function subIconKey(name, parent) {
+  const n = norm(name);
+  if (!n) return parent;
+  if (/^outr[oa]s?\b/.test(n)) return /consumive/.test(n) ? 'box' : parent;
+  const key = guessCatIcon(name);
+  return key === 'tag' || key === 'dots' ? parent : key;
 }
 
 export function catIconSvg(key) { return icon(CAT_ICONS[key] || CAT_ICONS.tag); }

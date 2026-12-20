@@ -5,6 +5,7 @@
 
 import { todayISO } from './core/format.js';
 import { STATE, loadState, resetView } from './core/state.js';
+import { migrate } from './core/migrate.js';
 import { render } from './router.js';
 import { saving } from './ui/form.js';
 import { askConfirm, askTypedConfirm, closeSheet } from './ui/sheet.js';
@@ -48,7 +49,7 @@ export async function requestPersistentStorage() {
 export async function backupData() {
   const data = await DB.exportAll();
   data.settings = data.settings.filter((s) => !DEVICE_KEYS.includes(s.key));
-  data._meta = { app: 'nubolso', version: 3, exportedAt: new Date().toISOString() };
+  data._meta = { app: 'nubolso', version: 4, exportedAt: new Date().toISOString() };
   return data;
 }
 
@@ -106,14 +107,14 @@ const oneOf = (...list) => (v) => list.includes(v);
 const optional = (ok) => (v) => v === undefined || v === null || ok(v);
 /* O mínimo que cada registo tem de ter para o app não falhar nem fazer contas erradas. */
 const SHAPE = {
-  transactions: { id: isText, type: oneOf('income', 'expense'), amount: isNum, date: isDay, category: isText },
+  transactions: { id: isText, type: oneOf('income', 'expense'), amount: isNum, date: isDay, category: isText, items: optional((v) => Array.isArray(v) && v.every((x) => !!x && isText(x.name) && isNum(x.amount))) },
   transfers: { id: isText, fromId: isText, toId: isText, amount: isNum, date: isDay },
   accounts: { id: isText, name: isText, openingBalance: optional(isNum) },
   categories: { id: isText, name: isText, type: oneOf('income', 'expense') },
   people: { id: isText, name: isText },
   kilapes: { id: isText, personId: isText, kind: oneOf('lend', 'borrow', 'receive', 'pay', 'forgive'), amount: isNum, date: isDay },
   goals: { id: isText, name: isText, target: optional(isNum), deadline: optional(isDay) },
-  savings: { id: isText, name: isText },
+  savings: { id: isText, name: isText, holdIn: optional(isText) },
   savingMoves: { id: isText, potId: isText, kind: oneOf('in', 'out', 'value'), amount: isNum, date: isDay },
   recurring: { id: isText, type: oneOf('income', 'expense'), amount: isNum, startDate: isDay, frequency: oneOf('monthly', 'weekly', 'yearly'), category: isText },
   budgetPlans: { month: (v) => typeof v === 'string' && /^\d{4}-\d{2}$/.test(v), limits: (v) => !!v && typeof v === 'object' && Object.values(v).every(isNum) },
@@ -130,7 +131,7 @@ function mendLinks(data) {
     new Set(ids.filter((id) => id && !known.has(id))).forEach((id) => data[store].push({ id, ...make }));
   };
   const of = (store, ...fields) => data[store].flatMap((x) => fields.map((f) => x[f]));
-  fill('accounts', [...['transactions', 'recurring', 'kilapes', 'savingMoves'].flatMap((s) => of(s, 'accountId')), ...of('transfers', 'fromId', 'toId')], { name: 'Conta recuperada', type: 'bank', openingBalance: 0, color: 'c0' });
+  fill('accounts', [...['transactions', 'recurring', 'kilapes', 'savingMoves'].flatMap((s) => of(s, 'accountId')), ...of('transfers', 'fromId', 'toId'), ...of('savings', 'holdIn')], { name: 'Conta recuperada', type: 'bank', openingBalance: 0, color: 'c0' });
   fill('people', of('kilapes', 'personId'), { name: 'Pessoa recuperada', phone: '', note: '', photo: null, relation: '', reminders: [], createdAt: todayISO() });
   fill('savings', of('savingMoves', 'potId'), { name: 'Aplicação recuperada', color: 'c0', icon: null, invest: 'cash', rate: null, maturity: null, goalId: null, createdAt: todayISO() });
 }
@@ -158,6 +159,8 @@ export async function importDataFromFile(file) {
   const copy = Object.fromEntries([...BACKUP_STORES, 'settings'].map((s) => [s, Array.isArray(data[s]) ? data[s] : []]));
   if (!isSound(copy)) { showToast('Esta cópia está estragada. Nada mudou: escolhe outra.', 'warn'); return; }
   mendLinks(copy);
+  // Uma cópia de uma versão anterior do app passa logo à forma de agora (as mesmas regras de quando o app abre).
+  Object.assign(copy, migrate(copy).data);
   const before = await DB.exportAll(); // para poder voltar atrás
   const made = Date.parse(data._meta && data._meta.exportedAt);
   copy.settings = [

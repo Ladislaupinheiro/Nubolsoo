@@ -10,6 +10,7 @@ import { iconChevronLeft, iconSearch, iconUserPlus } from '../core/icons.js';
 import { STATE, UI } from '../core/state.js';
 import { personById } from '../core/people.js';
 import { goalById, potById } from '../core/savings.js';
+import { productName } from '../core/products.js';
 import { avatarHtml } from '../ui/widgets.js';
 
 function todayKicker() {
@@ -29,7 +30,7 @@ export function renderTopbar() {
   const budgetCat = UI.tab === 'orcamento' && UI.budgetCat;
   const recRule = UI.tab === 'recorrentes' && UI.recRule ? STATE.recurring.find((r) => r.id === UI.recRule) : null;
   const recName = recRule ? recRule.description || recRule.category : '';
-  const meta = detail ? { title: escapeHtml(detail.name) } : searching ? { title: 'Pesquisa' } : biCat ? { title: escapeHtml(UI.biCat) } : budgetCat ? { title: escapeHtml(UI.budgetCat) } : recRule ? { title: escapeHtml(recName) } : PAGE_META[UI.tab] || PAGE_META.dashboard;
+  const meta = detail ? { title: escapeHtml(detail.name) } : searching ? { title: 'Pesquisa' } : biCat ? { title: escapeHtml(UI.biProduct ? productName(UI.biProduct) : UI.biCat) } : budgetCat ? { title: escapeHtml(UI.budgetCat) } : recRule ? { title: escapeHtml(recName) } : PAGE_META[UI.tab] || PAGE_META.dashboard;
   const isHome = UI.tab === 'dashboard';
   const firstName = (profile.name || '').trim().split(/\s+/)[0];
   const title = isHome && firstName ? `Olá, ${escapeHtml(firstName)}` : meta.title;
@@ -44,7 +45,7 @@ export function renderTopbar() {
     : budgetCat
       ? `<button type="button" class="topbar__back" data-action="budget-cat-close" aria-label="Voltar ao Orçamento">${iconChevronLeft}</button>`
     : biCat
-      ? `<button type="button" class="topbar__back" data-action="bi-cat-close" aria-label="Voltar às Análises">${iconChevronLeft}</button>`
+      ? `<button type="button" class="topbar__back" data-action="bi-cat-close" aria-label="${UI.biProduct ? `Voltar a ${escapeHtml(UI.biCat)}` : 'Voltar às Análises'}">${iconChevronLeft}</button>`
     : recRule
       ? `<button type="button" class="topbar__back" data-action="rec-close" aria-label="Voltar às Recorrentes">${iconChevronLeft}</button>`
     : detail
@@ -53,7 +54,7 @@ export function renderTopbar() {
         ? `<button type="button" class="topbar__back" data-action="nav" data-tab="dashboard" aria-label="Voltar ao Início">${iconChevronLeft}</button>`
         : '';
   // Título pequeno da barra compacta (aparece ao fazer scroll — ver main.js) e do separador do navegador.
-  const plain = isHome ? 'Início' : detail ? detail.name : biCat ? UI.biCat : budgetCat ? UI.budgetCat : recRule ? recName : meta.title;
+  const plain = isHome ? 'Início' : detail ? detail.name : biCat ? (UI.biProduct ? productName(UI.biProduct) : UI.biCat) : budgetCat ? UI.budgetCat : recRule ? recName : meta.title;
   const compact = document.getElementById('navcompact');
   if (compact) compact.textContent = plain;
   document.title = `${plain} · Nubolso`;

@@ -10,7 +10,7 @@
 import { netWorthAtMonthEnd, totalBalance } from './finance-selectors.js';
 import { daysInMonth, shiftMonth, todayISO } from './format.js';
 import { daysBetween, kilapeTotals } from './kilapes.js';
-import { ledger, norm, totals } from './ledger.js';
+import { ledger, totals } from './ledger.js';
 import { openItems } from './rec-insights.js';
 import { totalSavings } from './savings.js';
 
@@ -18,11 +18,6 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const sumOf = (list, f) => r2(list.reduce((s, x) => s + f(x), 0));
 const dayOf = (iso) => Number(iso.slice(8, 10));
 
-/** Junta mais uma forma de escrever o nome; fica a mais usada ("Pão" ganha a um "pão " escrito uma vez). */
-function addName(g, name) {
-  g.spell[name] = (g.spell[name] || 0) + 1;
-  if (g.spell[name] > g.spell[g.name]) g.name = name;
-}
 
 /* ----------------------- Até hoje ----------------------- */
 
@@ -120,7 +115,7 @@ export function monthLine(mKey, today = todayISO(), all = ledger()) {
       else names.outPeople.add(r.personId);
     } else if (e.pillar) {
       saved[e.pillar] += e.value;
-      names.pots[e.pillar].add(r.potId);
+      names.pots[e.pillar].add(r.potId || e.potId);
     }
   });
   const round = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, r2(v)]));
@@ -205,21 +200,6 @@ export function categoryMonths(cat, endKey, n, today = todayISO(), all = ledger(
   }));
 }
 
-/** Em quê: os gastos de uma categoria num mês, juntos pela descrição. [{ name, value, count }], do maior para o menor. */
-export function categoryWhat(cat, mKey, today = todayISO(), all = ledger()) {
-  const groups = new Map();
-  monthEntries(mKey, today, all).forEach((e) => {
-    if (!e.spend || e.rec.category !== cat) return;
-    const name = (e.rec.description || '').trim() || 'Sem descrição';
-    const key = norm(name);
-    const g = groups.get(key) || { name, spell: {}, value: 0, count: 0 };
-    addName(g, name);
-    g.value = r2(g.value + e.spend);
-    g.count++;
-    groups.set(key, g);
-  });
-  return [...groups.values()].map(({ name, value, count }) => ({ name, value, count })).sort((a, b) => b.value - a.value);
-}
 
 /**
  * O gasto do mês numa categoria, por subcategoria (as que tiveram gasto), do maior para o menor.

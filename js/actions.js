@@ -18,7 +18,7 @@ import { setThemePref } from './core/theme.js';
 import { openThemeSheet } from './views/theme-sheet.js';
 import { openProfileSheet } from './views/profile.js';
 import { openCategoriesSheet, openCategorySheet } from './views/categories.js';
-import { openTagSheet, openTagsSheet } from './views/tags.js';
+
 import { confirmReconciled, reconciledHits, reconciledNote, uncheckOps } from './views/form-parts.js';
 import { openSecuritySheet, openPinFormSheet, showLockScreen } from './views/security-sheet.js';
 import { setTab } from './views/nav.js';
@@ -26,7 +26,7 @@ import { openDailySheet, openFilterSheet } from './views/transactions.js';
 import { openFlowSheet } from './views/bi.js';
 import { openCheckSheet, openTransactionSheet, openTransferSheet, repeatTransaction } from './views/tx-form.js';
 import { openBudgetPlanSheet, openCatsSheet, openPaceSheet } from './views/budget.js';
-import { openMonthAheadSheet, openTodoSheet } from './views/dashboard.js';
+import { openCatNoticeSheet, openMonthAheadSheet, openTodoSheet } from './views/dashboard.js';
 import {
   deletePerson, openEntrySheet, openForgiveSheet, openLoanTermsSheet, openPerson, openPersonEditSheet, openRegisterSheet,
   openRemindSheet, openSettleSheet, openSupportSheet
@@ -69,6 +69,8 @@ async function runAction(e, t) {
   // Botões dentro de uma folha que levam a outro sítio (ex.: "O que tens de tratar"): fecham-na primeiro.
   if (t.hasAttribute('data-close-sheet') && qs('#sheetOverlay')) closeSheet();
 
+  if (action === 'cat-notice') { openCatNoticeSheet(); return; }
+  if (action === 'cat-notice-ok') { await DB.delete('settings', 'catNotice'); await loadState(); render(); return; }
   if (action === 'open-tx-sheet') {
     const tx = t.dataset.id ? STATE.transactions.find((x) => x.id === t.dataset.id) : null;
     if (tx && tx.kind === 'adjust') openAdjustInfoSheet(tx);
@@ -325,7 +327,8 @@ async function runAction(e, t) {
   if (action === 'bi-year-next') { UI.biYear += 1; render(); return; }
   // Uma categoria: abre por cima das Análises (voltar = ‹ no topo); o mês é o de onde se tocou.
   if (action === 'bi-cat') { UI.biCat = t.dataset.cat; if (t.dataset.month) UI.biMonth = t.dataset.month; render(); window.scrollTo(0, 0); return; }
-  if (action === 'bi-cat-close') { UI.biCat = null; render(); window.scrollTo(0, 0); return; }
+  if (action === 'bi-cat-close') { if (UI.biProduct) UI.biProduct = null; else UI.biCat = null; render(); window.scrollTo(0, 0); return; }
+  if (action === 'bi-product') { UI.biProduct = t.dataset.key; render(); window.scrollTo(0, 0); return; }
   if (action === 'bi-cat-tx') {
     const cat = t.dataset.cat, month = t.dataset.month;
     // Uma categoria como "Outros" existe nas saídas e nas entradas: aqui contam só as saídas.
@@ -339,8 +342,6 @@ async function runAction(e, t) {
   if (action === 'bi-cat-plan') { setTab('orcamento', { budgetMonth: currentMonthKey(), budgetCat: t.dataset.cat }); return; }
 
   if (action === 'open-categories-sheet') { openCategoriesSheet(); return; }
-  if (action === 'open-tags-sheet') { openTagsSheet(); return; }
-  if (action === 'open-tag') { openTagSheet(t.dataset.tag); return; }
   if (action === 'open-category-sheet') {
     const cat = t.dataset.id ? STATE.categories.find((c) => c.id === t.dataset.id) : null;
     openCategorySheet(cat, t.dataset.type);

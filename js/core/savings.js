@@ -18,6 +18,7 @@ import { currentMonthKey, localISO, shortDate, shiftMonth, todayISO } from './fo
 import { STATE } from './state.js';
 import { fullMonthsBefore } from './analysis.js';
 import { isSpend } from './ledger.js';
+import { ownBalance } from './finance-selectors.js';
 
 /**
  * Tipos de aplicação, com o ícone do azulejo.
@@ -95,9 +96,18 @@ const byRecent = (a, b) => (b.date + (b.createdAt || '')).localeCompare(a.date +
 /** Movimentos de uma aplicação, do mais recente para o mais antigo. */
 export function movesFor(potId) { return STATE.savingMoves.filter((m) => m.potId === potId).sort(byRecent); }
 
-/** Valor da aplicação (até uma data ISO, se dada). */
-export function potValue(potId, untilISO) {
+/** O que os movimentos de uma aplicação somam (guardado − retirado + rendimento), até uma data se dada. */
+export function potMovesValue(potId, untilISO) {
   return round2(STATE.savingMoves.reduce((s, m) => (m.potId === potId && (!untilISO || m.date <= untilISO) ? s + MOVE_SIGN[m.kind] * m.amount : s), 0));
+}
+
+/** Uma aplicação numa conta tua (holdIn): vale o saldo dessa conta. */
+const heldIn = (potId) => { const p = potById(potId); return p && p.holdIn && STATE.accounts.some((a) => a.id === p.holdIn) ? p.holdIn : null; };
+
+/** Valor da aplicação (até uma data ISO, se dada). Numa conta tua, conta também o que lá registaste. */
+export function potValue(potId, untilISO) {
+  const acc = heldIn(potId);
+  return round2(potMovesValue(potId, untilISO) + (acc ? ownBalance(acc, untilISO) : 0));
 }
 
 /** Total guardado e investido em todas as aplicações. */
@@ -119,6 +129,8 @@ export function potStats(potId) {
     if (m.potId !== potId) return;
     if (m.kind === 'value') { gain += m.amount; if (m.date.startsWith(year)) yearGain += m.amount; } else contributed += MOVE_SIGN[m.kind] * m.amount;
   });
+  const acc = heldIn(potId);
+  if (acc) contributed += ownBalance(acc);
   return { value: round2(contributed + gain), contributed: round2(contributed), gain: round2(gain), yearGain: round2(yearGain), gainPct: contributed > 0 ? gain / contributed * 100 : null };
 }
 

@@ -4,14 +4,14 @@
      no mesmo dia), o que falta pagar, filtros numa linha e a lista por dia.
    Uma conta: o saldo agora, como andou no mês, "Conferir com o banco" e, em cada movimento, com quanto ficou.
    Pesquisa: responde "quanto gasto em…?" (total, média por mês, barras por mês) e lista por mês.
-     "#etiqueta" procura só nas etiquetas; sem texto, mostra as tuas etiquetas e os habituais.
+     Sem texto, mostra os teus habituais.
    Transferências, poupanças, kilapes e acertos aparecem a cinzento: mexem nas contas, mas não são gasto nem receita.
    ========================================================= */
 
 import { catIconSvg } from '../core/cat-icons.js';
 import { tintStyle } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
-import { accountBalance, accountById, allTags, catList, catSubs } from '../core/finance-selectors.js';
+import { accountBalance, accountById, catList, catSubs } from '../core/finance-selectors.js';
 import { currentMonthKey, daysInMonth, formatKz, formatNum, localISO, todayISO } from '../core/format.js';
 import { iconCheck, iconChevronLeft, iconChevronRight, iconFilter, iconSwap } from '../core/icons.js';
 import {
@@ -23,7 +23,7 @@ import { potById } from '../core/savings.js';
 import { STATE, UI, emptyFilter } from '../core/state.js';
 import { render } from '../router.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
-import { catDotHtml, emptyArtHtml } from '../ui/widgets.js';
+import { catDotHtml, emptyArtHtml, subIconHtml } from '../ui/widgets.js';
 import { monthLineSvg, wireTips } from '../ui/viz.js';
 import { accountDotHtml } from './accounts.js';
 import { personAvatarHtml } from './people.js';
@@ -60,9 +60,9 @@ function entryView(e, accountId) {
     // Sem descrição, o título é a subcategoria (ou a categoria); com descrição, a linha diz "Categoria › Sub".
     const where = r.description ? (r.sub ? `${r.category} › ${r.sub}` : r.category) : r.sub ? r.category : '';
     return {
-      icon: catDotHtml(r.category, r.type),
+      icon: catDotHtml(r.category, r.type, '', r.sub),
       title: adjust ? 'Acerto de saldo' : r.description || r.sub || r.category,
-      sub: [adjust ? '' : where, (r.tags || []).map((t) => '#' + t).join(' '), who ? `${r.type === 'income' ? 'de' : 'para'} ${shortName(who.name)}` : '', r.note,
+      sub: [adjust ? '' : where, who ? `${r.type === 'income' ? 'de' : 'para'} ${shortName(who.name)}` : '', r.note,
         r.offBook ? 'antes do app' : multi && r.accountId ? accName(r.accountId) : '', STATE.recurring.some((x) => x.id === r.recurringId) ? '↻ repete-se' : ''],
       action: 'open-tx-sheet'
     };
@@ -80,7 +80,7 @@ function entryView(e, accountId) {
     const name = pot ? pot.name : 'uma aplicação';
     return {
       icon: `<div class="cat-dot" style="${tintStyle(pot && pot.color)}">${catIconSvg('piggy')}</div>`,
-      title: e.kind === 'save' ? `Guardaste em ${name}` : `Tiraste de ${name}`,
+      title: r.kind === 'value' ? (r.amount >= 0 ? `Rendeu em ${name}` : `${name} perdeu valor`) : e.kind === 'save' ? `Guardaste em ${name}` : `Tiraste de ${name}`,
       sub: ['Futuro', r.note, multi ? accName(r.accountId) : ''],
       action: 'edit-pot-move'
     };
@@ -396,10 +396,7 @@ const SEARCH_FROM = [['all', 'Sempre'], ['year', 'Este ano'], ['month', 'Este m�
 function answerCard(q, s) {
   const Q = escapeHtml(q);
   const cur = currentMonthKey();
-  // Uma etiqueta é um acontecimento (uma viagem, um casamento): pergunta-se quanto custou, não quanto gastas.
-  const tag = /^#\S+$/.test(q.trim());
-  const title = tag ? (s.measure === 'spend' ? `Quanto custou ${Q}?` : `Quanto entrou com ${Q}?`)
-    : s.measure === 'spend' ? `Quanto gastas em “${Q}”?` : `Quanto recebes de “${Q}”?`;
+  const title = s.measure === 'spend' ? `Quanto gastas em “${Q}”?` : `Quanto recebes de “${Q}”?`;
   const avg = s.months > 1 ? ` · em média <b>${formatKz(s.perMonth)}</b> por mês` : '';
   let chart = '';
   if (s.bars.length >= 2) {
@@ -425,11 +422,9 @@ function answerCard(q, s) {
 
 function suggestionsHtml() {
   const tips = [...new Set(habits('expense').map((h) => h.description))].slice(0, 6);
-  const tags = allTags().slice(0, 8);
   return `
     <div class="mv-hint">
-      <p>Procura pela descrição, categoria, subcategoria, etiqueta, nota, pessoa, conta ou valor, em todos os meses. Começa por # para procurar só nas etiquetas.</p>
-      ${tags.length ? `<h3 class="mv-hint__h">As tuas etiquetas</h3><div class="chip-group">${tags.map((g) => `<button type="button" class="chip" data-q="#${escapeHtml(g.tag)}">#${escapeHtml(g.tag)} <small>${g.count}</small></button>`).join('')}</div>` : ''}
+      <p>Procura pela descrição, produto, categoria, subcategoria, nota, pessoa, conta ou valor, em todos os meses.</p>
       ${tips.length ? `<h3 class="mv-hint__h">Os teus habituais</h3><div class="chip-group">${tips.map((d) => `<button type="button" class="chip" data-q="${escapeHtml(d)}">${escapeHtml(d)}</button>`).join('')}</div>` : ''}
     </div>`;
 }
@@ -437,7 +432,7 @@ function suggestionsHtml() {
 function renderSearch(main) {
   const wrap = el(`
     <div class="stack mv">
-      <div class="searchbar"><input type="search" id="txSearch" class="input" placeholder="Táxi, renda, #viagem, o nome de alguém…" value="${escapeHtml(UI.txQuery)}" autocomplete="off" enterkeyhint="search" aria-label="Pesquisar movimentos"></div>
+      <div class="searchbar"><input type="search" id="txSearch" class="input" placeholder="Táxi, pão, renda, o nome de alguém…" value="${escapeHtml(UI.txQuery)}" autocomplete="off" enterkeyhint="search" aria-label="Pesquisar movimentos"></div>
       <div class="chip-group" id="mvFrom">${SEARCH_FROM.map(([k, l]) => `<button type="button" class="chip${UI.txSearchFrom === k ? ' active' : ''}" data-from="${k}" aria-pressed="${UI.txSearchFrom === k}">${l}</button>`).join('')}</div>
       <div class="stack" id="mvOut"></div>
     </div>`);
@@ -480,7 +475,7 @@ function renderSearch(main) {
 const PERIODS = [['month', null], ['3m', 'Últimos 3 meses'], ['year', 'Este ano'], ['custom', 'Escolher datas']];
 
 export function openFilterSheet() {
-  const d = { ...UI.txFilter, types: [...UI.txFilter.types], cats: [...UI.txFilter.cats], subs: [...(UI.txFilter.subs || [])], tags: [...(UI.txFilter.tags || [])] };
+  const d = { ...UI.txFilter, types: [...UI.txFilter.types], cats: [...UI.txFilter.cats], subs: [...(UI.txFilter.subs || [])] };
   let acc = UI.txAccount || '';
   const multi = STATE.accounts.length > 1;
   const today = todayISO();
@@ -488,7 +483,6 @@ export function openFilterSheet() {
   const seen = new Set();
   const cats = [...catList('expense'), ...catList('income')].filter((c) => !seen.has(c.name) && seen.add(c.name));
   const types = Object.entries(ENTRY_TYPES).filter(([k]) => k !== 'transfer' || multi);
-  const tagList = allTags();
   const toggle = (on) => `${on ? ' active' : ''}" aria-pressed="${on}`;
   const body = el(`
     <div class="stack mv-fs">
@@ -508,9 +502,7 @@ export function openFilterSheet() {
         <div class="chip-group" id="fsCats">${catOrder(cats, null, d.cats).map((c) => `<button type="button" class="chip${toggle(d.cats.includes(c.name))}" data-c="${escapeHtml(c.name)}">${catDotHtml(c.name, c.type)}${escapeHtml(c.name)}</button>`).join('')}</div>
         <div class="stack mv-fs__subs" id="fsSubs"></div>
       </div>
-      ${tagList.length ? `<div class="field"><label>Etiquetas <span class="opt">· basta uma</span></label>
-        <div class="chip-group" id="fsTags">${tagList.map((g) => `<button type="button" class="chip${toggle(d.tags.includes(g.tag))}" data-g="${escapeHtml(g.tag)}">#${escapeHtml(g.tag)}</button>`).join('')}</div>
-      </div>` : ''}
+
       ${multi ? `<div class="field"><label>Conta</label>
         <div class="chip-group" id="fsAcc"><button type="button" class="chip${toggle(!acc)}" data-a="">Todas</button>${STATE.accounts.map((a) => `<button type="button" class="chip${toggle(acc === a.id)}" data-a="${a.id}">${accountDotHtml(a)}${escapeHtml(a.name)}</button>`).join('')}</div>
       </div>` : ''}
@@ -528,7 +520,7 @@ export function openFilterSheet() {
     </div>`);
   limitChips(qs('#fsTypes', body));
   limitChips(qs('#fsCats', body));
-  limitChips(qs('#fsTags', body));
+
   const field = (n) => qs(`[name="${n}"]`, body);
   const press = (b, on) => { b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); };
   const update = () => {
@@ -560,7 +552,7 @@ export function openFilterSheet() {
       const c = cats.find((x) => x.name === name);
       const subs = c ? catSubs(c.name, c.type) : [];
       if (!subs.length) return '';
-      const chip = (s, l) => `<button type="button" class="chip chip--sub${toggle(d.subs.includes(subKey(name, s)))}" data-s="${escapeHtml(subKey(name, s))}">${escapeHtml(l)}</button>`;
+      const chip = (s, l) => `<button type="button" class="chip chip--sub${toggle(d.subs.includes(subKey(name, s)))}" data-s="${escapeHtml(subKey(name, s))}">${s ? subIconHtml(name, c.type, s) : ''}${escapeHtml(l)}</button>`;
       return `<div><p class="mv-fs__subh">${escapeHtml(name)}</p><div class="chip-group">${subs.map((s) => chip(s, s)).join('')}${chip('', 'Sem subcategoria')}</div></div>`;
     }).join('');
     qs('#fsSubs', body).innerHTML = html;
@@ -574,7 +566,7 @@ export function openFilterSheet() {
     update();
   });
   multiPick('#fsTypes .chip', 't', d.types);
-  multiPick('#fsTags .chip', 'g', d.tags);
+
   qsa('#fsCats .chip', body).forEach((b) => b.addEventListener('click', () => {
     const v = b.dataset.c;
     const i = d.cats.indexOf(v);

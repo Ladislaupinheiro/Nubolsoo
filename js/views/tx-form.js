@@ -4,7 +4,7 @@
    Registar: Despesa · Receita · Entre contas na mesma folha; "Os teus habituais" preenchem tudo num toque;
      valor primeiro, grande; a categoria é escolhida pela descrição (tu só corriges).
      A subcategoria ("Qual?") é opcional e só aparece se a categoria tiver; também é sugerida pela descrição.
-     Mais detalhes: nota, etiquetas, para alguém (apoio, fica em Pessoas) e repetir todos os meses.
+     Mais detalhes: dia, nota e repetir todos os meses.
      Recorrentes inteligentes (rec-match.js): se o movimento é uma recorrente por marcar, aparece "É o Salário de
      dezembro" já marcado (guardar liga-o, sem duplicar); se não é mas parece repetir-se, o "Repete-se todos os meses"
      aparece à vista como recomendação (desligado: a decisão é tua).
@@ -14,14 +14,16 @@
      ou acertar o saldo. A conta fica marcada como conferida nesse dia (checkedAt).
    ========================================================= */
 
-import { MONTH_NAMES, SUPPORT_CAT, UNRECORDED, adjustTx } from '../core/constants.js';
+import { MONTH_NAMES, SHOP_CAT, SUPPORT_CAT, UNRECORDED, adjustTx } from '../core/constants.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
-import { accountBalance, accountById, catList, catSubs, lastUsedCategory, suggestCategory, suggestSub, txForMonth } from '../core/finance-selectors.js';
-import { formatKz, formatNum, localISO, todayISO } from '../core/format.js';
-import { iconAlert, iconCheck, iconChevronRight, iconCopy, iconHeart, iconRepeat, iconSearch } from '../core/icons.js';
-import { balanceOn, habits } from '../core/ledger.js';
+import { accountBalance, accountById, catList, catSubs, dailyAccounts, holdingPot, lastUsedCategory, suggestCategory, suggestSub, txForMonth } from '../core/finance-selectors.js';
+import { formatKz, formatNum, localISO, shiftMonth, todayISO } from '../core/format.js';
+import { iconAlert, iconCheck, iconChevronRight, iconCopy, iconHeart, iconPlus, iconRepeat, iconSearch } from '../core/icons.js';
+import { itemsLabel, itemsTotal, knownProducts, productKey } from '../core/products.js';
+import { plural } from '../ui/text.js';
+import { balanceOn, habits, norm } from '../core/ledger.js';
 import { personById, shortName } from '../core/people.js';
-import { nextOccurrence, ruleRhythm } from '../core/recurring.js';
+import { monthItems, nextOccurrence, ruleRhythm } from '../core/recurring.js';
 import { looksRecurring, matchOccurrence } from '../core/rec-match.js';
 import { ruleName } from '../core/rec-insights.js';
 import { STATE, UI, loadState } from '../core/state.js';
@@ -30,9 +32,9 @@ import { render } from '../router.js';
 import { onSubmit } from '../ui/form.js';
 import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
-import { catDotHtml, fitAmountInput } from '../ui/widgets.js';
+import { catDotHtml, fitAmountInput, subIconHtml } from '../ui/widgets.js';
 import { accountDotHtml, openAccountsSheet } from './accounts.js';
-import { catOps, catOrder, confirmReconciled, dateFieldHtml, limitChips, noteFieldHtml, singleChoice, tagFieldHtml, wireDate, wireTags, withOwnCat } from './form-parts.js';
+import { catOps, catOrder, confirmReconciled, dateFieldHtml, limitChips, noteFieldHtml, singleChoice, wireDate, withOwnCat } from './form-parts.js';
 import { peopleByRecent, personAvatarHtml, supportCatOps } from './people.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -63,8 +65,11 @@ export function openTransactionSheet(existing, forcedType, draft) {
   if (type === 'transfer') { openTransferSheet(null, { draft: d }); return; }
   const cats = withOwnCat(catList(type), existing && existing.type === type ? existing.category : '', type);
   const offBook = !!(existing && existing.offBook); // apoio de antes do app: não saiu de nenhuma conta
-  const multi = STATE.accounts.length > 1 && !offBook;
-  const accId = d.accountId || (existing && existing.accountId) || (UI.tab === 'transacoes' && UI.txAccount) || STATE.accounts[0].id;
+  // As contas do dia a dia: a que guarda uma aplicação (a Reserva no Bic) só aparece se já é a deste movimento.
+  const accs = dailyAccounts(existing && existing.accountId);
+  const multi = accs.length > 1 && !offBook;
+  const pickAcc = (id) => (id && accs.some((a) => a.id === id) ? id : '');
+  const accId = pickAcc(d.accountId) || (existing && existing.accountId) || (UI.tab === 'transacoes' && pickAcc(UI.txAccount)) || (accs[0] || STATE.accounts[0]).id;
   const dateVal = d.date || (existing ? existing.date : todayISO());
   const amountVal = d.amount !== undefined ? d.amount : (existing ? existing.amount : '');
   const descVal = d.description !== undefined ? d.description : (existing ? existing.description || '' : '');
@@ -76,9 +81,12 @@ export function openTransactionSheet(existing, forcedType, draft) {
       : suggested || last || (cats[0] && cats[0].name);
   const catWhy = existing || d.category ? '' : suggested ? CAT_WHY.desc : last && activeCat === last ? CAT_WHY.last : '';
   const hab = existing ? [] : habits(type);
-  const forPeople = !existing && type === 'expense' ? peopleByRecent() : [];
-  const moreDefault = ['nota', 'etiquetas', forPeople.length ? 'para alguém' : '', 'repetir'].filter(Boolean).join(' · ');
+  const moreDefault = 'nota · repetir';
   const ordered = catOrder(cats, type, [activeCat]);
+  // Produtos (só nas saídas): em Alimentação aparecem logo; nas outras, a pedido. A quem? (só no apoio).
+  const items0 = (d.items || (existing && existing.items) || []).map((i) => ({ ...i }));
+  const people = type === 'expense' ? peopleByRecent() : [];
+  let who = d.personId !== undefined ? d.personId : existing ? existing.personId || (existing.category === SUPPORT_CAT ? 'none' : '') : '';
 
   const body = el(`
     <form class="stack" id="txForm">
@@ -95,6 +103,7 @@ export function openTransactionSheet(existing, forcedType, draft) {
         <span class="cur">Kz</span>
         <input type="number" inputmode="decimal" step="0.01" min="0" name="amount" placeholder="0" value="${amountVal}" required aria-label="Valor em kwanzas">
       </div>
+      <p class="it-sum center hidden" id="txAmtSum"></p>
       ${existing ? ruleBlock(existing) + personBlock(existing) : ''}
 
       <div class="field">
@@ -107,27 +116,48 @@ export function openTransactionSheet(existing, forcedType, draft) {
         <div class="chip-group" id="txCatChips">
           ${ordered.map((c) => `<button type="button" class="chip${c.name === activeCat ? ' active' : ''}" data-cat="${escapeHtml(c.name)}">${catDotHtml(c.name, type)}${escapeHtml(c.name)}</button>`).join('')}
         </div>
-        <div class="sub-row hidden" id="txSubRow"><span class="sub-row__l">Qual?</span><div class="hscroll sub-row__chips" id="txSubChips"></div></div>
+        <div class="sub-row hidden" id="txSubRow"><span class="sub-row__l" id="txSubL">Qual?</span><div class="hscroll sub-row__chips" id="txSubChips"></div></div>
       </div>
+
+      ${type === 'expense' ? `
+      <div class="field hidden" id="txWhoF">
+        <label>A quem?</label>
+        <div class="hscroll" id="txWho">
+          ${people.map((p) => `<button type="button" class="chip" data-who="${p.id}" aria-pressed="false">${personAvatarHtml(p, 'avatar--xs')}${escapeHtml(p.name)}</button>`).join('')}
+          <button type="button" class="chip" data-who="new" aria-pressed="false">${iconPlus}Pessoa nova</button>
+          <button type="button" class="chip" data-who="none" aria-pressed="false">Alguém que não conheço</button>
+        </div>
+        <input class="input hidden" id="txNewP" name="newPerson" type="text" maxlength="40" placeholder="Nome da pessoa" autocomplete="off" enterkeyhint="done" aria-label="Nome da pessoa nova">
+        <p class="pp-note pp-note--sup hidden" id="txWhoNote"></p>
+      </div>
+      <div class="field hidden" id="txItemsF">
+        <label>O que compraste? <span class="opt">· o total é a soma</span></label>
+        <div class="it-list" id="txItems"></div>
+        <button type="button" class="pp-link it-add" id="txItemAdd">${iconPlus}Produto</button>
+        <div class="hscroll it-quick" id="txItemQuick"></div>
+        <datalist id="txProdList">${knownProducts('', 60).map((p) => `<option value="${escapeHtml(p.name)}"></option>`).join('')}</datalist>
+      </div>
+      <button type="button" class="pp-link it-add hidden" id="txItemsOpen">${iconPlus}Vários produtos nesta compra</button>` : ''}
+
+      ${type === 'income' && !existing ? `
+      <div class="field" id="txInF">
+        <div class="it-list" id="txInRows"></div>
+        <button type="button" class="pp-link it-add" id="txAddIn">${iconPlus}Outra entrada <span class="opt">· com o seu dia e valor</span></button>
+        <p class="it-sum hidden" id="txInSum"></p>
+      </div>` : ''}
 
       ${multi ? `<div class="field">
         <label>${type === 'income' ? 'Para que conta?' : 'De que conta?'}</label>
-        <div class="hscroll" id="txAccChips">${STATE.accounts.map((a) => accountChip(a, a.id === accId)).join('')}</div>
+        <div class="hscroll" id="txAccChips">${accs.map((a) => accountChip(a, a.id === accId)).join('')}</div>
       </div>` : ''}
 
       ${existing ? '' : '<div id="txSmart" aria-live="polite"></div>'}
 
-      ${existing ? dateFieldHtml(dateVal).replace(` max="${todayISO()}"`, '') + noteFieldHtml(existing.note || '', NOTE_EG) + tagFieldHtml() : `<details class="kp-more">
+      ${existing ? dateFieldHtml(dateVal).replace(` max="${todayISO()}"`, '') + noteFieldHtml(existing.note || '', NOTE_EG) : `<details class="kp-more">
         <summary>Mais detalhes<span class="rec-sum" id="txMoreSum">${dayWord(dateVal)} · ${moreDefault}</span></summary>
         <div class="stack">
           ${dateFieldHtml(dateVal).replace(` max="${todayISO()}"`, '')}
           ${noteFieldHtml(d.note || '', NOTE_EG)}
-          ${tagFieldHtml()}
-          ${forPeople.length ? `<div class="field">
-            <label>Para alguém? <span class="opt">· apoio, não é para devolver</span></label>
-            <div class="hscroll" id="txFor">${forPeople.map((p) => `<button type="button" class="chip" data-person="${p.id}" aria-pressed="false">${personAvatarHtml(p, 'avatar--xs')}${escapeHtml(p.name)}</button>`).join('')}</div>
-            <p class="pp-note pp-note--sup" id="txForNote"></p>
-          </div>` : ''}
           <label class="pp-switch"><span><b>Repete-se todos os meses</b><small id="txRepeatHint"></small></span><input type="checkbox" name="repeat"></label>
         </div>
       </details>`}
@@ -163,14 +193,12 @@ export function openTransactionSheet(existing, forcedType, draft) {
   // Trocar o tipo reabre a folha, mas guarda o que já foi escrito.
   qsa('#txTypeSeg button', body).forEach((btn) => btn.addEventListener('click', () => {
     if (btn.dataset.type === type) return;
-    const draftNow = { amount: form.amount.value, description: form.description.value, date: form.date.value, accountId: getAcc(), note: form.note.value, tags: tagCtl.get() };
+    const draftNow = { amount: form.amount.value, description: form.description.value, date: form.date.value, accountId: getAcc(), note: form.note.value, items: readItems().filter((i) => i.name) };
     openTransactionSheet(existing, btn.dataset.type, draftNow);
   }));
 
   // Escrever a descrição escolhe a categoria, até tocares numa: a partir daí a escolha é tua.
   let picked = !!existing || !!d.category;
-  let forId = '';
-  let catBefore = '';
   let syncMore = () => {};
   // Recorrentes inteligentes (só ao registar): a ocorrência que corresponde e, se a desmarcaste, qual foi.
   let match = null, linkOff = '';
@@ -179,7 +207,8 @@ export function openTransactionSheet(existing, forcedType, draft) {
     const box = qs('#txSmart', body);
     if (!box) return;
     const draftNow = { type, amount: parseFloat(form.amount.value) || 0, category: activeCatName(), sub, description: form.description.value, date: form.date.value || todayISO() };
-    match = forId ? null : matchOccurrence(draftNow);
+    match = supportTo() ? null : matchOccurrence(draftNow);
+    syncIn();
     if (match) {
       const key = match.rule.id + '|' + match.date;
       box.innerHTML = `
@@ -201,7 +230,7 @@ export function openTransactionSheet(existing, forcedType, draft) {
       </label>`;
     qs('#txRepeatSug', box).addEventListener('change', (e) => { form.repeat.checked = e.target.checked; form.repeat.dispatchEvent(new Event('change')); });
   }
-  const tagCtl = wireTags(body, d.tags || (existing && existing.tags) || [], () => syncMore());
+
 
   // Subcategoria: só as da categoria escolhida; tocar outra vez tira. Ao mudar de categoria, a que não existe lá cai.
   let sub = d.sub !== undefined ? d.sub : existing ? existing.sub || '' : '';
@@ -211,7 +240,10 @@ export function openTransactionSheet(existing, forcedType, draft) {
     const subs = catSubs(activeCatName(), type);
     if (!subs.includes(sub)) sub = '';
     qs('#txSubRow', body).classList.toggle('hidden', !subs.length);
-    qs('#txSubChips', body).innerHTML = subs.map((s) => `<button type="button" class="chip chip--sub${s === sub ? ' active' : ''}" data-sub="${escapeHtml(s)}" aria-pressed="${s === sub}">${escapeHtml(s)}</button>`).join('');
+    qs('#txSubChips', body).innerHTML = subs.map((s) => `<button type="button" class="chip chip--sub${s === sub ? ' active' : ''}" data-sub="${escapeHtml(s)}" aria-pressed="${s === sub}">${subIconHtml(activeCatName(), type, s)}${escapeHtml(s)}</button>`).join('');
+    qs('#txSubL', body).textContent = type === 'expense' && activeCatName() === SHOP_CAT ? 'Onde compraste?' : 'Qual?';
+    drawWho();
+    drawItems();
     refreshSmart();
   }
   qs('#txSubChips', body).addEventListener('click', (e) => {
@@ -226,31 +258,181 @@ export function openTransactionSheet(existing, forcedType, draft) {
     const s = suggestSub(form.description.value, activeCatName(), type);
     if (s) { sub = s; drawSubs(); }
   };
+  /* ---- A quem? Só no apoio: uma pessoa tua, uma pessoa nova (só o nome) ou alguém que não conheces (sem ficha).
+     Nunca se pergunta para quê: o apoio é teu, o uso é de quem o recebe. ---- */
+  const whoF = qs('#txWhoF', body);
+  const newP = qs('#txNewP', body);
+  const whoNote = qs('#txWhoNote', body);
+  const isSupportCat = () => type === 'expense' && activeCatName() === SUPPORT_CAT;
+  const supportTo = () => (isSupportCat() && who && who !== 'none' ? who : '');
+  function drawWho() {
+    if (!whoF) return;
+    whoF.classList.toggle('hidden', !isSupportCat());
+    qsa('#txWho .chip', body).forEach((c) => { c.classList.toggle('active', c.dataset.who === who); c.setAttribute('aria-pressed', c.dataset.who === who); });
+    newP.classList.toggle('hidden', who !== 'new');
+    const p = who && who !== 'new' && who !== 'none' ? personById(who) : null;
+    const text = who === 'none' ? 'Conta no apoio do mês, sem nome nem ficha em Pessoas.'
+      : who === 'new' ? 'A pessoa fica em Pessoas, só com o nome. O resto juntas quando quiseres.'
+        : p ? `Fica em <b>${SUPPORT_CAT}</b> e na página de ${escapeHtml(shortName(p.name))}. Se é para devolver, regista em Pessoas como empréstimo.` : '';
+    whoNote.classList.toggle('hidden', !text);
+    whoNote.innerHTML = text ? `${iconHeart}<span>${text}</span>` : '';
+  }
+  qsa('#txWho .chip', body).forEach((c) => c.addEventListener('click', () => {
+    who = who === c.dataset.who ? '' : c.dataset.who;
+    drawWho();
+    syncMore();
+    refreshSmart();
+    if (who === 'new') setTimeout(() => newP.focus(), 60);
+  }));
+
+  /* ---- O que compraste? Cada produto com nome, quantidade (opcional) e valor; o valor do movimento é a soma. ---- */
+  const itemsF = qs('#txItemsF', body);
+  const itemList = qs('#txItems', body);
+  const amountBox = qs('.amount-field', body);
+  let itemsOpen = items0.length > 0;
+  const itemsShown = () => !!itemsF && !itemsF.classList.contains('hidden');
+  const rowHtml = (it) => `
+    <div class="it-row">
+      <input class="input it-name" type="text" placeholder="Produto" list="txProdList" value="${escapeHtml(it.name || '')}" maxlength="40" autocomplete="off" aria-label="Produto">
+      <input class="input it-qty" type="number" inputmode="decimal" min="0" step="any" placeholder="Qtd" value="${it.qty || ''}" aria-label="Quantidade (opcional)">
+      <input class="input it-amt" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Valor" value="${it.amount || ''}" aria-label="Valor do produto">
+      <button type="button" class="icon-btn it-del" aria-label="Tirar este produto">×</button>
+    </div>`;
+  const readItems = () => (itemList ? qsa('.it-row', itemList).map((r) => ({ name: qs('.it-name', r).value.trim(), qty: parseFloat(qs('.it-qty', r).value) || null, amount: parseFloat(qs('.it-amt', r).value) || 0 })).filter((i) => i.name || i.amount > 0) : []);
+  function syncItems() {
+    if (!itemList) return;
+    const valued = itemsShown() ? readItems().filter((i) => i.amount > 0) : [];
+    const summed = valued.length > 0;
+    if (summed) { form.amount.value = itemsTotal(valued); form.amount.dispatchEvent(new Event('input')); }
+    form.amount.readOnly = summed;
+    amountBox.classList.toggle('is-sum', summed);
+    const n = qs('#txAmtSum', body);
+    n.textContent = summed ? `A soma de ${plural(valued.length, 'produto', 'produtos')}` : '';
+    n.classList.toggle('hidden', !summed);
+  }
+  const findProduct = (key) => knownProducts(activeCatName(), 200).find((p) => p.key === key) || knownProducts('', 400).find((p) => p.key === key);
+  function addItem(it = {}, focus = false) {
+    const r = el(rowHtml(it));
+    if (it.unit) r.dataset.unit = it.unit;
+    if (it.amount && !it.unit) r.dataset.typed = '1';
+    itemList.appendChild(r);
+    const nm = qs('.it-name', r), q = qs('.it-qty', r), a = qs('.it-amt', r);
+    // Um produto que já compraste: o preço de uma unidade da última vez (vezes a quantidade), até mudares o valor.
+    nm.addEventListener('change', () => {
+      const k = findProduct(productKey(nm.value));
+      if (k && !a.value) { r.dataset.unit = k.unit; a.value = r2(k.unit * (parseFloat(q.value) || 1)); }
+      syncItems();
+      drawQuick();
+    });
+    nm.addEventListener('input', syncItems);
+    q.addEventListener('input', () => { if (r.dataset.unit && !r.dataset.typed) a.value = r2(Number(r.dataset.unit) * (parseFloat(q.value) || 1)); syncItems(); });
+    a.addEventListener('input', () => { r.dataset.typed = '1'; syncItems(); });
+    qs('.it-del', r).addEventListener('click', () => { r.remove(); syncItems(); drawQuick(); });
+    syncItems();
+    if (focus) nm.focus();
+  }
+  function drawQuick() {
+    const box = qs('#txItemQuick', body);
+    if (!box) return;
+    const have = new Set(readItems().map((i) => productKey(i.name)));
+    const list = knownProducts(activeCatName(), 10).filter((p) => !have.has(p.key)).slice(0, 6);
+    box.innerHTML = list.map((p) => `<button type="button" class="chip chip--sub" data-prod="${escapeHtml(p.key)}">${escapeHtml(p.name)}<span class="chip__meta">${formatNum(p.unit)}</span></button>`).join('');
+    box.classList.toggle('hidden', !list.length);
+  }
+  function drawItems() {
+    if (!itemsF) return;
+    const cat = activeCatName();
+    const show = cat !== SUPPORT_CAT && (itemsOpen || cat === SHOP_CAT);
+    itemsF.classList.toggle('hidden', !show);
+    qs('#txItemsOpen', body).classList.toggle('hidden', show || cat === SUPPORT_CAT);
+    if (show) drawQuick();
+    syncItems();
+  }
+  if (itemList) {
+    items0.forEach((it) => addItem(it));
+    qs('#txItemAdd', body).addEventListener('click', () => { itemsOpen = true; addItem({}, true); });
+    qs('#txItemsOpen', body).addEventListener('click', () => {
+      itemsOpen = true;
+      drawItems();
+      if (!qsa('.it-row', itemList).length) addItem({}, true);
+    });
+    qs('#txItemQuick', body).addEventListener('click', (e) => {
+      const b = e.target.closest('[data-prod]');
+      const k = b && findProduct(b.dataset.prod);
+      if (!k) return;
+      itemsOpen = true;
+      addItem({ name: k.name, amount: k.unit, unit: k.unit });
+      drawQuick();
+    });
+  }
+
+  /* ---- Várias entradas de uma vez (ex.: as duas mesadas): cada uma é um movimento, com o seu dia e valor,
+     ligado à sua recorrente. A primeira é a de cima. ---- */
+  const inRows = qs('#txInRows', body);
+  const occKey = (m) => m.rule.id + '|' + m.date;
+  /** A ocorrência de cada linha extra, sem repetir a da primeira entrada nem a de outra linha. */
+  function inMatches() {
+    if (!inRows) return [];
+    const used = new Set(match ? [occKey(match)] : []);
+    return qsa('.it-row', inRows).map((r) => {
+      const amount = parseFloat(qs('.it-amt', r).value) || 0, date = qs('.it-date', r).value;
+      const m = amount > 0 && date ? matchOccurrence({ type, amount, category: activeCatName(), sub, description: form.description.value, date }) : null;
+      if (!m || used.has(occKey(m))) return null;
+      used.add(occKey(m));
+      return m;
+    });
+  }
+  function syncIn() {
+    if (!inRows) return;
+    const rows = qsa('.it-row', inRows);
+    const ms = inMatches();
+    rows.forEach((r, i) => {
+      const m = ms[i];
+      qs('.it-match', r).textContent = m ? `Fica como ${ruleName(m.rule)} de ${short(m.date)}` : '';
+      qs('.it-n', r).textContent = i + 2;
+    });
+    const vals = [parseFloat(form.amount.value) || 0, ...rows.map((r) => parseFloat(qs('.it-amt', r).value) || 0)].filter((v) => v > 0);
+    const sumP = qs('#txInSum', body);
+    sumP.classList.toggle('hidden', !rows.length);
+    sumP.textContent = rows.length ? `${plural(vals.length, 'entrada', 'entradas')}, ${formatKz(r2(vals.reduce((s, v) => s + v, 0)))} ao todo. A 1.ª é a de cima; cada uma fica no seu dia, em separado.` : '';
+  }
+  /** A próxima recorrente por receber desta categoria que ainda nenhuma entrada usa (a de data mais perto de hoje),
+      até daqui a uma semana: a de um mês que ainda não chegou não se propõe. */
+  function nextOpen() {
+    const cur = todayISO().slice(0, 7);
+    const soon = localISO(new Date(Date.now() + 7 * 864e5));
+    const used = new Set([match ? occKey(match) : '', ...inMatches().filter(Boolean).map(occKey)]);
+    const now = Date.parse(todayISO());
+    return [shiftMonth(cur, -1), cur, shiftMonth(cur, 1)].flatMap((k) => monthItems(k))
+      .filter((i) => !i.paid && i.date <= soon && i.rule.type === 'income' && i.rule.category === activeCatName() && !used.has(occKey(i)))
+      .sort((a, b) => Math.abs(Date.parse(a.date) - now) - Math.abs(Date.parse(b.date) - now))[0] || null;
+  }
+  function addIn(r = {}) {
+    const row = el(`
+      <div class="it-row it-row--in">
+        <span class="it-n" aria-hidden="true"></span>
+        <input class="input it-date" type="date" value="${r.date || todayISO()}" aria-label="Dia desta entrada">
+        <input class="input it-amt" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Valor" value="${r.amount || ''}" aria-label="Valor desta entrada">
+        <button type="button" class="icon-btn it-del" aria-label="Tirar esta entrada">×</button>
+        <small class="it-match"></small>
+      </div>`);
+    inRows.appendChild(row);
+    qsa('input', row).forEach((i) => i.addEventListener('input', syncIn));
+    qs('.it-del', row).addEventListener('click', () => { row.remove(); syncIn(); });
+    syncIn();
+    if (!r.amount) qs('.it-amt', row).focus();
+  }
+  if (inRows) qs('#txAddIn', body).addEventListener('click', () => { const o = nextOpen(); addIn(o ? { date: o.date, amount: o.rule.amount } : {}); });
+
   drawSubs();
   if (!existing && descVal.trim()) guessSub();
   catChips().forEach((chip) => chip.addEventListener('click', () => {
     picked = true;
     why.textContent = '';
     catChips().forEach((c) => c.classList.toggle('active', c === chip));
-    if (forId && chip.dataset.cat !== SUPPORT_CAT) setFor(''); // outra categoria: deixa de ser apoio
     drawSubs();
     guessSub();
   }));
-
-  // Para alguém: fica em Apoio a pessoas, ligado à pessoa (aparece na página dela). Tocar outra vez tira.
-  const forNote = qs('#txForNote', body);
-  function setFor(id) {
-    forId = id;
-    qsa('#txFor .chip', body).forEach((c) => { c.classList.toggle('active', c.dataset.person === id); c.setAttribute('aria-pressed', c.dataset.person === id); });
-    const p = id ? personById(id) : null;
-    if (forNote) forNote.innerHTML = p ? `${iconHeart}<span>Fica em <b>${SUPPORT_CAT}</b> e na página de ${escapeHtml(shortName(p.name))}. Se é para devolver, regista em Pessoas como empréstimo.</span>` : '';
-    // Ao escolher a pessoa a categoria passa a apoio; ao tirá-la volta a que estava.
-    const cur = qs('#txCatChips .chip.active', body);
-    if (p) { if (cur && cur.dataset.cat !== SUPPORT_CAT) catBefore = cur.dataset.cat; picked = true; pickCat(SUPPORT_CAT, '· apoio'); }
-    else if (catBefore && cur && cur.dataset.cat === SUPPORT_CAT) pickCat(catBefore, '');
-    syncMore();
-  }
-  qsa('#txFor .chip', body).forEach((c) => c.addEventListener('click', () => setFor(forId === c.dataset.person ? '' : c.dataset.person)));
   form.description.addEventListener('input', () => {
     if (!picked) {
       const s = suggestCategory(form.description.value, type);
@@ -266,6 +448,13 @@ export function openTransactionSheet(existing, forcedType, draft) {
     form.amount.dispatchEvent(new Event('input'));
     form.description.value = h.description;
     if (pickCat(h.category, CAT_WHY.habit)) { picked = true; sub = h.sub; subPicked = !!h.sub; drawSubs(); }
+    if (itemList && h.items && h.items.length) {
+      qsa('.it-row', itemList).forEach((r) => r.remove());
+      itemsOpen = true;
+      drawItems();
+      h.items.forEach((it) => addItem(it));
+      drawQuick();
+    }
     const accChip = qs(`#txAccChips .chip[data-acc="${h.accountId}"]`, body);
     if (accChip) accChip.click();
     qsa('.mv-hab', body).forEach((x) => x.classList.toggle('is-on', x === b));
@@ -282,9 +471,7 @@ export function openTransactionSheet(existing, forcedType, draft) {
     syncMore = () => {
       const day = Number((form.date.value || todayISO()).slice(8, 10));
       hint.textContent = `Fica nas Recorrentes: lembra-te no dia ${day} de cada mês e só regista quando confirmares.`;
-      const p = forId ? personById(forId) : null;
-      const nTags = tagCtl.get().length;
-      const parts = [p ? `para ${shortName(p.name)}` : '', repeat.checked ? `repete-se dia ${day}` : '', form.note.value.trim() ? 'com nota' : '', nTags ? (nTags === 1 ? `#${tagCtl.get()[0]}` : `${nTags} etiquetas`) : ''].filter(Boolean);
+      const parts = [repeat.checked ? `repete-se dia ${day}` : '', form.note.value.trim() ? 'com nota' : ''].filter(Boolean);
       sum.textContent = `${dayWord(form.date.value || todayISO())} · ${parts.join(' · ') || moreDefault}`;
     };
     form.date.addEventListener('input', syncMore);
@@ -306,19 +493,49 @@ export function openTransactionSheet(existing, forcedType, draft) {
       date: form.date.value || todayISO(),
       accountId: offBook ? null : getAcc() || accId
     };
+    // Produtos: o valor é a soma (nunca conta a dobrar); sem descrição, a descrição é a lista dos nomes.
+    const items = type === 'expense' && itemsShown() ? readItems() : [];
+    const nameless = items.find((i) => !i.name);
+    if (nameless) { showToast('Falta o nome de um produto', 'warn'); return; }
+    const priceless = items.find((i) => !(i.amount > 0));
+    if (priceless) { showToast(`Falta o valor de ${priceless.name}`, 'warn'); return; }
+    if (items.length === 1 && !items[0].qty && (!record.description || norm(record.description) === norm(items[0].name))) {
+      // Um só produto, sem quantidade: é uma despesa simples ("Pão", 500).
+      record.amount = items[0].amount;
+      record.description = items[0].name;
+      delete record.items;
+    } else if (items.length) {
+      record.items = items.map((i) => (i.qty ? { name: i.name, qty: i.qty, amount: i.amount } : { name: i.name, amount: i.amount }));
+      record.amount = itemsTotal(items);
+      if (!record.description) record.description = itemsLabel(items);
+    } else delete record.items;
     if (!record.amount || record.amount <= 0) { showToast('Indica o valor', 'warn'); form.amount.focus(); return; }
+    // Apoio: a pessoa escolhida, uma nova (criada agora, só com o nome) ou ninguém (alguém que não conheces).
+    const support = type === 'expense' && record.category === SUPPORT_CAT;
+    let newPerson = null;
+    if (support && who === 'new') {
+      const name = form.newPerson.value.trim();
+      if (!name) { showToast('Escreve o nome da pessoa', 'warn'); form.newPerson.focus(); return; }
+      const same = STATE.people.find((p) => norm(p.name).trim() === norm(name));
+      if (!same) newPerson = { id: DB.uid(), name, phone: '', note: '', photo: null, relation: '', reminders: [], createdAt: todayISO() };
+      record.personId = same ? same.id : newPerson.id;
+    } else if (support && who && who !== 'none' && personById(who)) record.personId = who;
+    else if (support || (existing && existing.category === SUPPORT_CAT)) delete record.personId;
+    // Mais entradas (só ao registar uma entrada): cada linha com valor é um movimento, ligado à sua recorrente.
+    const ms = inMatches();
+    const extras = inRows ? qsa('.it-row', inRows).map((r, i) => ({ amount: parseFloat(qs('.it-amt', r).value) || 0, date: qs('.it-date', r).value || todayISO(), m: ms[i] })).filter((x) => x.amount > 0) : [];
     // Só o que mexe no saldo (valor, tipo, conta ou dia) pode desacertar um dia já conferido.
     const moved = !offBook && (!existing || existing.amount !== record.amount || existing.type !== record.type || existing.accountId !== record.accountId || existing.date !== record.date);
-    const ops = moved ? await confirmReconciled([...(existing ? [{ accountId: existing.accountId, date: existing.date }] : []), { accountId: record.accountId, date: record.date, fresh: !existing }]) : [];
+    const ops = moved ? await confirmReconciled([...(existing ? [{ accountId: existing.accountId, date: existing.date }] : []), { accountId: record.accountId, date: record.date, fresh: !existing }, ...extras.map((x) => ({ accountId: record.accountId, date: x.date, fresh: true }))]) : [];
     if (!ops) return;
     const note = form.note.value.trim();
     if (note) record.note = note; else delete record.note;
-    if (forId) { ops.push(...supportCatOps()); record.category = SUPPORT_CAT; record.personId = forId; }
+    if (support) ops.push(...supportCatOps());
+    if (newPerson) ops.push(['put', 'people', newPerson]);
     // A subcategoria só se guarda se existir na categoria; a de uma categoria já apagada fica como estava.
     const gone = cats.some((c) => c.gone && c.name === record.category);
     if (sub && catSubs(record.category, type).includes(sub)) record.sub = sub; else if (!gone) delete record.sub;
-    const tags = tagCtl.get();
-    if (tags.length) record.tags = tags; else delete record.tags;
+    delete record.tags; // as etiquetas saíram do app (as antigas passaram para a nota)
     // É uma recorrente por marcar: liga-se a ela (fica paga/recebida, sem segundo movimento).
     const link = !existing && match && qs('#txLink', body) && qs('#txLink', body).checked ? match : null;
     if (link) { record.recurringId = link.rule.id; record.recurringDate = link.date; }
@@ -328,7 +545,7 @@ export function openTransactionSheet(existing, forcedType, draft) {
       ops.push(['put', 'recurring', {
         id: ruleId, type, category: record.category, amount: record.amount, description: record.description,
         frequency: 'monthly', accountId: record.accountId, startDate: record.date, endDate: null,
-        active: true, autoPost: false, variable: false, nextIndex: 0, createdAt: todayISO(), ...(forId ? { personId: forId } : {}), ...(record.sub ? { sub: record.sub } : {})
+        active: true, autoPost: false, variable: false, nextIndex: 0, createdAt: todayISO(), ...(support && record.personId ? { personId: record.personId } : {}), ...(record.sub ? { sub: record.sub } : {})
       }]);
       record.recurringId = ruleId;
       record.recurringDate = record.date;
@@ -337,14 +554,22 @@ export function openTransactionSheet(existing, forcedType, draft) {
     const mKey = record.date.slice(0, 7);
     const tracked = type === 'expense' && !record.recurringId;
     const before = tracked ? variableSpend(mKey)[record.category] || 0 : 0;
-    await DB.batch([...ops, ['put', 'transactions', record]]);
+    const more = extras.map((x) => {
+      const t = { ...record, id: DB.uid(), amount: x.amount, date: x.date };
+      delete t.recurringId;
+      delete t.recurringDate;
+      if (x.m) { t.recurringId = x.m.rule.id; t.recurringDate = x.m.date; }
+      return ['put', 'transactions', t];
+    });
+    await DB.batch([...ops, ['put', 'transactions', record], ...more]);
     await loadState();
     const alert = tracked ? budgetAlert(record.category, mKey, before, variableSpend(mKey)[record.category] || 0) : null;
     closeSheet();
     UI.txMonth = mKey;
     render();
     if (alert) showToast(alert, 'warn');
-    else showToast(existing ? 'Movimento atualizado' : link ? `Guardado e ligado a ${ruleName(link.rule)}` : record.recurringId ? 'Guardado. Repete-se todos os meses' : `${forId ? 'Apoio guardado' : type === 'income' ? 'Entrada guardada' : 'Gasto guardado'}${record.date === todayISO() ? '' : ` a ${short(record.date)}`}`);
+    else if (more.length) showToast(`${more.length + 1} entradas guardadas, cada uma no seu dia`);
+    else showToast(existing ? 'Movimento atualizado' : link ? `Guardado e ligado a ${ruleName(link.rule)}` : record.recurringId ? 'Guardado. Repete-se todos os meses' : `${support ? 'Apoio guardado' : type === 'income' ? 'Entrada guardada' : 'Gasto guardado'}${record.date === todayISO() ? '' : ` a ${short(record.date)}`}`);
   });
 
   openSheet(existing ? 'Um movimento' : 'Novo movimento', body);
@@ -426,7 +651,7 @@ export function openTransferSheet(existing = null, opts = {}) {
       <details class="kp-more"><summary>Mais detalhes<span class="rec-sum" id="trMoreSum"></span></summary><div class="stack">
         ${dateFieldHtml(d.date || todayISO())}${noteFieldHtml('', 'Ex: Levantamento no ATM')}
       </div></details>`}
-      <p class="t-foot">Não conta como gasto: o dinheiro só muda de sítio.</p>
+      <p class="t-foot" id="trFoot">Não conta como gasto: o dinheiro só muda de sítio.</p>
       <div class="sheet-actions">
         <button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : 'Transferir'}</button>
         ${existing ? `<button type="button" class="btn btn-block btn-danger" data-action="delete-transfer" data-id="${existing.id}"${opts.from ? ` data-from="${opts.from}"` : ''}>Apagar</button>` : ''}
@@ -445,8 +670,14 @@ export function openTransferSheet(existing = null, opts = {}) {
     syncSum();
   }
   const hint = qs('#trHint', body);
+  const foot = qs('#trFoot', body);
   let getFrom = () => fromId, getTo = () => toId;
   const update = () => {
+    // Para (ou de) uma conta que guarda uma aplicação: é guardar (ou retirar), não um gasto.
+    const into = holdingPot(getTo()), outOf = holdingPot(getFrom());
+    foot.textContent = into && !outOf ? `Conta como guardar em ${into.name}: sai do dinheiro disponível, não é gasto.`
+      : outOf && !into ? `Conta como retirar de ${outOf.name}: volta ao dinheiro disponível, não é entrada.`
+        : 'Não conta como gasto: o dinheiro só muda de sítio.';
     const from = accountById(getFrom());
     if (!from) { hint.textContent = ''; return; }
     // Ao editar, o saldo de agora já tem esta transferência: tira-se antes de mostrar.
@@ -664,5 +895,5 @@ export function openCheckSheet(accountId, opts = {}) {
 
 /** Repetir hoje: um movimento novo igual a este, com a data de hoje. */
 export function repeatTransaction(t) {
-  openTransactionSheet(null, t.type, { amount: t.amount, description: t.description || '', category: t.category, sub: t.sub || '', tags: t.tags || [], accountId: t.accountId, date: todayISO() });
+  openTransactionSheet(null, t.type, { amount: t.amount, description: t.description || '', category: t.category, sub: t.sub || '', accountId: t.accountId, date: todayISO(), ...(t.items ? { items: t.items } : {}), ...(t.category === SUPPORT_CAT ? { personId: t.personId || 'none' } : {}) });
 }

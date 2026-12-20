@@ -79,15 +79,20 @@ export function supportTx(personId) {
 /** O apoio que conta nos totais: sem o de um kilape perdoado (esse dinheiro já saiu quando emprestaste). */
 const countedSupport = (personId) => supportTx(personId).filter((t) => !t.forgiveId);
 
-/** Apoio do ano: total, pessoas apoiadas e o peso nos gastos do ano (pela regra única, isSpend). */
+/** Um apoio a alguém que conheces (com ficha em Pessoas). */
+const isKnown = (t) => !!(t.personId && personById(t.personId));
+
+/** Apoio do ano: total, pessoas apoiadas, conhecidas vs. que não conheces, e o peso nos gastos do ano (pela regra única, isSpend). */
 export function supportYear(year = currentYear()) {
   const txs = countedSupport().filter((t) => t.date.startsWith(year));
   const total = txs.reduce((s, t) => s + t.amount, 0);
   const spent = STATE.transactions.filter((t) => isSpend(t) && t.date.startsWith(year)).reduce((s, t) => s + t.amount, 0);
-  const people = new Set(txs.filter((t) => t.personId).map((t) => t.personId)).size;
+  const people = new Set(txs.filter(isKnown).map((t) => t.personId)).size;
+  // Pessoas que não conheces: o apoio sem pessoa (ou de uma pessoa que já apagaste). Conta, mas à parte.
+  const unknown = txs.filter((t) => !isKnown(t)).reduce((s, t) => s + t.amount, 0);
   // O de antes do app conta no que apoiaste, mas não saiu das tuas contas: fica fora do peso nas saídas.
   const fromAccounts = txs.filter(isSpend).reduce((s, t) => s + t.amount, 0);
-  return { total, people, pct: spent > 0 ? (fromAccounts / spent) * 100 : 0, count: txs.length };
+  return { total, people, known: total - unknown, unknown, pct: spent > 0 ? (fromAccounts / spent) * 100 : 0, count: txs.length };
 }
 
 /** Apoio por mês do ano (12 valores; os meses que ainda não chegaram ficam a 0). */
@@ -107,21 +112,34 @@ export function supportPurposes(mKey, n = 2) {
   return Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k]) => k);
 }
 
-/** Quem mais apoiaste no ano: as `n` primeiras pessoas e o resto junto ("Outras 2 pessoas"). */
+/** A quem foi o apoio de um mês (até `today`): as pessoas que conheces, por valor, e por fim as que não conheces. */
+export function supportByPerson(mKey, today) {
+  const by = new Map();
+  countedSupport().filter((t) => t.date.startsWith(mKey) && (!today || t.date <= today)).forEach((t) => {
+    const k = isKnown(t) ? t.personId : '';
+    const r = by.get(k) || { id: k, value: 0, count: 0 };
+    r.value += t.amount;
+    r.count += 1;
+    by.set(k, r);
+  });
+  const known = [...by.values()].filter((r) => r.id).map((r) => ({ ...r, name: personById(r.id).name })).sort((a, b) => b.value - a.value);
+  const unknown = by.get('');
+  return unknown ? [...known, { ...unknown, name: 'Pessoas que não conheço', unknown: true }] : known;
+}
+
+/** Quem mais apoiaste no ano: as `n` primeiras pessoas, o resto junto ("Outras 2 pessoas") e, à parte, as que não conheces. */
 export function topSupported(year = currentYear(), n = 4) {
   const by = new Map();
   countedSupport().filter((t) => t.date.startsWith(year)).forEach((t) => {
-    const k = t.personId && personById(t.personId) ? t.personId : '';
+    const k = isKnown(t) ? t.personId : '';
     by.set(k, (by.get(k) || 0) + t.amount);
   });
   const named = [...by.entries()].filter(([k]) => k).sort((a, b) => b[1] - a[1]);
   const rows = named.slice(0, n).map(([id, value]) => ({ person: personById(id), name: personById(id).name, value }));
   const rest = named.slice(n);
-  const restValue = rest.reduce((s, [, v]) => s + v, 0) + (by.get('') || 0);
-  if (restValue > 0) {
-    const label = rest.length ? `Outras ${rest.length} ${rest.length === 1 ? 'pessoa' : 'pessoas'}${by.get('') ? ' e sem nome' : ''}` : 'Sem pessoa indicada';
-    rows.push({ person: null, name: label, value: restValue, other: true });
-  }
+  const restValue = rest.reduce((s, [, v]) => s + v, 0);
+  if (restValue > 0) rows.push({ person: null, name: `Outras ${rest.length} ${rest.length === 1 ? 'pessoa' : 'pessoas'}`, value: restValue, other: true });
+  if (by.get('') > 0) rows.push({ person: null, name: 'Pessoas que não conheço', value: by.get(''), other: true, unknown: true });
   return rows;
 }
 

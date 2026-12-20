@@ -8,22 +8,24 @@
    Cada título é a pergunta que o cartão responde; a frase no fim de cada cartão é a resposta.
    ========================================================= */
 
-import { ADJUST_CAT } from '../core/constants.js';
+import { ADJUST_CAT, SHOP_CAT, SUPPORT_CAT } from '../core/constants.js';
+import { categoryProducts, productStats, unnamedSpend } from '../core/products.js';
 import { colorVar } from '../core/colors.js';
 import { el, escapeHtml, qsa } from '../core/dom.js';
 import { catColor } from '../core/finance-selectors.js';
 import { daysInMonth, formatKz, formatKzCompact, formatNum, shiftMonth, todayISO } from '../core/format.js';
 import { iconChevronLeft, iconChevronRight } from '../core/icons.js';
 import {
-  categoryMonths, categorySubs, categoryWhat, compareToNormal, costOfLiving, firstMonth, monthEntries, monthLine,
+  categoryMonths, categorySubs, compareToNormal, costOfLiving, firstMonth, monthEntries, monthLine,
   peopleNet, totalBalanceOn, yearByMonth, yearCategories, yearNetWorth
 } from '../core/analysis.js';
 import { limitsFor, variableSpend } from '../core/budget.js';
 import { billsDue, ledger } from '../core/ledger.js';
-import { personById, shortName } from '../core/people.js';
+import { personById, shortName, supportByPerson } from '../core/people.js';
 import { potById, totalSavings } from '../core/savings.js';
 import { UI } from '../core/state.js';
 import { divergingColumnsHtml, lineChartHtml, stackedColumnsHtml, wireTips } from '../ui/viz.js';
+import { catDotHtml } from '../ui/widgets.js';
 import { openSheet } from '../ui/sheet.js';
 import { plural, listText, ask, more, monthName, monthLow as low, mon3, compact as short } from '../ui/text.js';
 
@@ -413,6 +415,7 @@ function renderCategory(main) {
   const all = ledger();
   const wrap = el('<div class="stack an"></div>');
   main.appendChild(wrap);
+  if (UI.biProduct) { renderProduct(wrap, cat, mKey, today); return; }
 
   const now = categoryMonths(cat, mKey, 1, today, all)[0].value;
   const cmp = compareToNormal(mKey, today, all);
@@ -454,7 +457,9 @@ function renderCategory(main) {
   }
 
   // Em que parte? Só quando já há gasto com subcategoria; tocar numa abre esses movimentos.
+  // Em Alimentação a subcategoria é o sítio onde compras (Praça, Supermercado…): "Onde compras?".
   const parts = categorySubs(cat, mKey, today, all);
+  const shop = cat === SHOP_CAT;
   if (parts.some((p) => p.sub)) {
     const total = parts.reduce((s, p) => s + p.value, 0) || 1;
     const max = Math.max(...parts.map((p) => p.value)) || 1;
@@ -462,11 +467,12 @@ function renderCategory(main) {
     const loose = parts.find((p) => !p.sub);
     const loosePct = loose ? pct(loose.value, total) : 0;
     wrap.appendChild(el(`
-      <section class="card" aria-label="Em que parte">
-        ${ask(`Em que parte de ${escapeHtml(cat)}?`, `Mais em ${escapeHtml(top.sub)}: ${pct(top.value, total)}%.`, loosePct >= 30 ? `${loosePct}% ainda não tem subcategoria: escolhe-a ao registar e isto fica mais certo.` : 'Toca numa para ver os movimentos.')}
+      <section class="card" aria-label="${shop ? 'Onde compras' : 'Em que parte'}">
+        ${ask(shop ? 'Onde compras?' : `Em que parte de ${escapeHtml(cat)}?`, `Mais em ${escapeHtml(top.sub)}: ${pct(top.value, total)}%.`, loosePct >= 30 ? `${loosePct}% ainda não diz ${shop ? 'onde foi' : 'a subcategoria'}: escolhe-a ao registar e isto fica mais certo.` : 'Toca numa para ver os movimentos.')}
         <div class="an-list">
           ${parts.map((p) => `
             <button type="button" class="an-list__row an-list__row--btn" data-action="bi-cat-tx" data-cat="${escapeHtml(cat)}" data-month="${mKey}" data-sub="${escapeHtml(p.sub)}">
+              ${p.sub ? catDotHtml(cat, 'expense', 'sm', p.sub) : ''}
               <span><b class="${p.sub ? '' : 'an-list__muted'}">${p.sub ? escapeHtml(p.sub) : 'Sem subcategoria'}</b><span class="an-meter an-meter--thin" style="--c:${p.sub ? colorVar(catColor(cat, 'expense')) : 'var(--line-strong)'}"><i style="width:${((p.value / max) * 100).toFixed(1)}%"></i></span></span>
               <span class="an-list__v"><b>${formatNum(p.value)}</b><small>${pct(p.value, total)}%</small></span>
             </button>`).join('')}
@@ -474,19 +480,41 @@ function renderCategory(main) {
       </section>`));
   }
 
-  // Em quê, este mês?
-  const what = categoryWhat(cat, mKey, today, all).slice(0, 5);
+  // No apoio não há produtos: há pessoas. As que conheces (tocar abre a página dela) e, à parte, as que não conheces.
+  const whom = cat === SUPPORT_CAT ? supportByPerson(mKey, today) : [];
+  if (whom.length) {
+    const max = Math.max(...whom.map((w) => w.value)) || 1;
+    const unk = whom.find((w) => w.unknown);
+    const known = whom.filter((w) => !w.unknown);
+    wrap.appendChild(el(`
+      <section class="card" aria-label="A quem">
+        ${ask(`A quem, em ${low(mKey)}?`, known.length ? `Mais a ${escapeHtml(shortName(known[0].name))}: ${formatKz(known[0].value)}.` : `A quem não conheces: ${formatKz(unk.value)}.`, known.length && unk ? `${formatKz(unk.value)} foi para pessoas que não conheces.` : '')}
+        <div class="an-list">
+          ${whom.map((w) => `
+            <${w.unknown ? 'div' : 'button type="button"'} class="an-list__row${w.unknown ? '' : ' an-list__row--btn'}"${w.unknown ? '' : ` data-action="open-person" data-id="${w.id}"`}>
+              <span><b class="${w.unknown ? 'an-list__muted' : ''}">${escapeHtml(w.name)}</b><span class="an-meter an-meter--thin" style="--c:${w.unknown ? 'var(--line-strong)' : colorVar(catColor(cat, 'expense'))}"><i style="width:${((w.value / max) * 100).toFixed(1)}%"></i></span></span>
+              <span class="an-list__v"><b>${formatNum(w.value)}</b><small>${plural(w.count, 'vez', 'vezes')}</small></span>
+            </${w.unknown ? 'div' : 'button'}>`).join('')}
+        </div>
+      </section>`));
+  }
+
+  // O que compras, este mês? Os produtos das compras (e as despesas simples, pela descrição); tocar abre o produto.
+  const allWhat = cat === SUPPORT_CAT ? [] : categoryProducts(cat, mKey, today);
+  const what = allWhat.slice(0, 6);
   if (what.length) {
     const max = what[0].value || 1;
+    const rest = allWhat.length - what.length;
+    const blank = unnamedSpend(cat, mKey, today);
     wrap.appendChild(el(`
-      <section class="card" aria-label="Em quê">
-        ${ask(`Em quê, em ${low(mKey)}?`, `Mais em ${escapeHtml(what[0].name)}: ${formatKz(what[0].value)}.`)}
+      <section class="card" aria-label="O que compras">
+        ${ask(shop ? 'O que compras?' : `Em quê, em ${low(mKey)}?`, `Mais em ${escapeHtml(what[0].name)}: ${formatKz(what[0].value)}.`, [rest > 0 ? `E mais ${plural(rest, 'produto', 'produtos')}.` : '', blank > 0 ? `${formatKz(blank)} sem nome.` : ''].filter(Boolean).join(' '))}
         <div class="an-list">
           ${what.map((w) => `
-            <div class="an-list__row">
+            <button type="button" class="an-list__row an-list__row--btn" data-action="bi-product" data-key="${escapeHtml(w.key)}">
               <span><b>${escapeHtml(w.name)}</b><span class="an-meter an-meter--thin" style="--c:${colorVar(catColor(cat, 'expense'))}"><i style="width:${((w.value / max) * 100).toFixed(1)}%"></i></span></span>
-              <span class="an-list__v"><b>${formatNum(w.value)}</b><small>${plural(w.count, 'vez', 'vezes')}</small></span>
-            </div>`).join('')}
+              <span class="an-list__v"><b>${formatNum(w.value)}</b><small>${plural(w.count, 'vez', 'vezes')}${w.channel ? ` · ${escapeHtml(w.channel)}` : ''}</small></span>
+            </button>`).join('')}
         </div>
       </section>`));
   }
@@ -498,3 +526,70 @@ function renderCategory(main) {
     </div>`));
   qsa('[data-viz]', wrap).forEach(wireTips);
 }
+
+/* ----------------------- Um produto ----------------------- */
+/* "Quanto gastei em pão?": o mês, quantas vezes e unidades, o preço de uma unidade, onde o compras (e quanto lá
+   custa) e os 12 meses. As compras abrem em Movimentos (pesquisa pelo nome). */
+function renderProduct(wrap, cat, mKey, today) {
+  const p = productStats(UI.biProduct, mKey, today);
+  const color = colorVar(catColor(cat, 'expense'));
+  const name = escapeHtml(p.name);
+  const lowName = escapeHtml(p.name.toLowerCase());
+  wrap.appendChild(el(`
+    <section class="card" aria-label="Quanto gastei em ${name}">
+      <p class="an-kicker">${monthName(mKey)}${mKey === today.slice(0, 7) ? `, até dia ${Number(today.slice(8, 10))}` : ''}</p>
+      <p class="card__q">Quanto gastei em ${lowName}?</p>
+      <p class="an-big an-big--kz"><span>Kz</span> ${formatNum(p.month)}</p>
+      <div class="mv-tiles an-tiles an-tiles--3">
+        <div><span>Compras</span><b>${formatNum(p.count)}</b></div>
+        <div><span>Unidades</span><b>${formatNum(p.qty)}</b></div>
+        <div><span>Uma unidade</span><b>${formatNum(Math.round(p.unit))}</b></div>
+      </div>
+      <p class="card__b">Em ${mKey.slice(0, 4)}: ${formatKz(p.year)}.${p.unit ? ` Cada unidade custa-te em média ${formatKz(Math.round(p.unit))}.` : ''}</p>
+    </section>`));
+  if (p.channels.some((c) => c.sub)) {
+    const max = Math.max(...p.channels.map((c) => c.value)) || 1;
+    const named = p.channels.filter((c) => c.sub);
+    const cheap = named.length > 1 ? [...named].sort((a, b) => a.unit - b.unit)[0] : null;
+    wrap.appendChild(el(`
+      <section class="card" aria-label="Onde compras ${name}">
+        ${ask(`Onde compras ${lowName}?`, `Mais em ${escapeHtml(named[0].sub)}.`, cheap ? `Onde sai mais barato: ${escapeHtml(cheap.sub)}, ${formatKz(Math.round(cheap.unit))} por unidade.` : '')}
+        <div class="an-list">
+          ${p.channels.map((c) => `
+            <div class="an-list__row">
+              ${c.sub ? catDotHtml(cat, 'expense', 'sm', c.sub) : ''}
+              <span><b class="${c.sub ? '' : 'an-list__muted'}">${c.sub ? escapeHtml(c.sub) : 'Sem sítio'}</b><span class="an-meter an-meter--thin" style="--c:${color}"><i style="width:${((c.value / max) * 100).toFixed(1)}%"></i></span></span>
+              <span class="an-list__v"><b>${formatNum(c.value)}</b><small>${formatNum(Math.round(c.unit))} cada</small></span>
+            </div>`).join('')}
+        </div>
+      </section>`));
+  }
+  const hist = p.months;
+  if (hist.some((h) => h.value > 0)) {
+    wrap.appendChild(el(`
+      <section class="card" aria-label="Mês a mês">
+        ${ask('Mês a mês', `Ao todo, ${formatKz(p.total)} em ${plural(p.buys.length, 'compra', 'compras')}.`)}
+        ${divergingColumnsHtml(hist.map((h) => ({ label: h.label, value: h.value, current: h.key === mKey, tip: `${monthName(h.key)}: ${formatKz(h.value)}` })), short, { spend: true })}
+      </section>`));
+  }
+  const buys = p.buys.slice(0, 5);
+  if (buys.length) {
+    wrap.appendChild(el(`
+      <section class="card" aria-label="As últimas compras">
+        <p class="card__q">As últimas compras</p>
+        <div class="an-list">
+          ${buys.map((b) => `
+            <button type="button" class="an-list__row an-list__row--btn" data-action="open-tx-sheet" data-id="${escapeHtml(b.id)}">
+              <span><b>${b.qty ? `${formatNum(b.qty)} × ${formatNum(Math.round(b.amount / b.qty))}` : escapeHtml(p.name)}</b><small class="an-list__sub">${shortDay(b.date)}${b.sub ? ` · ${escapeHtml(b.sub)}` : ''}${b.with.length ? ` · com ${escapeHtml(listText(b.with.slice(0, 2)))}` : ''}</small></span>
+              <span class="an-list__v"><b>${formatNum(b.amount)}</b></span>
+            </button>`).join('')}
+        </div>
+      </section>`));
+  }
+  wrap.appendChild(el(`
+    <div class="stack an-acts">
+      <button type="button" class="btn btn-accent btn-block" data-action="tx-find" data-q="${escapeHtml(p.name)}">Ver todas as compras de ${name}</button>
+    </div>`));
+  qsa('[data-viz]', wrap).forEach(wireTips);
+}
+const shortDay = (iso) => `${Number(iso.slice(8, 10))} ${mon3(iso.slice(0, 7))}`;

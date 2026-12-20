@@ -18,7 +18,7 @@
 
 import { KIND_SIGN, addDays } from './kilapes.js';
 import { daysInMonth, shiftMonth, todayISO } from './format.js';
-import { accountBalance, accountById } from './finance-selectors.js';
+import { accountBalance, accountById, holdingPot, isHolding } from './finance-selectors.js';
 import { recItems } from './rec-insights.js';
 import { potById, potPillar } from './savings.js';
 import { SUPPORT_CAT } from './constants.js';
@@ -91,23 +91,46 @@ let memo = { from: [], size: '', by: new Map() };
 function buildLedger(accountId) {
   const out = [];
   const inScope = (acc) => !accountId || acc === accountId;
-  STATE.transactions.forEach((t) => { if (!accountId || t.accountId === accountId) out.push(txEntry(t)); });
+  // Sem conta (o dinheiro disponível), o que se passa numa conta que guarda uma aplicação não mexe no saldo: conta no Futuro.
+  const avail = (acc, cash) => (!accountId && isHolding(acc) ? 0 : cash);
+  STATE.transactions.forEach((t) => {
+    if (accountId && t.accountId !== accountId) return;
+    const e = txEntry(t);
+    if (!accountId && e.cash && isHolding(t.accountId)) e.cash = 0;
+    out.push(e);
+  });
   STATE.transfers.forEach((tr) => {
     if (accountId && tr.fromId !== accountId && tr.toId !== accountId) return;
-    out.push(plain('transfer', tr, 'transfer', !accountId ? 0 : tr.toId === accountId ? tr.amount : -tr.amount));
+    if (accountId) { out.push(plain('transfer', tr, 'transfer', tr.toId === accountId ? tr.amount : -tr.amount)); return; }
+    // Passar para a conta de uma aplicação é guardar; de lá para outra conta, retirar.
+    const into = isHolding(tr.toId) && !isHolding(tr.fromId) ? holdingPot(tr.toId) : null;
+    const from = isHolding(tr.fromId) && !isHolding(tr.toId) ? holdingPot(tr.fromId) : null;
+    const pot = into || from;
+    const e = pot ? plain('transfer', tr, 'transfer', into ? -tr.amount : tr.amount, { pillar: potPillar(pot), group: '' }, into ? tr.amount : -tr.amount) : plain('transfer', tr, 'transfer', 0);
+    if (pot) e.potId = pot.id;
+    out.push(e);
   });
+  const held = accountId ? holdingPot(accountId) : null;
   STATE.savingMoves.forEach((m) => {
+    if (held && m.potId === held.id && m.accountId !== accountId) {
+      // Na conta onde a aplicação vive: o que lá guardaste, retiraste e rendeu mexe no saldo dela.
+      const cash = MOVE_CASH[m.kind] * m.amount;
+      out.push(plain('move', m, cash >= 0 ? 'save' : 'withdraw', cash, m.kind === 'value' ? undefined : { pillar: potPillar(held), group: '' }, m.kind === 'value' ? 0 : cash));
+      return;
+    }
     if (!m.accountId || m.kind === 'value' || !inScope(m.accountId)) return;
-    out.push(plain('move', m, m.kind === 'in' ? 'save' : 'withdraw', m.kind === 'in' ? -m.amount : m.amount,
+    out.push(plain('move', m, m.kind === 'in' ? 'save' : 'withdraw', avail(m.accountId, m.kind === 'in' ? -m.amount : m.amount),
       { pillar: potPillar(potById(m.potId)), group: '' }, m.kind === 'in' ? m.amount : -m.amount));
   });
   // O perdão fica de fora: o apoio ligado (txEntry com forgiveId) já o mostra, sem mexer no saldo.
   STATE.kilapes.forEach((k) => {
     if (!k.accountId || k.kind === 'forgive' || !inScope(k.accountId)) return;
-    out.push(plain('kilape', k, k.kind, -KIND_SIGN[k.kind] * k.amount, { pillar: KILAPE_PILLAR[k.kind], group: 'people' }, k.amount));
+    out.push(plain('kilape', k, k.kind, avail(k.accountId, -KIND_SIGN[k.kind] * k.amount), { pillar: KILAPE_PILLAR[k.kind], group: 'people' }, k.amount));
   });
   return out.sort((a, b) => (b.date + b.order).localeCompare(a.date + a.order));
 }
+/** Efeito de um movimento da aplicação no saldo da conta onde ela vive. */
+const MOVE_CASH = { in: 1, out: -1, value: 1 };
 
 /** Junta a cada entrada de uma conta o saldo com que a conta ficou (`after`). Recebe a lista completa da conta. */
 export function withBalance(entries, accountId) {
@@ -156,8 +179,8 @@ export function periodRange(f, mKey, today = todayISO()) {
 export const subKey = (cat, sub) => cat + '›' + sub;
 
 /**
- * Tipos: basta um (ou). Categorias, subcategorias, etiquetas e valor: têm de bater todos (e).
- * Subcategorias escolhidas numa categoria afinam só essa categoria; etiquetas: basta uma das escolhidas.
+ * Tipos: basta um (ou). Categorias, subcategorias e valor: têm de bater todos (e).
+ * Subcategorias escolhidas numa categoria afinam só essa categoria.
  */
 export function matchFilter(e, f) {
   if (f.types.length && !entryTypes(e).some((k) => f.types.includes(k))) return false;
@@ -167,8 +190,7 @@ export function matchFilter(e, f) {
     const mine = subs.filter((k) => k.startsWith(e.rec.category + '›'));
     if (mine.length && !mine.includes(subKey(e.rec.category, e.rec.sub || ''))) return false;
   }
-  const tags = f.tags || [];
-  if (tags.length && !(e.src === 'tx' && (e.rec.tags || []).some((t) => tags.includes(t)))) return false;
+
   if (f.min > 0 && e.amount < f.min) return false;
   if (f.max > 0 && e.amount > f.max) return false;
   return true;
@@ -176,7 +198,7 @@ export function matchFilter(e, f) {
 
 /** Quantos filtros estão ligados (para o "Filtros · 2"). O período só conta se não for o mês do ecrã. */
 export function filterCount(f) {
-  return (f.period !== 'month' ? 1 : 0) + f.types.length + f.cats.length + (f.subs || []).length + (f.tags || []).length + (f.min > 0 ? 1 : 0) + (f.max > 0 ? 1 : 0);
+  return (f.period !== 'month' ? 1 : 0) + f.types.length + f.cats.length + (f.subs || []).length + (f.min > 0 ? 1 : 0) + (f.max > 0 ? 1 : 0);
 }
 
 
@@ -247,21 +269,18 @@ function hay(e) {
   const person = r.personId ? personById(r.personId) : null;
   const pot = e.src === 'move' ? potById(r.potId) : null;
   const int = String(Math.round(e.amount));
-  return norm([r.description, r.category, r.sub, ...(r.tags || []).map((t) => '#' + t), r.note, person && person.name, pot && pot.name,
+  return norm([r.description, r.category, r.sub, ...(r.items || []).map((i) => i && i.name), r.note, person && person.name, pot && pot.name,
     ...accs.map((id) => (accountById(id) || {}).name), int, int.replace(/\B(?=(\d{3})+(?!\d))/g, '.'), String(e.amount).replace('.', ',')].join(' '));
 }
 
-/** Uma palavra começada por "#" só bate com uma etiqueta igual (ou que começa assim): "#viagem" encontra "viagem-lisboa". */
-const tagHit = (e, w) => e.src === 'tx' && (e.rec.tags || []).some((t) => norm(t).startsWith(w.slice(1)));
-
 /**
- * Entradas onde aparecem todas as palavras (descrição, categoria, subcategoria, etiquetas, nota, pessoa,
- * aplicação, conta ou valor), desde `from`. "#etiqueta" procura só nas etiquetas.
+ * Entradas onde aparecem todas as palavras (descrição, produtos, categoria, subcategoria, nota, pessoa,
+ * aplicação, conta ou valor), desde `from`. Um "#" à frente não conta ("#viagem" procura "viagem", também nas notas).
  */
 export function searchLedger(query, from = '') {
-  const words = norm(query).split(/\s+/).filter((w) => w && w !== '#');
+  const words = norm(query).split(/\s+/).map((w) => w.replace(/^#+/, '')).filter(Boolean);
   if (!words.length) return [];
-  return ledger().filter((e) => e.date >= from && words.every((w) => (w.startsWith('#') ? tagHit(e, w) : hay(e).includes(w))));
+  return ledger().filter((e) => e.date >= from && words.every((w) => hay(e).includes(w)));
 }
 
 /**
@@ -300,5 +319,5 @@ export function habits(type, today = todayISO(), limit = 6) {
   return [...groups.values()].filter((g) => g.count >= 2)
     .sort((a, b) => b.count - a.count || b.last.date.localeCompare(a.last.date))
     .slice(0, limit)
-    .map(({ last, count }) => ({ description: last.description, category: last.category, sub: last.sub || '', tags: last.tags || [], amount: last.amount, accountId: last.accountId, count }));
+    .map(({ last, count }) => ({ description: last.description, category: last.category, sub: last.sub || '', amount: last.amount, accountId: last.accountId, items: last.items || null, count }));
 }

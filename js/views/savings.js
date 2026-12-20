@@ -19,8 +19,10 @@ import { recurringSplit } from '../core/rec-insights.js';
 import {
   INVEST_TYPES, avgMonthlyExpense, defaultPillar, emergencyCover, goalById, goalChangeInMonth, goalForecast, goalInfo, goalMoves, goalReachedMoveId,
   goalOfPot, goalValueAt, goalWarnings, goalsNeed, inDaysText, investSummary, investType, isoInMonths, maturingPots, maturityDays, monthlyYield, movesFor,
-  pillarTotals, potAvailability, potById, potStats, potWarnings, potYields, potsOfGoal, potsOfPillar, savedInMonth, savingPace
+  pillarTotals, potAvailability, potById, potMovesValue, potStats, potWarnings, potYields, potsOfGoal, potsOfPillar, savedInMonth, savingPace
 } from '../core/savings.js';
+import { accountById, ownBalance } from '../core/finance-selectors.js';
+import { accountDotHtml } from './accounts.js';
 import { divergingColumnsHtml, goalPathHtml, wireTips } from '../ui/viz.js';
 import { paceBarHtml } from './budget.js';
 import { STATE, UI, loadState } from '../core/state.js';
@@ -800,12 +802,27 @@ export function openPotSheet(potId, presetGoal) {
   let type = existing ? existing.invest || 'cash' : 'cash';
   const goalId0 = existing ? existing.goalId || '' : presetGoal || '';
   const fromGoal = !existing && !!presetGoal; // vindo da meta: a meta já está escolhida, só falta dizer onde
+  // Numa conta tua: qualquer conta que ainda não guarde outra aplicação.
+  const holdable = STATE.accounts.filter((a) => !STATE.savings.some((p) => p.holdIn === a.id && (!existing || p.id !== existing.id)));
+  let hold = existing && existing.holdIn && holdable.some((a) => a.id === existing.holdIn) ? existing.holdIn : '';
+  let where = hold ? 'acc' : 'out';
 
   const body = el(`
     <form class="stack" id="svForm">
       <div class="cat-preview"><div class="cat-dot cat-dot--lg" id="svPreview"></div></div>
+      ${holdable.length ? `<div class="field">
+        <label>Onde está o dinheiro?</label>
+        <div class="segmented" id="svWhere" role="group" aria-label="Onde está o dinheiro">
+          <button type="button" data-where="acc" aria-pressed="${where === 'acc'}" class="${where === 'acc' ? 'active' : ''}">Numa conta tua</button>
+          <button type="button" data-where="out" aria-pressed="${where === 'out'}" class="${where === 'out' ? 'active' : ''}">Noutro sítio</button>
+        </div>
+        <div class="stack-sm${where === 'acc' ? '' : ' hidden'}" id="svHoldBox">
+          <div class="hscroll" id="svHold">${holdable.map((a) => `<button type="button" class="chip${a.id === hold ? ' active' : ''}" data-hold="${a.id}" aria-pressed="${a.id === hold}">${accountDotHtml(a)}${escapeHtml(a.name)}</button>`).join('')}</div>
+          <p class="pp-note" id="svHoldHint"></p>
+        </div>
+      </div>` : ''}
       <div class="field">
-        <label>${fromGoal ? 'Tipo' : 'Onde está o dinheiro?'}</label>
+        <label id="svTypeL">${fromGoal || where === 'acc' ? 'Tipo' : holdable.length ? 'Que tipo?' : 'Onde está o dinheiro?'}</label>
         <div class="hscroll" id="svType">${INVEST_TYPES.map((t) => `<button type="button" class="chip${t.key === type ? ' active' : ''}" data-type="${t.key}">${catIconSvg(t.icon)}${t.label}</button>`).join('')}</div>
         <span id="svTypeHint"></span>
       </div>
@@ -828,7 +845,7 @@ export function openPotSheet(potId, presetGoal) {
         <span id="svPillarHint"></span>
       </div>
       ${existing ? '' : `
-      <div class="field">
+      <div class="field" id="svOpenF">
         <label>Já tens algum valor aqui? <span class="opt">(opcional)</span></label>
         <input class="input" type="number" inputmode="decimal" step="0.01" min="0" name="opening" placeholder="Kz 0">
         <div class="stack-sm hidden" id="svOpenFrom">
@@ -883,6 +900,26 @@ export function openPotSheet(potId, presetGoal) {
   };
   qsa('#svPillar .chip', form).forEach((c) => c.addEventListener('click', () => { pillar = c.dataset.pillar; syncPillar(); }));
   singleChoice(form, '#svType .chip', 'type', (v) => { type = v; sync(); syncPillar(); });
+  // Numa conta tua: o valor passa a ser o saldo dessa conta, e ela sai do dinheiro disponível.
+  const syncHold = () => {
+    const box = qs('#svHoldBox', form);
+    if (!box) return;
+    box.classList.toggle('hidden', where !== 'acc');
+    qsa('#svWhere button', form).forEach((b) => { b.classList.toggle('active', b.dataset.where === where); b.setAttribute('aria-pressed', b.dataset.where === where); });
+    qsa('#svHold .chip', form).forEach((c) => { c.classList.toggle('active', c.dataset.hold === hold); c.setAttribute('aria-pressed', c.dataset.hold === hold); });
+    qs('#svTypeL', form).textContent = fromGoal || where === 'acc' ? 'Tipo' : 'Que tipo?';
+    const open = qs('#svOpenF', form);
+    if (open) open.classList.toggle('hidden', where === 'acc');
+    const acc = where === 'acc' && hold ? accountById(hold) : null;
+    const nm = form.name.value.trim() || 'Esta aplicação';
+    qs('#svHoldHint', form).innerHTML = acc
+      ? `<span><b>${escapeHtml(nm)}</b> passa a valer o saldo de <b>${escapeHtml(acc.name)}</b>: ${formatKz(ownBalance(acc.id) + (existing ? potMovesValue(existing.id) : 0))} hoje. ${escapeHtml(acc.name)} deixa de contar no dinheiro disponível e continua no teu património. Passar dinheiro para lá conta como guardar, não como gasto.</span>`
+      : '<span>Escolhe a conta onde está o dinheiro.</span>';
+  };
+  qsa('#svWhere button', form).forEach((b) => b.addEventListener('click', () => { where = b.dataset.where; syncHold(); }));
+  qsa('#svHold .chip', form).forEach((c) => c.addEventListener('click', () => { hold = c.dataset.hold; if (!form.name.value.trim() && !existing) form.name.value = accountById(hold).name; syncHold(); sync(); }));
+  form.name.addEventListener('input', syncHold);
+  syncHold();
   const getGoal = fromGoal ? () => presetGoal : STATE.goals.length ? singleChoice(form, '#svGoal .chip', 'goal', () => syncPillar()) : () => '';
   syncPillar();
   let getAcc = () => '';
@@ -906,7 +943,11 @@ export function openPotSheet(potId, presetGoal) {
       pillar: getGoal() ? null : pillar || null,
       createdAt: existing ? existing.createdAt : todayISO()
     };
-    const opening = existing ? 0 : parseFloat(form.opening.value) || 0;
+    if (where === 'acc') {
+      if (!hold) { showToast('Escolhe a conta onde está o dinheiro', 'warn'); return; }
+      record.holdIn = hold;
+    }
+    const opening = existing || where === 'acc' ? 0 : parseFloat(form.opening.value) || 0;
     await DB.batch([['put', 'savings', record], ...(opening > 0 ? [['put', 'savingMoves', {
       id: DB.uid(), potId: record.id, kind: 'in', amount: opening, date: todayISO(), accountId: getAcc() || null, note: 'Valor inicial', createdAt: new Date().toISOString()
     }]] : [])]);

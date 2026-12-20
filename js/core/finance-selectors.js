@@ -5,7 +5,7 @@
 import { guessCatIcon } from './cat-icons.js';
 import { localISO, shiftMonth } from './format.js';
 import { kilapeCash } from './kilapes.js';
-import { savingsCash, totalSavings } from './savings.js';
+import { potMovesValue, savingsCash, totalSavings } from './savings.js';
 import { STATE } from './state.js';
 
 export function catColor(name, type) {
@@ -21,32 +21,13 @@ export function catSubs(name, type) {
   return c && c.subs ? c.subs : [];
 }
 
-/* ----------------------- Etiquetas ----------------------- */
-/** Uma etiqueta guarda-se sempre igual: minúsculas, sem "#", espaços passam a "-". "#Viagem Lisboa" → "viagem-lisboa". */
-export function normTag(text) {
-  return String(text || '').toLowerCase().replace(/^#+/, '').trim().replace(/[\s,]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 30);
-}
-
-/** Todas as etiquetas usadas, das mais usadas para as menos (e as mais recentes primeiro). */
-export function allTags() {
-  const map = new Map();
-  STATE.transactions.forEach((t) => (t.tags || []).forEach((tag) => {
-    const g = map.get(tag) || { tag, count: 0, last: '', spend: 0, income: 0 };
-    g.count++;
-    if (t.date > g.last) g.last = t.date;
-    if (t.type === 'expense') g.spend += t.amount; else g.income += t.amount;
-    map.set(tag, g);
-  }));
-  return [...map.values()].sort((a, b) => b.count - a.count || b.last.localeCompare(a.last) || a.tag.localeCompare(b.tag));
-}
-
 /* ----------------------- Categoria sugerida (a app escolhe; tu só corriges) ----------------------- */
 const normText = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 const firstWord = (s) => s.split(/\s+/)[0] || '';
 /** Ícones da mesma família: "Almoço" (talheres) cai em Alimentação (carrinho), "Uber" em Transporte, etc. */
 const ICON_FAMILY = {
   cart: 'food', utensils: 'food', coffee: 'food', car: 'move', bus: 'move', fuel: 'move',
-  heart: 'health', pill: 'health', home: 'house', bolt: 'house', droplet: 'house',
+  heart: 'health', pill: 'health', home: 'house', bolt: 'house', droplet: 'house', wifi: 'comm', phone: 'comm',
   ticket: 'fun', music: 'fun', game: 'fun', cap: 'edu', book: 'edu'
 };
 
@@ -109,10 +90,33 @@ export function txForMonth(key) { return STATE.transactions.filter((t) => t.date
 /** Movimentos que mexem no saldo das contas: todos menos o apoio de antes de usar a app (offBook). */
 const onBook = () => STATE.transactions.filter((t) => !t.offBook);
 
-/** Saldo inicial de todas as contas + movimento líquido dos lançamentos (transferências somam zero). */
+/* ----------------------- Contas onde vive uma aplicação ----------------------- */
+/* Uma aplicação do Futuro pode estar numa conta tua (holdIn: ex.: a Reserva no Bic). Essa conta deixa de contar no
+   dinheiro disponível e o saldo dela passa a ser o valor da aplicação (com o que lá guardaste e retiraste);
+   no património conta uma só vez, pela aplicação. */
+
+/** A aplicação que vive nesta conta, ou null. */
+export function holdingPot(accountId) { return accountId ? STATE.savings.find((p) => p.holdIn === accountId) || null : null; }
+export const isHolding = (accountId) => !!holdingPot(accountId);
+/** As contas do dia a dia (sem as que guardam uma aplicação); `keep` mantém uma (a do registo que editas). */
+export function dailyAccounts(keep) { return STATE.accounts.filter((a) => a.id === keep || !isHolding(a.id)); }
+
+/** O saldo de uma conta só pelo que lá se registou (sem a aplicação que lá vive), até uma data se dada. */
+export function ownBalance(id, untilISO) {
+  const acc = STATE.accounts.find((a) => a.id === id);
+  let bal = acc ? (acc.openingBalance || 0) : 0;
+  const by = (d) => !untilISO || d <= untilISO;
+  onBook().forEach((t) => { if (t.accountId === id && by(t.date)) bal += t.type === 'income' ? t.amount : -t.amount; });
+  STATE.transfers.forEach((tr) => { if (!by(tr.date)) return; if (tr.toId === id) bal += tr.amount; if (tr.fromId === id) bal -= tr.amount; });
+  return bal + movedCash(id, untilISO);
+}
+/** O que está nas contas que guardam aplicações (já conta no Futuro). */
+const heldCash = (untilISO) => STATE.accounts.reduce((s, a) => (isHolding(a.id) ? s + ownBalance(a.id, untilISO) : s), 0);
+
+/** Dinheiro disponível: saldo inicial das contas + lançamentos (transferências somam zero), sem as contas que guardam aplicações. */
 export function totalBalance() {
   const opening = STATE.accounts.reduce((s, a) => s + (a.openingBalance || 0), 0);
-  return opening + onBook().reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0) + movedCash();
+  return opening + onBook().reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0) + movedCash() - heldCash();
 }
 
 /** Dinheiro que entrou/saiu das contas sem ser receita nem despesa: guardar/retirar das aplicações (Futuro) e kilapes
@@ -133,13 +137,10 @@ export function reconciledAccount(accountId, date) {
   return a && a.checkedAt && date && date <= a.checkedAt ? a : null;
 }
 
-/** Saldo de uma conta: saldo inicial + lançamentos + transferências recebidas − enviadas. */
+/** Saldo de uma conta: saldo inicial + lançamentos + transferências recebidas − enviadas (+ a aplicação que lá vive). */
 export function accountBalance(id) {
-  const acc = STATE.accounts.find((a) => a.id === id);
-  let bal = acc ? (acc.openingBalance || 0) : 0;
-  onBook().forEach((t) => { if (t.accountId === id) bal += t.type === 'income' ? t.amount : -t.amount; });
-  STATE.transfers.forEach((tr) => { if (tr.toId === id) bal += tr.amount; if (tr.fromId === id) bal -= tr.amount; });
-  return bal + movedCash(id);
+  const pot = holdingPot(id);
+  return ownBalance(id) + (pot ? potMovesValue(pot.id) : 0);
 }
 
 export function accountById(id) { return STATE.accounts.find((a) => a.id === id) || null; }
@@ -148,7 +149,7 @@ function balanceUpToMonthEnd(key) {
   const opening = STATE.accounts.reduce((s, a) => s + (a.openingBalance || 0), 0);
   return opening + onBook()
     .filter((t) => t.date.slice(0, 7) <= key)
-    .reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0) + movedCash(null, key + '-31');
+    .reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0) + movedCash(null, key + '-31') - heldCash(key + '-31');
 }
 
 /** Património (contas + guardado) no fim de um mês. */
@@ -159,7 +160,7 @@ function balanceAt(iso) {
   const opening = STATE.accounts.reduce((s, a) => s + (a.openingBalance || 0), 0);
   return opening + onBook()
     .filter((t) => t.date <= iso)
-    .reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0) + movedCash(null, iso);
+    .reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0) + movedCash(null, iso) - heldCash(iso);
 }
 
 /** Saldo no fim de cada dia do mês até hoje: [fim do mês anterior, dia 1, …, hoje]. */

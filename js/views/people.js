@@ -119,18 +119,20 @@ function slidesFor(filter) {
     };
   }
   if (year.total > 0) {
-    slides.apoio = { label: `Apoiaste em ${yr}`, value: formatKz(year.total), line: `a ${plural(year.people, 'pessoa', 'pessoas')} · ${pctLabel(year.pct)} das tuas saídas` };
+    const whom = year.people && year.unknown ? `a ${plural(year.people, 'pessoa', 'pessoas')} e a quem não conheces` : year.people ? `a ${plural(year.people, 'pessoa', 'pessoas')}` : 'a quem não conheces';
+    slides.apoio = { label: `Apoiaste em ${yr}`, value: formatKz(year.total), line: `${whom} · ${pctLabel(year.pct)} das tuas saídas` };
+    if (year.unknown > 0 && year.known > 0) slides.desc = { label: 'A quem não conheces', value: formatKz(year.unknown), line: `${pctLabel((year.unknown / year.total) * 100)} do teu apoio · sem nome nem ficha` };
     const nowM = Number(todayISO().slice(5, 7));
     const month = supportByMonth(yr)[nowM - 1];
     if (month > 0) {
       const mKey = todayISO().slice(0, 7);
       const who = [...new Set(supportTx().filter((t) => t.date.startsWith(mKey) && !t.forgiveId && t.personId).map((t) => personById(t.personId)).filter(Boolean).map((p) => shortName(p.name)))];
-      slides.mes = { label: 'Apoio este mês', value: formatKz(month), line: who.length ? escapeHtml(listText(who.slice(0, 2)) + (who.length > 2 ? ' e outras' : '')) : 'sem pessoa indicada' };
+      slides.mes = { label: 'Apoio este mês', value: formatKz(month), line: who.length ? escapeHtml(listText(who.slice(0, 2)) + (who.length > 2 ? ' e outras' : '')) : 'a quem não conheces' };
     }
     const top = topSupported(yr, 1)[0];
     if (top && top.person) slides.mais = { label: 'Quem mais apoias', value: escapeHtml(shortName(top.name)), line: `${formatKz(top.value)} · ${pctLabel((top.value / year.total) * 100)} do teu apoio` };
   }
-  const order = filter === 'kilapes' ? ['dev', 'deves', 'prox'] : filter === 'apoio' ? ['apoio', 'mes', 'mais'] : ['dev', 'deves', 'apoio', 'prox'];
+  const order = filter === 'kilapes' ? ['dev', 'deves', 'prox'] : filter === 'apoio' ? ['apoio', 'mes', 'mais', 'desc'] : ['dev', 'deves', 'apoio', 'prox'];
   const list = order.map((k) => slides[k]).filter(Boolean);
   return list.length ? list : [{ label: 'Em aberto', value: 'Nada', line: 'Ninguém te deve e não deves a ninguém.' }];
 }
@@ -242,7 +244,8 @@ function rowHtml(r, inLate = false) {
 /* ----------------------- O apoio mês a mês (folha) ----------------------- */
 export function openSupportSheet() {
   const year = currentYear();
-  const total = supportYear(year).total;
+  const sy = supportYear(year);
+  const total = sy.total;
   const body = el('<div class="stack pp-apoio"></div>');
   if (!total) {
     body.appendChild(el(`<p class="card__b">Em ${year} ainda não registaste apoio. Ao todo, já deste <b>${formatKz(supportTx().reduce((s, t) => s + t.amount, 0))}</b>.</p>`));
@@ -268,6 +271,7 @@ export function openSupportSheet() {
     body.appendChild(el(`
       <div class="pp-top">
         <p class="card__q">Quem mais apoiaste</p>
+        ${sy.unknown > 0 && sy.known > 0 ? `<p class="card__b">${formatKz(sy.known)} a pessoas que conheces e ${formatKz(sy.unknown)} a quem não conheces.</p>` : ''}
         ${top.map((t) => `
           <div class="flow__row">
             <div class="flow__top"><span>${escapeHtml(t.name)}</span><b>${formatKz(t.value)} <small>${pctLabel((t.value / total) * 100)}</small></b></div>
@@ -608,7 +612,7 @@ function wireTerms(form, getAmount, entry, onChange = () => {}) {
 
 /* ======================= Registar ======================= */
 
-const PURPOSES = ['Saúde', 'Propinas', 'Comida', 'Renda', 'Transporte', 'Outro'];
+
 const KIND_COPY = {
   lend: { hint: 'vai voltar para ti', acc: 'Saiu de', terms: 'Como vai devolver?', submit: 'Registar kilape' },
   borrow: { hint: 'vais devolver', acc: 'Entrou em', terms: 'Como vais devolver?', submit: 'Registar kilape' },
@@ -635,11 +639,6 @@ export function openRegisterSheet(opts = {}) {
       </div>
       <div id="ppLoan" class="stack">${termsHtml(null, '')}</div>
       <div id="ppSup" class="stack">
-        <div class="field">
-          <label>Para quê?</label>
-          <div class="chip-group" id="ppFor">${PURPOSES.map((x) => `<button type="button" class="chip" data-for="${x}">${x}</button>`).join('')}</div>
-          <input class="input hidden" type="text" name="purpose" maxlength="40" placeholder="Ex: material escolar">
-        </div>
         <p class="pp-note pp-note--sup">${iconHeart}<span id="ppSupNote"></span></p>
       </div>
       <details class="kp-more">
@@ -663,10 +662,7 @@ export function openRegisterSheet(opts = {}) {
   fitAmountInput(form.amount);
   wireDate(form);
 
-  const getFor = singleChoice(form, '#ppFor .chip', 'for', (v) => {
-    form.purpose.classList.toggle('hidden', v !== 'Outro');
-    if (v === 'Outro') form.purpose.focus();
-  });
+
   const getAcc = STATE.accounts.length ? singleChoice(form, '#ppAcc .chip', 'acc', () => updateSum()) : () => '';
   const amount = () => parseFloat(form.amount.value) || 0;
   const terms = wireTerms(form, amount, null, () => updateSum());
@@ -677,8 +673,8 @@ export function openRegisterSheet(opts = {}) {
     const acc = getAcc();
     const where = off ? 'Antes do app' : acc ? `${KIND_COPY[kind].acc} ${accName(acc)}` : 'Fora das contas';
     const parts = [where, dateWord(form.date.value || todayISO())];
-    if (kind === 'support') { if (form.monthly.checked && !off) parts.push('todos os meses'); }
-    else parts.push(form.note.value.trim() ? 'com nota' : 'sem nota');
+    if (kind === 'support' && form.monthly.checked && !off) parts.push('todos os meses');
+    parts.push(form.note.value.trim() ? 'com nota' : 'sem nota');
     qs('#ppSum', form).textContent = parts.join(' · ');
   }
   function updateCopy() {
@@ -696,7 +692,7 @@ export function openRegisterSheet(opts = {}) {
     qs('#ppLoan', form).classList.toggle('hidden', sup);
     qs('#ppSup', form).classList.toggle('hidden', !sup);
     qs('#ppSupOpts', form).classList.toggle('hidden', !sup);
-    qs('#ppNoteField', form).classList.toggle('hidden', sup);
+
     // O apoio sai sempre de uma conta (ou é de antes da app): sem "Nenhuma".
     const none = qs('#ppAcc [data-acc=""]', form);
     if (none) {
@@ -726,21 +722,18 @@ export function openRegisterSheet(opts = {}) {
     if (value <= 0) { showToast('Indica o valor', 'warn'); form.amount.focus(); return; }
     let t = null;
     if (kind !== 'support') { t = terms.read(); if (t.error) { showToast(t.error, 'warn'); return; } }
-    if (kind === 'support') {
-      const f = getFor();
-      if (f === 'Outro' && !form.purpose.value.trim()) { showToast('Diz para quê', 'warn'); form.purpose.focus(); return; }
-    }
     const date = form.date.value || todayISO();
 
     if (kind === 'support') {
-      const f = getFor();
-      const description = f === 'Outro' ? form.purpose.value.trim() : f || '';
+      // Não se pergunta para quê: o apoio é teu, o uso é de quem o recebe. A nota fica, se quiseres.
+      const description = '';
+      const note = form.note.value.trim();
       const offBook = form.offBook.checked;
       const accountId = offBook ? null : getAcc() || (STATE.accounts[0] && STATE.accounts[0].id);
       const ops = await confirmReconciled([{ accountId, date, fresh: true }]);
       if (!ops) return;
       ops.push(...supportCatOps());
-      const tx = { id: DB.uid(), type: 'expense', category: SUPPORT_CAT, amount: value, description, date, accountId, personId: person.id };
+      const tx = { id: DB.uid(), type: 'expense', category: SUPPORT_CAT, amount: value, description, date, accountId, personId: person.id, ...(note ? { note } : {}) };
       if (form.monthly.checked && !offBook) {
         const rule = {
           id: DB.uid(), type: 'expense', category: SUPPORT_CAT, amount: value, description: description || `Apoio a ${shortName(person.name)}`,

@@ -2,7 +2,7 @@
    sw.js — Service Worker (cache-first, app shell offline)
    ========================================================= */
 const PREFIX = 'nubolso-';
-const CACHE_NAME = PREFIX + 'v75';
+const CACHE_NAME = PREFIX + 'v77';
 const APP_SHELL = [
   './',
   './index.html',
@@ -27,6 +27,9 @@ const APP_SHELL = [
   './js/core/kilapes.js',
   './js/core/people.js',
   './js/core/ledger.js',
+  './js/core/migrate.js',
+  './js/core/products.js',
+  './js/core/banks.js',
   './js/core/analysis.js',
   './js/core/rec-insights.js',
   './js/core/savings.js',
@@ -48,7 +51,7 @@ const APP_SHELL = [
   './js/views/profile.js',
   './js/views/theme-sheet.js',
   './js/views/categories.js',
-  './js/views/tags.js',
+
   './js/views/security-sheet.js',
   './js/views/dashboard.js',
   './js/views/transactions.js',
@@ -66,6 +69,8 @@ const APP_SHELL = [
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png',
+  './icons/banks/bai.png',
+  './icons/banks/bic.png',
 ];
 
 self.addEventListener('install', (event) => {

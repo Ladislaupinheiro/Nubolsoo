@@ -7,7 +7,7 @@ import { MONTH_NAMES } from '../core/constants.js';
 import { escapeHtml, qs, qsa } from '../core/dom.js';
 import { iconCamera } from '../core/icons.js';
 import { localISO, todayISO } from '../core/format.js';
-import { allTags, normTag, reconciledAccount } from '../core/finance-selectors.js';
+import { dailyAccounts, reconciledAccount } from '../core/finance-selectors.js';
 import { STATE } from '../core/state.js';
 import { askConfirm } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
@@ -78,10 +78,10 @@ export function wirePhoto(root, initial, getName) {
   return { get: () => photo, refresh };
 }
 
-/** Chips das contas, com "Nenhuma" (ou outro texto) à frente. */
+/** Chips das contas do dia a dia (a escolhida fica sempre), com "Nenhuma" (ou outro texto) à frente. */
 export function accountChipsHtml(selectedId, noneLabel = 'Nenhuma') {
   return `<button type="button" class="chip${!selectedId ? ' active' : ''}" data-acc="">${noneLabel}</button>`
-    + STATE.accounts.map((a) => `<button type="button" class="chip${a.id === selectedId ? ' active' : ''}" data-acc="${a.id}">${accountDotHtml(a)}${escapeHtml(a.name)}</button>`).join('');
+    + dailyAccounts(selectedId).map((a) => `<button type="button" class="chip${a.id === selectedId ? ' active' : ''}" data-acc="${a.id}">${accountDotHtml(a)}${escapeHtml(a.name)}</button>`).join('');
 }
 
 /** Escolha única num grupo de chips; devolve uma função que lê o valor ativo. */
@@ -130,65 +130,6 @@ export function moreFieldsHtml(summary, inner) {
 
 export function noteFieldHtml(value = '', placeholder = '') {
   return `<div class="field"><label>Nota <span class="opt">(opcional)</span></label><input class="input" type="text" name="note" maxlength="60" value="${escapeHtml(value)}" placeholder="${placeholder}"></div>`;
-}
-
-/* ----------------------- Etiquetas ----------------------- */
-/** Campo de etiquetas: as escolhidas (tocar tira), o que escreves e, por baixo, as que já existem e batem. */
-export function tagFieldHtml() {
-  return `
-    <div class="field" data-tags>
-      <label>Etiquetas <span class="opt">· juntam o que pertence ao mesmo, como uma viagem ou um casamento</span></label>
-      <div class="tag-box">
-        <span class="tag-box__list"></span>
-        <input class="tag-box__in" type="text" maxlength="30" placeholder="Ex: viagem-lisboa" autocomplete="off" autocapitalize="off" enterkeyhint="done" aria-label="Nova etiqueta">
-      </div>
-      <div class="chip-group tag-sugs"></div>
-    </div>`;
-}
-
-/** Liga o campo. Enter, vírgula ou sair do campo juntam a etiqueta escrita. Devolve { get() }. */
-export function wireTags(root, initial = [], onChange = () => {}) {
-  const tags = [...initial];
-  const box = qs('[data-tags]', root);
-  const list = qs('.tag-box__list', box);
-  const input = qs('.tag-box__in', box);
-  const sugs = qs('.tag-sugs', box);
-  const known = allTags().map((g) => g.tag);
-  const draw = () => {
-    list.innerHTML = tags.map((t) => `<button type="button" class="tag-chip" data-del="${escapeHtml(t)}" aria-label="Tirar #${escapeHtml(t)}">#${escapeHtml(t)}<span aria-hidden="true">×</span></button>`).join('');
-    const q = normTag(input.value);
-    // Primeiro as que já existem (evita "viagem" e "viajem"); a nova só se ainda não existir.
-    const hits = known.filter((t) => !tags.includes(t) && (!q || t.includes(q))).slice(0, q ? 4 : 6);
-    const fresh = q && !known.includes(q) && !tags.includes(q) ? `<button type="button" class="chip tag-new" data-add="${escapeHtml(q)}">Criar #${escapeHtml(q)}</button>` : '';
-    sugs.innerHTML = hits.map((t) => `<button type="button" class="chip" data-add="${escapeHtml(t)}">#${escapeHtml(t)}</button>`).join('') + fresh;
-  };
-  const add = (text) => {
-    const t = normTag(text);
-    if (t && !tags.includes(t) && tags.length < 6) tags.push(t);
-    input.value = '';
-    draw();
-    onChange();
-  };
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); if (input.value.trim()) add(input.value); }
-    else if (e.key === 'Backspace' && !input.value && tags.length) { tags.pop(); draw(); onChange(); }
-  });
-  input.addEventListener('input', () => { if (input.value.includes(',')) add(input.value.split(',')[0]); else draw(); });
-  input.addEventListener('blur', () => { if (input.value.trim()) add(input.value); });
-  list.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-del]');
-    if (!b) return;
-    tags.splice(tags.indexOf(b.dataset.del), 1);
-    draw();
-    onChange();
-  });
-  // pointerdown: escolhe antes do blur do campo juntar o texto a meio.
-  sugs.addEventListener('pointerdown', (e) => { if (e.target.closest('[data-add]')) e.preventDefault(); });
-  sugs.addEventListener('click', (e) => { const b = e.target.closest('[data-add]'); if (b) add(b.dataset.add); });
-  // A caixa inteira é o campo: tocar em qualquer sítio dela começa a escrever.
-  input.parentElement.addEventListener('click', (e) => { if (!e.target.closest('button')) input.focus(); });
-  draw();
-  return { get: () => [...tags] };
 }
 
 /* ----------------------- Saldos conferidos ----------------------- */
