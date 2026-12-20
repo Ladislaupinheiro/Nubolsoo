@@ -288,7 +288,6 @@ export function openSupportSheet() {
 function renderPerson(main, p) {
   const bal = personBalance(p.id);
   const owes = bal > 0;
-  const first = escapeHtml(shortName(p.name));
   const sup = personSupport(p.id);
   const since = firstRecord(p.id);
   const loans = openLoans(p.id);
@@ -336,19 +335,27 @@ function renderPerson(main, p) {
   const stats = statsHtml(p, sup);
   if (stats) wrap.appendChild(el(stats));
 
-  wrap.appendChild(el(`
+  if (p.note) wrap.appendChild(el(`<div class="menu-list"><div class="kp-note">${escapeHtml(p.note)}</div></div>`));
+}
+
+/** O menu dos 3 pontos no topo da página da pessoa: editar o contacto, enviar o extrato e apagar. */
+export function openPersonMenu(personId) {
+  const p = personById(personId);
+  if (!p) return;
+  const hasEntries = entriesFor(p.id).length > 0;
+  const body = el(`
     <div class="menu-list">
-      ${p.note ? `<div class="kp-note">${escapeHtml(p.note)}</div>` : ''}
-      <button type="button" class="menu-row" data-action="edit-person" data-id="${p.id}">
+      <button type="button" class="menu-row" data-action="edit-person" data-id="${p.id}" data-close-sheet>
         <span class="menu-row__label">Editar contacto<span>${p.phone ? escapeHtml(p.phone) : 'Nome, relação, telefone e foto'}</span></span>${iconChevronRight}
       </button>
-      ${hasEntries ? `<button type="button" class="menu-row" data-action="pp-statement" data-id="${p.id}">
+      ${hasEntries ? `<button type="button" class="menu-row" data-action="pp-statement" data-id="${p.id}" data-close-sheet>
         <span class="menu-row__label">Enviar extrato<span>Tudo o que houve entre vocês, para partilhar</span></span>${iconChevronRight}
       </button>` : ''}
-      <button type="button" class="menu-row" data-action="delete-person" data-id="${p.id}">
-        <span class="menu-row__label t-neg">Apagar ${first}</span>
+      <button type="button" class="menu-row" data-action="delete-person" data-id="${p.id}" data-close-sheet>
+        <span class="menu-row__label t-neg">Apagar ${escapeHtml(shortName(p.name))}</span>
       </button>
-    </div>`));
+    </div>`);
+  openSheet(escapeHtml(p.name), body);
 }
 
 /* ----------------------- Vai a tempo? ----------------------- */

@@ -32,6 +32,7 @@ export const iconLock = icon('<rect x="4" y="10" width="16" height="10" rx="2"/>
 
 
 export const iconPlus = icon('<path d="M12 5v14M5 12h14"/>');
+export const iconMoreDots = icon('<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>');
 export const iconUserPlus = icon('<circle cx="9" cy="7.5" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5M19 8v6M16 11h6"/>');
 export const iconPlan = icon('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/>');
 

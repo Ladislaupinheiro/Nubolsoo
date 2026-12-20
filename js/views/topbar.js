@@ -6,7 +6,7 @@
 
 import { MENU_TABS, PAGE_META } from '../core/constants.js';
 import { escapeHtml } from '../core/dom.js';
-import { iconChevronLeft, iconSearch, iconUserPlus } from '../core/icons.js';
+import { iconChevronLeft, iconMoreDots, iconSearch, iconUserPlus } from '../core/icons.js';
 import { STATE, UI } from '../core/state.js';
 import { personById } from '../core/people.js';
 import { goalById, potById } from '../core/savings.js';
@@ -71,6 +71,7 @@ export function renderTopbar() {
       <div class="topbar__actions">
         ${UI.tab === 'transacoes' && !searching ? `<button type="button" class="topbar__eye" data-action="tx-search" aria-label="Pesquisar movimentos">${iconSearch}</button>` : ''}
         ${UI.tab === 'pessoas' && !detail && STATE.people.length ? `<button type="button" class="topbar__eye" data-action="pp-new-person" aria-label="Adicionar pessoa">${iconUserPlus}</button>` : ''}
+        ${UI.tab === 'pessoas' && detail ? `<button type="button" class="topbar__eye" data-action="pp-menu" data-id="${detail.id}" aria-label="Mais opções de ${escapeHtml(detail.name)}">${iconMoreDots}</button>` : ''}
         ${isHome ? `<button type="button" class="topbar__avatar" data-action="nav" data-tab="ajustes" aria-label="Ajustes">${avatarHtml(profile.photo, profile.name, 'avatar--sm')}</button>` : ''}
       </div>
     </div>

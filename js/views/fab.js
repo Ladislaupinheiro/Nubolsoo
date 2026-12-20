@@ -11,7 +11,7 @@ import { qs } from '../core/dom.js';
 /** Corre depois do ecrã, para saber se ele está no primeiro uso. */
 export function renderFab() {
   const host = qs('#fab');
-  const show = UI.tab !== 'ajustes' && !qs('#main [data-first-use]');
+  const show = UI.tab !== 'ajustes' && UI.tab !== 'pessoas' && !qs('#main [data-first-use]');
   document.body.classList.toggle('has-fab', show);
   if (!show) { host.innerHTML = ''; return; }
   // O botão fica o mesmo de ecrã para ecrã (só entra com movimento quando aparece).

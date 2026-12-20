@@ -28,7 +28,7 @@ import { openCheckSheet, openTransactionSheet, openTransferSheet, repeatTransact
 import { openBudgetPlanSheet, openCatsSheet, openPaceSheet } from './views/budget.js';
 import { openCatNoticeSheet, openMonthAheadSheet, openTodoSheet } from './views/dashboard.js';
 import {
-  deletePerson, openEntrySheet, openForgiveSheet, openLoanTermsSheet, openPerson, openPersonEditSheet, openRegisterSheet,
+  deletePerson, openEntrySheet, openForgiveSheet, openLoanTermsSheet, openPerson, openPersonEditSheet, openPersonMenu, openRegisterSheet,
   openRemindSheet, openSettleSheet, openSupportSheet
 } from './views/people.js';
 import {
@@ -242,6 +242,7 @@ async function runAction(e, t) {
   if (action === 'loan-terms') { openLoanTermsSheet(t.dataset.id); return; }
   if (action === 'edit-kilape-entry') { openEntrySheet(t.dataset.id); return; }
   if (action === 'pp-new-person') { openPersonEditSheet(); return; }
+  if (action === 'pp-menu') { openPersonMenu(t.dataset.id); return; }
   if (action === 'edit-person') { openPersonEditSheet(t.dataset.id); return; }
   if (action === 'delete-person') { await deletePerson(t.dataset.id); return; }
   if (action === 'people-filter') { UI.peopleFilter = t.dataset.f; render(); return; }
