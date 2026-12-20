@@ -169,8 +169,8 @@ export function openAccountSheet(existing) {
   const bankBtn = (b) => {
     const on = b ? !!bank && bank.key === b.key : !bank;
     return `<button type="button" class="acc-bank${on ? ' active' : ''}" data-bank="${b ? b.key : ''}" aria-pressed="${on}">${b
-      ? `<img src="${b.logo}" alt="" width="24" height="24">${b.name}`
-      : '<i class="acc-bank__dot" aria-hidden="true"></i>Outro'}</button>`;
+      ? `<img src="${b.logo}" alt="" width="32" height="32"><span>${b.name}</span>`
+      : `<i class="acc-bank__other" aria-hidden="true">${catIconSvg('bank')}</i><span>Outro</span>`}</button>`;
   };
   const body = el(`
     <form class="stack" id="accountForm">

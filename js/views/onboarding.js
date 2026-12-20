@@ -22,7 +22,7 @@ const KEY = 'onboarding';
 
 const ACCOUNT_CHOICES = [
   { type: 'cash', label: 'Dinheiro', hint: 'Na carteira, em casa', name: 'Dinheiro', color: 'c6' },
-  { type: 'bank', label: 'Banco', hint: 'BAI, BIC, outro', name: 'Banco', color: 'c1' },
+  { type: 'bank', label: 'Banco', hint: 'BAI, BFA, BIC e outros', name: 'Banco', color: 'c1' },
   { type: 'wallet', label: 'Digital', hint: 'Multicaixa Express, outra', name: 'Carteira digital', color: 'c4' }
 ];
 

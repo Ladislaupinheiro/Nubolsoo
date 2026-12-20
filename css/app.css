@@ -483,7 +483,7 @@ button.tile:active, .tile[data-action]:active { transform: scale(0.97); }
 .cat-dot--sm svg { width: 16px; height: 16px; }
 .cat-dot--lg { width: 68px; height: 68px; border-radius: 22px; transition: background var(--t-base); }
 .cat-dot--lg svg { width: 32px; height: 32px; stroke-width: 1.9; }
-.cat-dot--logo { background: #fff; overflow: hidden; }
+.cat-dot--logo { background: var(--surface-3); overflow: hidden; }
 .cat-dot--logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .cat-preview { display: flex; justify-content: center; padding: var(--s1) 0; }
 

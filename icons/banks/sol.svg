@@ -1,0 +1,2 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><title>Banco Sol</title><defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f08a00"/><stop offset="1" stop-color="#e06500"/></linearGradient>
+<radialGradient id="sun" cx="42%" cy="36%" r="68%"><stop offset="0" stop-color="#fff6b8"/><stop offset=".45" stop-color="#fbd94c"/><stop offset="1" stop-color="#f6ab1f"/></radialGradient></defs><rect width="512" height="512" fill="#e5531a"/><circle cx="256" cy="256" r="168.96" fill="url(#sun)"/></svg>

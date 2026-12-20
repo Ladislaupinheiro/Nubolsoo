@@ -198,19 +198,22 @@ html[data-theme='light'] .sheet .acc-bal__btn { background: var(--surface); box-
 .acc-note { padding: 12px 14px; border-radius: var(--r-md); background: var(--sheet-field); font-size: var(--fs-small); font-weight: 600; line-height: 1.45; color: var(--text-2); }
 .acc-note b { color: var(--text); }
 
-.acc-banks { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s2); }
+/* Os bancos: 3 por linha, logótipo por cima do nome (cabe "Atlântico" e "Banco Sol"). */
+.acc-banks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); }
 .acc-bank {
-  min-height: 52px; padding: 0 10px; border-radius: var(--r-md);
-  display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 76px; padding: 10px 6px; border-radius: var(--r-md);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
   background: var(--sheet-field); color: var(--text);
-  font-size: var(--fs-body); font-weight: 800;
+  font-size: var(--fs-small); font-weight: 800; line-height: 1.2;
   box-shadow: inset 0 0 0 2px transparent;
   transition: box-shadow var(--t-fast), transform var(--t-fast) var(--ease-out);
 }
+.acc-bank span { max-width: 100%; overflow-wrap: anywhere; }
 .acc-bank:active { transform: scale(0.97); }
 .acc-bank.active { box-shadow: inset 0 0 0 2px var(--text); }
-.acc-bank img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: #fff; }
-.acc-bank__dot { width: 24px; height: 24px; border-radius: 50%; background: var(--c0); }
+.acc-bank img, .acc-bank__other { width: 32px; height: 32px; border-radius: 10px; flex-shrink: 0; }
+.acc-bank__other { display: grid; place-items: center; background: var(--c0); color: var(--ink); }
+.acc-bank__other svg { width: 18px; height: 18px; stroke-width: 2; }
 
 /* Saldo inicial e cor: dobrados, abrem-se ao tocar */
 .acc-more > summary {
