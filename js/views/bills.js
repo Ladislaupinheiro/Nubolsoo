@@ -133,6 +133,10 @@ const balanceTitle = (mKey, today) => (mKey > today.slice(0, 7) ? `O que entra e
 /* ======================= Uma linha para marcar ======================= */
 
 
+/** O dia em que o movimento ligado a uma ocorrência marcada foi registado (pode ser depois de hoje: ainda não aconteceu). */
+const settledOn = (i) => { const t = STATE.transactions.find((x) => x.recurringId === i.rule.id && x.recurringDate === i.date); return t ? t.date : i.date; };
+const notYet = (i) => i.paid && settledOn(i) > todayISO();
+
 function itemRow(i) {
   const { rule, date, paid, auto, income } = i;
   let when = `${rule.frequency === 'weekly' ? `${whenShort(rule).replace(/^(às|aos) /, '').replace(/s$/, '')}, ` : ''}dia ${day(date)}`;
@@ -143,7 +147,7 @@ function itemRow(i) {
   if (acc && !paid && !i.late) when += ` · ${escapeHtml(acc.name)}`;
   if (rule.variable && !paid) when += ' · o valor varia';
   let action;
-  if (paid) action = `<button type="button" class="paid-tag" data-action="pay-occurrence" data-id="${rule.id}" data-date="${date}" aria-label="Desfazer: ${nameHtml(rule)}">${iconCheck}${income ? 'entrou' : 'paga'}</button>`;
+  if (paid) action = `<button type="button" class="paid-tag" data-action="pay-occurrence" data-id="${rule.id}" data-date="${date}" aria-label="Desfazer: ${nameHtml(rule)}">${iconCheck}${notYet(i) ? 'agendada' : income ? 'entrou' : 'paga'}</button>`;
   else if (auto && !i.late) action = '<span class="rc-auto">automática</span>';
   else action = `<button type="button" class="${income ? 'pay-btn' : 'pay-btn pay-btn--out'}" data-action="pay-occurrence" data-id="${rule.id}" data-date="${date}">${income ? 'Recebi' : 'Paguei'}</button>`;
   return `
@@ -173,16 +177,33 @@ function todoCard(mKey, items, today) {
   const money = [inLeft ? `receber ${formatKz(inLeft)}` : '', outLeft ? `pagar ${formatKz(outLeft)}` : ''].filter(Boolean).join(' e ');
   let text;
   if (future) text = `${plural(items.length, 'recorrente', 'recorrentes')}: ${money}.`;
-  else if (!open.length) text = past ? 'Ficou tudo marcado.' : 'Está tudo recebido e pago.';
+  else if (!open.length) {
+    // A frase acompanha o estado: o que ainda vai acontecer (marcado para mais tarde) diz-se; senão, só o que há (entradas, saídas ou ambas).
+    const later = done.filter(notYet).sort((a, b) => settledOn(a).localeCompare(settledOn(b)));
+    const hasIn = done.some((i) => i.income), hasOut = done.some((i) => !i.income);
+    const all = hasIn && hasOut ? 'recebido e pago' : hasIn ? 'recebido' : 'pago';
+    if (past) text = 'Ficou tudo marcado.';
+    else if (!later.length) text = `Está tudo ${all}.`;
+    else {
+      const first = later[0], d = settledOn(first);
+      text = later.length === 1
+        ? `Tudo marcado. No dia ${day(d)} ${first.income ? 'entra' : 'sai'}: ${nameHtml(first.rule)}, ${formatKz(first.amount)}.`
+        : `Tudo marcado. Ainda chegam ${later.length} datas: a próxima é ${nameHtml(first.rule)}, no dia ${day(d)}.`;
+    }
+  }
   else text = `${past ? `Ficaram ${open.length}` : `Faltam ${open.length}`}: ${money}.${late && !past ? ` ${late} em atraso.` : ''}`;
-  const doneIn = done.filter((i) => i.income).reduce((s, i) => s + i.amount, 0);
-  const doneOut = done.filter((i) => !i.income).reduce((s, i) => s + i.amount, 0);
+  // O que já aconteceu (registado até hoje) conta como entrou/saiu; o registado para mais tarde fica à parte, como agendado.
+  const sum = (l) => l.reduce((s, i) => s + i.amount, 0);
+  const doneIn = sum(done.filter((i) => i.income && !notYet(i)));
+  const doneOut = sum(done.filter((i) => !i.income && !notYet(i)));
+  const laterIn = sum(done.filter((i) => i.income && notYet(i)));
+  const laterOut = sum(done.filter((i) => !i.income && notYet(i)));
   const doneRow = done.length ? `
     <button type="button" class="rc-row rc-done" data-action="rec-done-toggle" aria-expanded="${UI.recDoneOpen}">
       <span class="rc-done__ico">${iconCheck}</span>
       <span class="rc-row__body">
         <span class="rc-row__name">${plural(done.length, 'já marcada', 'já marcadas')}</span>
-        <span class="rc-row__sub">${[doneIn ? `entrou ${formatNum(doneIn)}` : '', doneOut ? `saiu ${formatNum(doneOut)}` : ''].filter(Boolean).join(' · ')}</span>
+        <span class="rc-row__sub">${[doneIn ? `entrou ${formatNum(doneIn)}` : '', doneOut ? `saiu ${formatNum(doneOut)}` : '', laterIn ? `agendado a entrar ${formatNum(laterIn)}` : '', laterOut ? `agendado a sair ${formatNum(laterOut)}` : ''].filter(Boolean).join(' · ')}</span>
       </span>
       <span class="rc-done__chev${UI.recDoneOpen ? ' is-open' : ''}">${iconChevronRight}</span>
     </button>
