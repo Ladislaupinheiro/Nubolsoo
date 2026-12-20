@@ -1,6 +1,5 @@
 /* =========================================================
-   views/fab.js — O "+" (novo movimento): o mesmo botão em todos os ecrãs, no canto inferior direito,
-   ao alcance do polegar. Uma só ação principal no app inteiro; as ações de cada ecrã ficam dentro dele.
+   views/fab.js — O "+" (novo movimento): só em Movimentos, no canto inferior direito, ao alcance do polegar.
    No primeiro uso de um ecrã ([data-first-use]), a ação dele é a única: o + só aparece quando já há dados.
    ========================================================= */
 
@@ -11,7 +10,7 @@ import { qs } from '../core/dom.js';
 /** Corre depois do ecrã, para saber se ele está no primeiro uso. */
 export function renderFab() {
   const host = qs('#fab');
-  const show = UI.tab !== 'ajustes' && UI.tab !== 'pessoas' && !qs('#main [data-first-use]');
+  const show = UI.tab === 'transacoes' && !qs('#main [data-first-use]');
   document.body.classList.toggle('has-fab', show);
   if (!show) { host.innerHTML = ''; return; }
   // O botão fica o mesmo de ecrã para ecrã (só entra com movimento quando aparece).
