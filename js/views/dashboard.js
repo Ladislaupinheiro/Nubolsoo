@@ -1,35 +1,53 @@
 /* =========================================================
    views/dashboard.js — Início: o essencial, com a resposta primeiro (revelação progressiva).
-   Quanto tens e se chega até ao fim do mês (herói; "Ver o mês" abre o gráfico e as recorrentes por marcar)
-   → o que tens de tratar (até 3; "Ver todas" abre o resto por grupos)
-   → como vai o teu mês (até 4 linhas: entrou, saiu, guardaste, quanto podes gastar; cada uma abre o seu ecrã).
+   Os blocos e a ordem são da pessoa (Ajustes › O teu Início, core/look.js → homeOrder()):
+     saldo   — Tens agora: o saldo, a linha do mês com a previsão a tracejado e a resposta (abre "Ver o mês")
+     tratar  — Para tratar: atrasos e o que vence (até 3; "Ver as N" abre o resto por grupos)
+     mes     — Entrou e saiu: dois azulejos nas cores dos pilares
+     onde    — Para onde foi: as categorias do mês numa barra
+     futuro  — No Futuro: reserva, metas e investido
+     pessoas — Kilapes por receber
+     breve   — O que vem aí: os próximos 7 dias
+   Avisos de passagem (categorias arrumadas, por onde começar) ficam logo a seguir ao saldo.
    ========================================================= */
 
 import { MONTH_NAMES } from '../core/constants.js';
 import { duePeople } from '../core/people.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
-import { monthBalanceSeries } from '../core/finance-selectors.js';
-import { fullMonthsBefore, monthForecast, monthLine, monthTotals, totalBalanceOn } from '../core/analysis.js';
+import { catColor, monthBalanceSeries } from '../core/finance-selectors.js';
+import { colorVar } from '../core/colors.js';
+import { monthEntries, monthForecast, monthLine, totalBalanceOn } from '../core/analysis.js';
 import { balanceOn } from '../core/ledger.js';
-import { goalInfo, goalWarnings, maturityDays, potValue } from '../core/savings.js';
-import { currentMonthKey, daysInMonth, formatKz, formatNum, localISO, shiftMonth } from '../core/format.js';
-import { iconAlert, iconCheck, iconChevronRight, iconOver, iconShield } from '../core/icons.js';
-import { daysBetween } from '../core/kilapes.js';
+import {
+  avgMonthlyExpense, emergencyCover, goalInfo, goalValue, goalWarnings, investSummary, maturityDays, pillarTotals, potValue, savedInMonth
+} from '../core/savings.js';
+import { currentMonthKey, daysInMonth, formatKz, formatKzShort, formatNum, localISO, shiftMonth } from '../core/format.js';
+import { iconAlert, iconCalendar, iconCheck, iconChevronRight, iconOver, iconPlus, iconRepeat, iconShield } from '../core/icons.js';
+import { addDays, daysBetween, dueText, kilapeTotals, personBalance, personDue } from '../core/kilapes.js';
 import { cashPlan, openItems, ruleName } from '../core/rec-insights.js';
 import { backupAgeDays, backupLabel, backupReminderDue } from '../data-io.js';
 import { STATE } from '../core/state.js';
+import { homeOrder } from '../core/look.js';
 import { catDotHtml, countUp } from '../ui/widgets.js';
-import { heroMonthHtml, wireTips } from '../ui/viz.js';
+import { foldParts, heroMonthHtml, segmentBarHtml, wireTips } from '../ui/viz.js';
 import { openSheet } from '../ui/sheet.js';
 import { accountDotHtml } from './accounts.js';
 import { personAvatarHtml } from './people.js';
 import { tileHtml } from './savings.js';
 import { budgetOverview } from '../core/budget.js';
-import { plural, ask, more, compact as short, monthAnswer, monthEmptyText } from '../ui/text.js';
+import { plural, ask, more, listText, compact as short } from '../ui/text.js';
 
 const monthShort = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1].slice(0, 3).toLowerCase();
 const monthLow = (k) => MONTH_NAMES[Number(k.slice(5, 7)) - 1].toLowerCase();
 const dayOf = (iso) => Number(iso.slice(8, 10));
+/** Um montante que "Esconder valores" desfoca. */
+const v = (s) => `<span class="v">${s}</span>`;
+/** Valor grande sem "Kz" (curto ou por extenso, conforme Ajustes › Aparência). */
+const big = (n) => formatKzShort(n).replace('Kz ', '');
+const dec = (n) => String(n).replace('.', ',');
+
+const ARROW_UP = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg>';
+const ARROW_DOWN = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m6 13 6 6 6-6"/></svg>';
 
 /** Último saldo mostrado no herói — o próximo render anima a partir daqui. */
 let lastHeroBalance = null;
@@ -59,60 +77,81 @@ function monthAhead(mKey) {
   return { days, today, future, marks, end, low, bills, early: f.early, billsSum: bills.reduce((s, it) => s + it.amount, 0), cp, anchor: cp && cp.anchor };
 }
 
-
 /**
- * Chega até ao fim do mês? A resposta curta (herói) e a explicação (folha "Ver o mês").
+ * Chega até ao fim do mês? A resposta curta (a linha no herói: `pill`) e a explicação (folha "Ver o mês").
  * Sem movimentos nem recorrentes ainda não há previsão: `quiet`.
  */
 function forecastText(mKey) {
   const ahead = monthAhead(mKey);
   const quiet = !STATE.transactions.length && !STATE.recurring.length;
   const last = ahead.days;
-  if (quiet) return { ahead, quiet, icon: '', title: '', text: 'Regista o que gastas e o que se repete: aqui vais saber se chega até ao fim do mês.', more: '' };
-  const fixed = ahead.bills.length ? `Ainda saem ${formatKz(ahead.billsSum)} em ${plural(ahead.bills.length, 'recorrente por marcar', 'recorrentes por marcar')} (os pontos).` : 'Não há recorrentes por marcar.';
+  if (quiet) return { ahead, quiet, icon: '', title: '', pill: '', more: '' };
+  const fixed = ahead.bills.length ? `Ainda saem ${v(short(ahead.billsSum))} em ${plural(ahead.bills.length, 'recorrente por marcar', 'recorrentes por marcar')}.` : 'Não há recorrentes por marcar.';
   const short1 = ahead.cp && ahead.cp.accounts.find((a) => a.short > 0);
   if (ahead.today >= last) {
-    return { ahead, icon: iconCheck, title: 'Hoje é o último dia do mês.', text: `Amanhã começa ${monthLow(shiftMonth(mKey, 1))}.`, more: '' };
+    return { ahead, icon: iconCheck, title: 'Hoje é o último dia do mês.', pill: `Hoje é o último dia. Amanhã começa ${monthLow(shiftMonth(mKey, 1))}.`, more: '' };
   }
   if (ahead.low.value < 0) {
     return {
-      ahead, icon: iconAlert, title: 'Não chega ao fim do mês.', text: `Por volta do dia ${ahead.low.day} ficas em −${short(-ahead.low.value)}.`,
-      more: `${fixed} Adiar um gasto ou juntar uma entrada antes do dia ${ahead.low.day} resolve.`
+      ahead, icon: iconAlert, title: 'Não chega ao fim do mês.', pill: `Não chega: no dia ${ahead.low.day} ficas em <b>${v('−' + short(-ahead.low.value))}</b>`,
+      more: `Por volta do dia ${ahead.low.day} ficas em ${v('−' + short(-ahead.low.value))}. ${fixed} Adiar um gasto ou juntar uma entrada antes do dia ${ahead.low.day} resolve.`
     };
   }
   if (short1) {
     const who = short1.culprit ? ` para ${escapeHtml(short1.culprit.rule.description || short1.culprit.rule.category)}` : '';
     return {
-      ahead, icon: iconAlert, title: 'Chega, mas falta numa conta.', text: `${escapeHtml(short1.name)} fica sem ${short(short1.short)} no dia ${short1.minDay}.`,
-      more: `No total chega, mas ${escapeHtml(short1.name)} não tem os ${formatKz(short1.short)}${who}. Passa dinheiro de outra conta antes do dia ${short1.minDay}.`
+      ahead, icon: iconAlert, title: 'Chega, mas falta numa conta.', pill: `Falta ${v(short(short1.short))} em ${escapeHtml(short1.name)} no dia ${short1.minDay}`,
+      more: `No total chega, mas ${escapeHtml(short1.name)} não tem os ${v(formatKz(short1.short))}${who}. Passa dinheiro de outra conta antes do dia ${short1.minDay}.`
     };
   }
   if (ahead.early) {
     return {
-      ahead, icon: '', title: 'Ainda é cedo para prever o mês.', text: 'Com mais uns dias de movimentos, digo-te se chega.',
-      more: `${fixed} Sem contar com o dia a dia, ficas com <b>${formatKz(ahead.end)}</b> a ${last}.`
+      ahead, icon: '', title: 'Ainda é cedo para prever o mês.', pill: 'Ainda é cedo para prever o mês',
+      more: `Com mais uns dias de movimentos, digo-te se chega. ${fixed} Sem contar com o dia a dia, ficas com <b>${v(formatKz(ahead.end))}</b> a ${last}.`
     };
   }
   let extra = '';
-  if (ahead.anchor && ahead.low.day < ahead.anchor.day && ahead.low.value < ahead.end * 0.85) extra = ` O mais baixo é no dia ${ahead.low.day} (${short(ahead.low.value)}), antes de entrar ${escapeHtml(ahead.anchor.name)}.`;
-  return { ahead, icon: iconCheck, title: 'Chega até ao fim do mês.', text: `Ficas com cerca de ${short(ahead.end)} a ${last}.`, more: `${fixed} Ao ritmo de agora, ficas com cerca de <b>${formatKz(ahead.end)}</b> a ${last}.${extra}` };
+  if (ahead.anchor && ahead.low.day < ahead.anchor.day && ahead.low.value < ahead.end * 0.85) extra = ` O mais baixo é no dia ${ahead.low.day} (${v(short(ahead.low.value))}), antes de entrar ${escapeHtml(ahead.anchor.name)}.`;
+  return {
+    ahead, icon: iconCheck, title: 'Chega até ao fim do mês.', pill: `Chega ao dia ${last} com <b>${v('~' + short(ahead.end))}</b>`,
+    more: `${fixed} Ao ritmo de agora, ficas com cerca de <b>${v(formatKz(ahead.end))}</b> a ${last}.${extra}`
+  };
+}
+
+/** A linha do mês (real até hoje, previsão a tracejado, um ponto por conta fixa) e o eixo por baixo. */
+function monthChartHtml(mKey, ahead, endText) {
+  const bal = totalBalanceOn();
+  return `
+    <div class="in-chart">${heroMonthHtml(monthBalanceSeries(mKey), ahead.future, ahead.marks, {
+      days: ahead.days, ink: 'var(--ink)', fill: 'var(--accent-fill)',
+      aria: `Saldo de ${monthLow(mKey)}: ${formatKz(bal)} hoje${ahead.future.length ? `; previsto ${formatKz(ahead.end)} a ${ahead.days}` : ''}`
+    })}</div>
+    <div class="in-axis" aria-hidden="true">
+      <span>1 ${monthShort(mKey)}</span>
+      <span class="in-axis__today" style="left:${((ahead.today / ahead.days) * 100).toFixed(1)}%">hoje</span>
+      <span>${endText || `${ahead.days} ${monthShort(mKey)}`}</span>
+    </div>`;
 }
 
 function heroEl(mKey) {
   const bal = totalBalanceOn();
   const nAcc = STATE.accounts.length;
   const f = forecastText(mKey);
+  const lastDay = !f.quiet && f.ahead.today >= f.ahead.days;
+  const answer = f.quiet ? `<p class="in-hero__lead">Regista o que entra e sai e o app mostra se chega ao fim do mês.</p>`
+    : lastDay ? `<p class="in-hero__answer">${f.icon}<span>${f.pill}</span></p>`
+      : `<button type="button" class="in-hero__answer" data-action="month-ahead" aria-label="Ver o mês">${f.icon}<span>${f.pill}</span>${iconChevronRight}</button>`;
   const hero = el(`
-    <section class="hero hero--accent" aria-label="Quanto tens">
-      <div class="hero__top"><span>Quanto tens</span><button type="button" class="hero__accs" data-action="open-accounts-sheet">em ${plural(nAcc, 'conta', 'contas')}${iconChevronRight}</button></div>
-      <div class="hero__value"><span class="cur">Kz</span><span data-hero-value>${bal < 0 ? '−' : ''}${formatNum(Math.abs(bal))}</span></div>
-      <p class="hero__answer">${f.icon}<span>${f.title ? `<b>${f.title}</b> ` : ''}${f.text}</span></p>
-      ${f.quiet || f.ahead.today >= f.ahead.days ? '' : `<button type="button" class="hero__more" data-action="month-ahead">Ver o mês${iconChevronRight}</button>`}
+    <section class="hero hero--accent in-hero" aria-label="Tens agora">
+      <div class="hero__top"><span>Tens agora</span>${nAcc > 1 ? `<button type="button" class="hero__accs" data-action="open-accounts-sheet">em ${plural(nAcc, 'conta', 'contas')}${iconChevronRight}</button>` : ''}</div>
+      <div class="hero__value"><span class="cur">Kz</span><span class="v" data-hero-value>${bal < 0 ? '−' : ''}${formatNum(Math.abs(bal))}</span></div>
+      ${f.quiet ? '' : monthChartHtml(mKey, f.ahead)}
+      ${answer}
     </section>`);
 
   // O saldo "conta" até ao valor novo (na primeira abertura parte de 0; depois, do último valor mostrado).
   const from = lastHeroBalance === null ? 0 : lastHeroBalance;
-  if (from !== bal) countUp(qs('[data-hero-value]', hero), from, bal, (v) => formatNum(v === bal ? v : Math.round(v)));
+  if (from !== bal) countUp(qs('[data-hero-value]', hero), from, bal, (x) => `${x < 0 ? '−' : ''}${formatNum(Math.abs(x === bal ? x : Math.round(x)))}`);
   lastHeroBalance = bal;
   return hero;
 }
@@ -122,32 +161,24 @@ export function openMonthAheadSheet() {
   const mKey = currentMonthKey();
   const f = forecastText(mKey);
   const { ahead } = f;
-  const bal = totalBalanceOn();
-  const chart = `
-    <div class="ah-chart">${heroMonthHtml(monthBalanceSeries(mKey), ahead.future, ahead.marks, {
-      days: ahead.days, ink: 'var(--text)', fill: 'var(--sheet)',
-      endLabel: ahead.future.length ? `≈ ${short(ahead.end)}` : '',
-      aria: `Saldo de ${monthLow(mKey)}: ${formatKz(bal)} hoje${ahead.future.length ? `; previsto ${formatKz(ahead.end)} a ${ahead.days}` : ''}`
-    })}</div>
-    <div class="ah-axis">
-      <span>1 ${monthShort(mKey)}</span>
-      <span class="ah-axis__today" style="left:${((ahead.today / ahead.days) * 100).toFixed(1)}%">hoje</span>
-      <span>${ahead.days} ${monthShort(mKey)}</span>
-    </div>`;
   const bills = ahead.bills.slice(0, 5).map((it) => `
-    <div class="kv-row"><span>${escapeHtml(ruleName(it.rule))}</span><small>${it.date.slice(0, 7) === mKey ? `dia ${dayOf(it.date)}` : `desde ${dayOf(it.date)} ${monthShort(it.date)}`}</small><b>−${formatNum(it.amount)}</b></div>`).join('');
+    <div class="list-item">
+      ${catDotHtml(it.rule.category || 'Outros', it.rule.type, '', it.rule.description)}
+      <span class="list-item__body"><b class="list-item__title">${escapeHtml(ruleName(it.rule))}</b>${it.date < localISO() ? `<span class="list-item__sub in-todo__when--bad">${iconOver}em atraso · ${dayOf(it.date)}&nbsp;${monthShort(it.date)}</span>` : `<span class="list-item__sub">dia ${dayOf(it.date)}</span>`}</span>
+      <b class="list-item__amount">${v(`−${formatNum(it.amount)}`)}</b>
+    </div>`).join('');
   const body = el(`
-    <div class="stack">
-      <div><p class="card__a">${f.title}</p><p class="card__b">${f.more}</p></div>
-      ${chart}
-      ${bills ? `<div><p class="card__q">Ainda por marcar</p><div class="rows">${bills}</div>
+    <div class="stack in-month">
+      ${f.title ? `<div><p class="card__a">${f.title}</p>${f.more ? `<p class="card__b">${f.more}</p>` : ''}</div>` : ''}
+      <div class="in-month__chart">${monthChartHtml(mKey, ahead, ahead.future.length ? v(`≈ ${short(ahead.end)}`) : '')}</div>
+      ${bills ? `<div><p class="card__q">Ainda por marcar</p><div class="in-month__rows">${bills}</div>
         ${more(ahead.bills.length > 5 ? `Ver as ${ahead.bills.length} recorrentes` : 'Ver as recorrentes', 'data-action="nav-more" data-now="1" data-tab="recorrentes"')}</div>` : ''}
     </div>`);
   openSheet(`Até ${ahead.days} de ${monthLow(mKey)}`, body);
   qsa('[data-viz]', body).forEach(wireTips);
 }
 
-/* ----------------------- O que tens de tratar? ----------------------- */
+/* ----------------------- Para tratar ----------------------- */
 
 const soft = (label, attrs) => `<button type="button" class="btn-soft" ${attrs} data-close-sheet>${label}</button>`;
 
@@ -177,7 +208,7 @@ function todoItems() {
       rank: days < 0 ? 1 : 2 + days, days,
       tile: personAvatarHtml(p),
       title: due.plan ? (owesMe ? `Prestação de ${name}` : `A tua prestação a ${name}`) : owesMe ? `${name} deve-te` : `Deves a ${name}`,
-      when: days < 0 ? 'em atraso' : days === 0 ? 'hoje' : days === 1 ? 'amanhã' : `daqui a ${days} dias`,
+      when: days < 0 ? (days === -1 ? 'há 1 dia' : `há ${-days} dias`) : days === 0 ? 'hoje' : days === 1 ? 'amanhã' : `daqui a ${days} dias`,
       tone: days < 0 ? 'bad' : '',
       value: formatNum(due.plan ? due.plan.nextAmount : due.remaining),
       button: soft(owesMe ? 'Recebi' : 'Paguei', `data-action="pp-settle" data-id="${p.id}" data-kind="${due.entry.kind}"`)
@@ -209,7 +240,7 @@ function todoItems() {
       rank: 1, days: x.minDay - today,
       tile: accountDotHtml(acc),
       title: escapeHtml(acc.name),
-      when: `faltam ${formatNum(x.short)} no dia ${x.minDay}${x.culprit ? ` · ${escapeHtml(ruleName(x.culprit.rule))}` : ''}`,
+      when: `faltam ${v(formatNum(x.short))} no dia ${x.minDay}${x.culprit ? ` · ${escapeHtml(ruleName(x.culprit.rule))}` : ''}`,
       tone: 'warn',
       value: '',
       button: from
@@ -241,7 +272,7 @@ function todoItems() {
       rank: 40, days: null,
       tile: tileHtml(goal),
       title: escapeHtml(goal.name),
-      when: late ? `o prazo passou · faltam ${formatNum(g.remaining)}` : 'onde está o dinheiro não serve o prazo',
+      when: late ? `o prazo passou · faltam ${v(formatNum(g.remaining))}` : 'onde está o dinheiro não serve o prazo',
       tone: 'warn',
       value: '',
       button: soft('Ver', `data-action="open-goal" data-id="${goal.id}"`)
@@ -271,7 +302,7 @@ const todoRowHtml = (t) => {
   return `
   <div class="in-todo">
     ${t.tile}
-    <span class="in-todo__body"><b>${t.title}</b><small>${t.value ? `<span class="in-todo__value">${t.value}</span> · ` : ''}<span class="${cls}">${ic}${t.when}</span></small></span>
+    <span class="in-todo__body"><b>${t.title}</b><small>${t.value ? `<span class="in-todo__value v">${t.value}</span> · ` : ''}<span class="${cls}">${ic}${t.when}</span></small></span>
     ${t.button}
   </div>`;
 };
@@ -280,14 +311,13 @@ function todoCard(items) {
   if (!items.length) return null;
   const late = items.filter((t) => t.days !== null && t.days < 0).length;
   const soon = items.filter((t) => t.days !== null && t.days >= 0 && t.days <= 7).length;
-  const text = late
-    ? `${plural(late, 'coisa', 'coisas')} em atraso${soon ? ` e ${soon} para esta semana` : ''}.`
-    : soon ? `Nada em atraso; ${plural(soon, 'coisa', 'coisas')} para esta semana.` : 'Nada em atraso nem para esta semana.';
+  const pill = late ? `<span class="badge badge--bad">${iconOver}${late} em atraso</span>`
+    : soon ? `<span class="badge">${plural(soon, 'para esta semana', 'para esta semana')}</span>` : '';
   return el(`
-    <section class="card" aria-label="O que tens de tratar">
-      ${ask('O que tens de tratar?', text)}
-      <div class="rows">${items.slice(0, 3).map(todoRowHtml).join('')}</div>
-      ${items.length > 3 ? more(`Ver todas (${items.length})`, 'data-action="todo-all"') : ''}
+    <section class="card in-card" aria-label="Para tratar">
+      <div class="in-head"><h2 class="in-head__q">Para tratar</h2>${pill}</div>
+      <div class="in-todos">${items.slice(0, 3).map(todoRowHtml).join('')}</div>
+      ${items.length > 3 ? more(`Ver as ${items.length}`, 'data-action="todo-all"') : ''}
     </section>`);
 }
 
@@ -300,39 +330,160 @@ export function openTodoSheet() {
     ['Mais tarde este mês', items.filter((t) => t.days !== null && t.days > 7)],
     ['Para rever', items.filter((t) => t.days === null)]
   ].filter(([, xs]) => xs.length);
-  openSheet('O que tens de tratar', el(`
+  openSheet('Para tratar', el(`
     <div class="stack">
-      <p class="card__b">Marca quando acontecer: a previsão e o orçamento acertam-se sozinhos.</p>
-      ${groups.map(([title, xs]) => `<div><p class="card__q">${title}</p><div class="rows">${xs.map(todoRowHtml).join('')}</div></div>`).join('')}
+      <p class="card__b">Marca quando acontecer: a previsão acerta-se sozinha.</p>
+      ${groups.map(([title, xs]) => `<div><p class="card__q">${title}</p><div class="in-todos">${xs.map(todoRowHtml).join('')}</div></div>`).join('')}
     </div>`));
 }
 
-/* ----------------------- Como vai o teu mês? ----------------------- */
-/* A linha do mês em até 4 linhas: entrou, saiu, guardaste (os três pilares do Futuro juntos) e quanto o plano
-   deixa gastar por dia. Cada linha abre o ecrã onde está o detalhe. */
-function monthCard(mKey, withSteps) {
+/* ----------------------- Entrou e saiu ----------------------- */
+/* Dois azulejos nas cores dos pilares; cada um abre o ecrã onde está o detalhe. */
+function monthTiles(mKey) {
   const l = monthLine(mKey);
+  if (!l.count) return null;
+  const from = l.names.inFixed.slice(0, 2).map(escapeHtml);
+  const inSub = l.in.total ? (from.length ? listText(from) : 'este mês') : 'ainda nada';
+  const pct = l.in.total > 0 ? Math.round((l.out.total / l.in.total) * 100) : null;
+  const outSub = !l.out.total ? 'ainda nada' : pct === null ? 'sem entradas ainda' : pct > 100 ? 'mais do que entrou' : `${pct}% do que entrou`;
+  const tile = (cls, icon, label, value, sub, tab, aria) => `
+    <button type="button" class="tile ${cls} in-tile" data-action="nav" data-now="1" data-tab="${tab}" aria-label="${aria}">
+      <span class="in-tile__label">${icon}${label}</span>
+      <span class="tile__value">${v(value)}</span>
+      <span class="in-tile__sub">${sub}</span>
+    </button>`;
+  return el(`
+    <div class="tiles in-mes" role="group" aria-label="Entrou e saiu em ${monthLow(mKey)}">
+      ${tile('tile--in', ARROW_UP, 'Entrou', big(l.in.total), inSub, 'transacoes', `Entrou ${formatKz(l.in.total)}: ver os movimentos`)}
+      ${tile('tile--out', ARROW_DOWN, 'Saiu', big(l.out.total), outSub, 'analises', `Saiu ${formatKz(l.out.total)}: ver as análises`)}
+    </div>`);
+}
+
+/* ----------------------- Para onde foi ----------------------- */
+function whereCard(mKey) {
+  const by = {};
+  monthEntries(mKey).forEach((e) => { if (e.spend) by[e.rec.category] = (by[e.rec.category] || 0) + e.spend; });
+  const sorted = Object.entries(by).filter(([, x]) => x > 0).sort((a, b) => b[1] - a[1]);
+  if (!sorted.length) return null;
+  const keep = sorted.length > 4 ? sorted.slice(0, 3) : sorted;
+  const rest = sorted.slice(keep.length);
+  const legend = keep.map(([c, x]) => ({ key: c, label: escapeHtml(c), value: x, color: colorVar(catColor(c, 'expense')) }));
+  if (rest.length) legend.push({ key: null, label: `Outras ${rest.length}`, value: rest.reduce((s, [, x]) => s + x, 0), color: 'var(--c0)' });
+  const parts = foldParts(legend, 6);
+  // O plano do mês (se houver): quanto ainda podes gastar por dia.
   const o = budgetOverview(mKey);
   const plan = o.hasPlan && o.total > 0;
-  if (!l.count && !plan) return null;
-  const row = (label, value, attrs, cls = '') => `
-    <button type="button" class="in-line${cls}" ${attrs}><span>${label}</span><b>${value}</b>${iconChevronRight}</button>`;
-  // Um mês normal: a média do que sobrou nos 5 meses inteiros anteriores com movimentos.
-  const past = fullMonthsBefore(mKey, 5).map((k) => monthTotals(k)).filter((x) => x.in || x.out).map((x) => x.left);
-  const avg = past.length ? Math.round(past.reduce((t, v) => t + v, 0) / past.length / 1000) * 1000 : null;
-  const answerText = monthAnswer(l.left, formatKz(Math.abs(l.left)), mKey < currentMonthKey() ? 'past' : 'now');
-  const normal = avg == null ? '' : avg >= 0 ? `Num mês normal sobram ${formatKz(avg)}.` : `Num mês normal faltam ${formatKz(-avg)}.`;
-  const saved = l.saved.total;
+  const tight = plan && (o.left < 0 || o.status === 'ahead');
+  const pill = plan ? `<span class="badge${tight ? ' badge--warn' : ''}" aria-label="Podes gastar ${formatKz(o.left < 0 ? 0 : o.perDay)} por dia">${tight ? iconAlert : ''}${v(formatNum(o.left < 0 ? 0 : o.perDay))} por dia</span>` : '';
   return el(`
-    <section class="card" aria-label="Como vai o teu mês">
-      ${ask('Como vai o teu mês?', l.count ? answerText : monthEmptyText(mKey < currentMonthKey() ? 'past' : 'now'), l.count ? normal : '')}
-      <div class="in-lines">
-        ${row('Entrou', `<span class="t-pos">+${formatNum(l.in.total)}</span>`, 'data-action="nav" data-now="1" data-tab="transacoes"')}
-        ${row('Saiu', `${l.out.total ? '−' : ''}${formatNum(l.out.total)}`, 'data-action="nav" data-now="1" data-tab="analises"')}
-        ${saved ? row(saved > 0 ? 'Guardaste' : 'Tiraste do Futuro', formatNum(Math.abs(saved)), 'data-action="nav" data-tab="futuro"') : ''}
-        ${plan ? row('Podes gastar', `${formatNum(o.left < 0 ? 0 : o.perDay)} <small>por dia</small>`, 'data-action="nav" data-now="1" data-tab="orcamento"', o.left < 0 || o.status === 'ahead' ? ' in-line--warn' : '')
-          : !withSteps && l.count && STATE.transactions.length < 20 ? row('Quanto podes gastar?', '<small>faz o plano</small>', 'data-action="nav" data-now="1" data-tab="orcamento"') : ''}
+    <section class="card in-card" aria-label="Para onde foi o dinheiro em ${monthLow(mKey)}">
+      <div class="in-head"><h2 class="in-head__q">Para onde foi</h2>${pill}</div>
+      ${segmentBarHtml(parts, formatKz)}
+      <div class="in-legend">
+        ${legend.map((p) => `<span class="in-legend__item"><i style="background:${p.color}"></i><span>${p.label}</span><b>${v(short(p.value))}</b></span>`).join('')}
       </div>
+      ${more('Ver as análises', 'data-action="nav" data-now="1" data-tab="analises"')}
+    </section>`);
+}
+
+/* ----------------------- No Futuro ----------------------- */
+/** Anel de progresso (0–100) na cor de um pilar. */
+function ringHtml(pct, color, label) {
+  const size = 56, w = 7, r = (size - w) / 2, c = 2 * Math.PI * r;
+  const p = Math.max(0, Math.min(100, pct || 0));
+  return `<svg class="in-ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${label}">
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-opacity=".28" stroke-width="${w}"/>
+    ${p > 0 ? `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${((c * p) / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>` : ''}
+  </svg>`;
+}
+
+function futureCard() {
+  if (!STATE.goals.length && !STATE.savings.length) return null;
+  const t = pillarTotals();
+  const saved = savedInMonth(currentMonthKey());
+  // Reserva: meses de gastos que cobre (o anel é o caminho até ao alvo).
+  const em = STATE.goals.find((g) => g.emergency);
+  let res = { value: 'Sem reserva', pct: 0 };
+  if (em) {
+    const c = emergencyCover(em);
+    const val = goalValue(em);
+    res = { value: c ? `${dec(c.months)} ${c.months === 1 ? 'mês' : 'meses'}` : v(big(val)), pct: em.target > 0 ? (val / em.target) * 100 : 0 };
+  }
+  // Metas: quantas vão a tempo (o anel é o que já juntaste de todas).
+  const goals = STATE.goals.filter((g) => !g.emergency);
+  let met = { value: 'Sem metas', pct: 0 };
+  if (goals.length) {
+    const infos = goals.map(goalInfo);
+    const attention = infos.filter((g) => g.status === 'late' || g.status === 'behind').length;
+    const ok = infos.filter((g) => g.status === 'ontrack' || g.status === 'done').length;
+    const target = infos.reduce((s, g) => s + g.target, 0);
+    met = {
+      value: attention ? `${attention} ${attention === 1 ? 'atrasada' : 'atrasadas'}` : ok ? `${ok} a tempo` : plural(goals.length, 'meta', 'metas'),
+      pct: target > 0 ? (infos.reduce((s, g) => s + Math.min(g.value, g.target), 0) / target) * 100 : 0
+    };
+  }
+  // Investido: quanto rendeu (o anel é a parte do Futuro que está investida).
+  const s = investSummary();
+  const inv = !s.pots.length ? { value: 'Sem investir', pct: 0 } : {
+    value: s.gainPct !== null && s.gain ? `${s.gainPct >= 0 ? '+' : '−'}${dec(Math.abs(s.gainPct).toFixed(1))}%` : v(big(s.value)),
+    pct: t.total > 0 ? (t.invest / t.total) * 100 : 0
+  };
+  const col = (color, name, x) => `
+    <span class="in-fut__col">${ringHtml(x.pct, color, `${name}: ${Math.round(x.pct)}%`)}<b>${x.value}</b><small>${name}</small></span>`;
+  return el(`
+    <section class="card in-card" data-action="nav" data-tab="futuro" role="button" tabindex="0" aria-label="No Futuro: ver reserva, metas e investimentos">
+      <div class="in-head"><h2 class="in-head__q">No Futuro · ${v(big(t.total))}</h2>${saved ? `<span class="in-head__aside">${v(formatKzShort(saved, true).replace('Kz ', ''))} este mês</span>` : ''}</div>
+      <div class="in-fut">
+        ${col('var(--p-res)', 'Reserva', res)}
+        ${col('var(--p-pou)', 'Metas', met)}
+        ${col('var(--p-inv)', 'Investido', inv)}
+      </div>
+    </section>`);
+}
+
+/* ----------------------- Pessoas: kilapes por receber ----------------------- */
+function peopleCard() {
+  const { toMe, byMe } = kilapeTotals();
+  if (toMe <= 0 && byMe <= 0) return null;
+  const rows = STATE.people
+    .map((p) => ({ p, bal: personBalance(p.id), due: personDue(p.id, 'lend') }))
+    .filter((x) => x.bal > 0)
+    .sort((a, b) => (a.due ? a.due.days : 1e9) - (b.due ? b.due.days : 1e9) || b.bal - a.bal);
+  const row = ({ p, bal, due }) => {
+    const late = due && due.days < 0;
+    return `
+    <button type="button" class="list-item in-row" data-action="open-person" data-id="${p.id}">
+      ${personAvatarHtml(p)}
+      <span class="list-item__body"><b class="list-item__title">${escapeHtml(p.name)}</b><span class="list-item__sub${late ? ' in-todo__when--bad' : ''}">${late ? iconOver : ''}${due ? dueText(due.days, due.nextDate) : 'sem data combinada'}</span></span>
+      <b class="list-item__amount">${v(formatNum(bal))}</b>
+    </button>`;
+  };
+  return el(`
+    <section class="card in-card" aria-label="Kilapes por receber">
+      <div class="in-head"><h2 class="in-head__q">Kilapes por receber</h2>${toMe > 0 ? `<b class="in-head__total">${v(big(toMe))}</b>` : ''}</div>
+      ${rows.length ? `<div class="in-rows">${rows.slice(0, 3).map(row).join('')}</div>` : '<p class="card__b">Ninguém te deve agora.</p>'}
+      ${byMe > 0 ? `<p class="card-note">E tu deves ${v(formatKz(byMe))}.</p>` : ''}
+      ${more(rows.length > 3 ? `Ver as ${rows.length} pessoas` : 'Ver as pessoas', 'data-action="nav" data-tab="pessoas"')}
+    </section>`);
+}
+
+/* ----------------------- O que vem aí (7 dias) ----------------------- */
+function soonCard() {
+  if (!STATE.recurring.length) return null;
+  const iso = localISO(), until = addDays(iso, 7);
+  const items = openItems(iso, 7).filter((it) => !it.late && it.date >= iso && it.date <= until).sort((a, b) => a.date.localeCompare(b.date));
+  const when = (d) => { const n = daysBetween(iso, d); return n === 0 ? 'hoje' : n === 1 ? 'amanhã' : `dia ${dayOf(d)}${d.slice(0, 7) === iso.slice(0, 7) ? '' : ` de ${monthLow(d)}`}`; };
+  const row = (it) => `
+    <div class="list-item">
+      ${catDotHtml(it.rule.category || 'Outros', it.rule.type, '', it.rule.description)}
+      <span class="list-item__body"><b class="list-item__title">${escapeHtml(ruleName(it.rule))}</b><span class="list-item__sub">${when(it.date)}${it.auto ? ' · automática' : ''}</span></span>
+      <b class="list-item__amount${it.income ? ' pos' : ''}">${v(`${it.rule.variable ? '≈ ' : ''}${it.income ? '+' : '−'}${formatNum(it.amount)}`)}</b>
+    </div>`;
+  return el(`
+    <section class="card in-card" aria-label="O que vem aí">
+      <div class="in-head"><h2 class="in-head__q">O que vem aí</h2><span class="in-head__aside">${iconCalendar}7 dias</span></div>
+      ${items.length ? `<div class="in-rows">${items.slice(0, 4).map(row).join('')}</div>` : '<p class="card__b">Nada marcado para os próximos 7 dias.</p>'}
+      ${more(items.length > 4 ? `Ver as ${items.length}` : 'Ver as recorrentes', 'data-action="nav" data-now="1" data-tab="recorrentes"')}
     </section>`);
 }
 
@@ -370,34 +521,59 @@ export function openCatNoticeSheet() {
     </div>`));
 }
 
-/** Por onde começar: guia discreto até o essencial estar configurado (some quando tudo está feito). */
+/* ----------------------- Por onde começar ----------------------- */
+/** Guia discreto até o essencial estar feito: um passo de cada vez ("agora"), os outros esperam ("depois"). */
 function firstStepsCard() {
+  const reserve = Math.ceil((avgMonthlyExpense() * 3) / 1000) * 1000;
   const steps = [
-    { done: STATE.transactions.length > 0, title: 'Regista o primeiro movimento', sub: 'Um gasto de hoje, por exemplo.', attrs: 'data-action="open-tx-sheet"' },
-    { done: STATE.recurring.length > 0, title: 'Junta o que se repete', sub: 'Salário, renda, internet: ficas a saber se chega até ao fim do mês.', attrs: 'data-action="nav" data-tab="recorrentes"' },
-    { done: STATE.budgetPlans.length > 0, title: 'Planeia o mês', sub: 'Quanto podes gastar por dia, sem fazer contas.', attrs: 'data-action="nav" data-tab="orcamento"' }
+    { done: STATE.transactions.length > 0, icon: iconPlus, tone: 'var(--p-in)', title: 'Regista um movimento', sub: 'Um gasto ou uma entrada de hoje', cta: 'Registar o primeiro', attrs: 'data-action="open-tx-sheet"' },
+    { done: STATE.recurring.length > 0, icon: iconRepeat, tone: 'var(--p-out)', title: 'Junta o que se repete', sub: 'Salário, renda, internet', cta: 'Juntar o que se repete', attrs: 'data-action="nav" data-tab="recorrentes"' },
+    { done: STATE.goals.some((g) => g.emergency), icon: iconShield, tone: 'var(--p-res)', title: 'Começa a reserva', sub: 'Para um imprevisto', cta: 'Começar a reserva', attrs: `data-action="new-emergency" data-amount="${reserve}"` }
   ];
   if (steps.every((s) => s.done) || STATE.transactions.length >= 15) return null;
-  const left = steps.filter((s) => !s.done).length;
+  const nDone = steps.filter((s) => s.done).length;
+  const now = steps.find((s) => !s.done);
   return el(`
-    <section class="card"${STATE.transactions.length ? '' : ' data-first-use'}>
-      ${ask('Por onde começar?', `${left === 1 ? 'Falta 1 passo' : `Faltam ${left} passos`}: menos de 5 minutos.`)}
-      <div class="rows">
-      ${steps.map((s, i) => `
-        <div class="todo-row step-row${s.done ? ' is-done' : ''}" ${s.done ? '' : `${s.attrs} role="button" tabindex="0"`}>
-          <span class="step-num">${s.done ? iconCheck : i + 1}</span>
-          <div class="todo-row__body"><div class="todo-row__title">${s.title}</div><div class="todo-row__sub">${s.sub}</div></div>
-          ${s.done ? '' : iconChevronRight}
-        </div>`).join('')}
+    <section class="card in-card in-steps"${STATE.transactions.length ? '' : ' data-first-use'} aria-label="Por onde começar">
+      <div class="in-head"><h2 class="in-head__q">Por onde começar</h2><span class="in-head__aside">${nDone} de ${steps.length}</span></div>
+      <div class="bar in-steps__bar" role="img" aria-label="${nDone} de ${steps.length} passos feitos"><i style="--w:${Math.max(4, (nDone / steps.length) * 100)}%;--tc:var(--accent-fill)"></i></div>
+      <div class="in-rows">
+      ${steps.map((s) => {
+        const state = s.done ? 'feito' : s === now ? 'agora' : 'depois';
+        return `
+        <div class="in-step is-${s.done ? 'done' : s === now ? 'now' : 'later'}" ${s.done ? '' : `${s.attrs} role="button" tabindex="0"`}>
+          <span class="in-step__ic" style="--tc:${s.tone}">${s.done ? iconCheck : s.icon}</span>
+          <span class="in-step__body"><b>${s.title}</b><small>${s.sub}</small></span>
+          <span class="in-step__state">${state}</span>
+        </div>`;
+      }).join('')}
       </div>
+      <button type="button" class="btn btn-accent btn-block" ${now.attrs}>${iconPlus}${now.cta}</button>
     </section>`);
 }
 
+/* ----------------------- O Início ----------------------- */
+const BLOCKS = {
+  tratar: () => todoCard(todoItems()),
+  mes: (mKey) => monthTiles(mKey),
+  onde: (mKey) => whereCard(mKey),
+  futuro: () => futureCard(),
+  pessoas: () => peopleCard(),
+  breve: () => soonCard()
+};
+
 export function renderDashboard(main) {
   const mKey = currentMonthKey();
-  const wrap = el(`<div class="stack stack--home"></div>`);
+  const wrap = el(`<div class="stack in-home"></div>`);
   main.appendChild(wrap);
-  wrap.appendChild(heroEl(mKey));
+  const add = (node) => { if (node) wrap.appendChild(node); };
+  add(heroEl(mKey));
+  // Avisos de passagem: logo a seguir ao saldo, até estarem resolvidos.
+  add(catNoticeCard());
   const steps = firstStepsCard();
-  [catNoticeCard(), steps, todoCard(todoItems()), monthCard(mKey, !!steps)].filter(Boolean).forEach((c) => wrap.appendChild(c));
+  add(steps);
+  // Na primeira utilização, só o passo de agora: os blocos aparecem quando houver o que mostrar.
+  if (steps && steps.hasAttribute('data-first-use')) return;
+  homeOrder().forEach((id) => { if (BLOCKS[id]) add(BLOCKS[id](mKey)); });
+  qsa('[data-viz]', wrap).forEach(wireTips);
 }

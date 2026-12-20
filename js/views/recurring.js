@@ -1,12 +1,13 @@
 /* =========================================================
    views/recurring.js — Formulário de recorrente (renda, internet, salário, assinaturas).
-   A listagem vive no ecrã "Contas" (views/bills.js).
+   A listagem vive em Movimentos › Recorrentes (views/bills.js). Apagar fica no ⋮ da folha.
    ========================================================= */
 
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { MONTH_NAMES } from '../core/constants.js';
 import { catList, dailyAccounts, suggestCategory } from '../core/finance-selectors.js';
 import { formatNum, todayISO } from '../core/format.js';
+import { iconMoreDots, iconTrash } from '../core/icons.js';
 import { FREQUENCY_LABELS, autoPostedText, firstIndexFrom, isAuto, movedDates, paused, processRecurring, resumed, settleOccurrence, settlePlan } from '../core/recurring.js';
 import { STATE, loadState } from '../core/state.js';
 import { linkTx } from '../core/rec-match.js';
@@ -71,6 +72,7 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
 
   const body = el(`
     <form class="stack" id="recForm">
+      ${existing ? `<div class="rc-menu more-menu hidden" id="recMenu"><button type="button" class="more-menu__item" data-action="delete-recurring" data-id="${existing.id}">${iconTrash}Apagar recorrente</button></div>` : ''}
       <div class="segmented" id="recTypeSeg">
         <button type="button" class="${!income ? 'active expense' : ''}" data-type="expense">Saída</button>
         <button type="button" class="${income ? 'active income' : ''}" data-type="income">Entrada</button>
@@ -94,7 +96,6 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
       ${moreFieldsHtml('Mais detalhes<span class="rec-sum" id="recSum"></span>', more)}
       <div class="sheet-actions">
         <button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : 'Adicionar'}</button>
-        ${existing ? `<button type="button" class="btn btn-block btn-danger" data-action="delete-recurring" data-id="${existing.id}">Apagar</button>` : ''}
       </div>
     </form>
   `);
@@ -215,7 +216,16 @@ export function openRecurringFormSheet(existing, forcedType, draft) {
     showToast(created.length ? autoPostedText(created) : (existing ? 'Recorrente atualizada' : 'Recorrente adicionada'));
   });
 
-  openSheet(existing ? 'Editar recorrente' : 'Nova recorrente', body);
+  // Apagar não fica à vista: o ⋮ do topo mostra-o (e pede para manter o dedo, em actions.js).
+  openSheet(existing ? 'Editar recorrente' : 'Nova recorrente', body, existing ? { head: `<button type="button" class="sheet__more" id="recMoreBtn" aria-label="Mais opções" aria-expanded="false" aria-controls="recMenu">${iconMoreDots}</button>` } : {});
+  const moreBtn = existing && document.getElementById('recMoreBtn');
+  if (moreBtn) moreBtn.addEventListener('click', () => {
+    const menu = qs('#recMenu', body);
+    const show = menu.classList.contains('hidden');
+    menu.classList.toggle('hidden', !show);
+    moreBtn.setAttribute('aria-expanded', String(show));
+    if (show) menu.scrollIntoView({ block: 'nearest' });
+  });
 }
 
 /** Confirma o valor e o dia de uma ocorrência antes de a marcar (o valor varia, ou a data prevista já passou). */
@@ -261,11 +271,11 @@ export function openLinkSheet(rule, date, tx, settle) {
   const d = `${Number(tx.date.slice(8, 10))} ${MONTH_NAMES[Number(tx.date.slice(5, 7)) - 1].slice(0, 3).toLowerCase()}`;
   const body = el(`
     <div class="stack">
-      <p class="pp-sum__txt">Já registaste um movimento que parece ser este. Se for, ligo-o à recorrente em vez de registar outro.</p>
+      <p class="card__b">Já registaste um movimento que parece ser este. Se for, ligo-o à recorrente em vez de registar outro.</p>
       <div class="rc-found">
         ${catDotHtml(tx.category, tx.type)}
         <span class="rc-found__t"><b>${escapeHtml(tx.description || tx.category)}</b><small>${escapeHtml(tx.category)} · ${d}</small></span>
-        <b class="rc-found__v">${income ? '+' : '−'}${formatNum(tx.amount)}</b>
+        <b class="rc-found__v v">${income ? '+' : '−'}${formatNum(tx.amount)}</b>
       </div>
       <div class="sheet-actions">
         <button type="button" class="btn btn-accent btn-block" data-link="yes">Sim, é este</button>

@@ -6,6 +6,7 @@
    ========================================================= */
 
 import { applyTheme, getStoredThemePref } from './core/theme.js';
+import { applyLook } from './core/look.js';
 import { el, qs, reportProblem } from './core/dom.js';
 import { todayISO } from './core/format.js';
 import { followMonth, loadState } from './core/state.js';
@@ -25,8 +26,9 @@ import { onTap } from './ui/form.js';
 import { requestPersistentStorage, rescueCopy } from './data-io.js';
 import { shouldOnboard, startOnboarding } from './views/onboarding.js';
 
-// Liga a delegação de eventos (data-action) assim que a app arranca.
+// Liga a delegação de eventos (data-action) assim que a app arranca, e o manter premido (apagar com atrito).
 import './actions.js';
+import './ui/hold.js';
 
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
@@ -59,6 +61,7 @@ window.addEventListener('scroll', () => {
   autoLabels();
   setupInput();
   applyTheme(getStoredThemePref());
+  applyLook();
   if (window.matchMedia) {
     window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
       if (getStoredThemePref() === 'system') { applyTheme('system'); renderTopbar(); }

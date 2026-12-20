@@ -2,13 +2,12 @@
    router.js — Router baseado no hash da URL: decide o separador ativo e orquestra a renderização de cada vista.
    ========================================================= */
 
-import { MENU_TABS, NAV_ITEMS } from './core/constants.js';
+import { MENU_TABS, NAV_ITEMS, SET_PAGES } from './core/constants.js';
 import { qs, reportProblem } from './core/dom.js';
 import { UI, closeDetails } from './core/state.js';
 import { keepFocus } from './ui/a11y.js';
 import { renderBI } from './views/bi.js';
 import { renderBills } from './views/bills.js';
-import { renderBudget } from './views/budget.js';
 import { renderDashboard } from './views/dashboard.js';
 import { renderFab } from './views/fab.js';
 import { renderBottomNav, renderSettings } from './views/nav.js';
@@ -21,7 +20,6 @@ const VIEWS = {
   dashboard: renderDashboard,
   transacoes: renderTransactions,
   analises: renderBI,
-  orcamento: renderBudget,
   recorrentes: renderBills,
   pessoas: renderPeople,
   futuro: renderFuture,
@@ -46,7 +44,7 @@ const BROKEN = `
   </section>`;
 
 /** Dentro de uma página de detalhe (categoria, recorrente, pesquisa) a escolha de nível sai: o ‹ voltar chega. */
-const inDetail = () => UI.txSearch || UI.biCat || UI.budgetCat || UI.recRule;
+const inDetail = () => UI.txSearch || UI.biCat || UI.budgetCat || UI.recRule || UI.setPage;
 
 /** A escolha no topo de Movimentos (Lista | Análises) e de Plano (Orçamento | Recorrentes). */
 function subTabsHtml() {
@@ -58,7 +56,17 @@ function subTabsHtml() {
   }).join('')}</div>`;
 }
 
+/** O Plano já não é um separador: #/orcamento (e quem lá ia) abre as Análises do mês; uma categoria do plano abre a página dela. */
+function fromPlan() {
+  if (UI.tab !== 'orcamento') return;
+  UI.tab = 'analises';
+  UI.biSection = 'mes';
+  if (UI.budgetCat) { UI.biCat = UI.budgetCat; UI.biProduct = null; UI.budgetCat = null; }
+  history.replaceState(history.state, '', '#/analises');
+}
+
 function draw() {
+  fromPlan();
   renderTopbar();
   renderBottomNav();
   const main = qs('#main');
@@ -66,7 +74,7 @@ function draw() {
   // Só um ecrã novo entra com movimento: um separador sobe, um detalhe vem da direita e voltar vem da esquerda.
   const detail = UI.personId || UI.goalId || UI.potId || inDetail();
   const view = `${UI.tab}/${detail || ''}`;
-  const depth = detail || MENU_TABS.includes(UI.tab) ? 1 : 0;
+  const depth = UI.setPage ? 2 : detail || MENU_TABS.includes(UI.tab) ? 1 : 0;
   const changed = view !== lastView;
   main.className = !changed ? '' : depth > lastDepth ? 'view-enter view-enter--in' : depth < lastDepth ? 'view-enter view-enter--back' : 'view-enter';
   const first = lastView === null;
@@ -84,9 +92,11 @@ export function render() { keepFocus(draw); }
 export function routeFromHash() {
   const [h, sub, sub2] = location.hash.replace('#/', '').split('/');
   closeDetails();
-  UI.tab = VIEWS[h] ? h : 'dashboard';
+  UI.tab = VIEWS[h] || h === 'orcamento' ? h : 'dashboard'; // orcamento: draw() leva às Análises
   if (UI.tab === 'pessoas' && sub) UI.personId = sub;
   // Futuro: #/futuro/meta/<id> (meta) ou #/futuro/<id> (aplicação).
   if (UI.tab === 'futuro' && sub === 'meta') UI.goalId = sub2 || null;
   else if (UI.tab === 'futuro' && sub) UI.potId = sub;
+  // Ajustes: #/ajustes/aparencia, /inicio ou /dados.
+  if (UI.tab === 'ajustes' && SET_PAGES[sub]) UI.setPage = sub;
 }

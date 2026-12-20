@@ -1,0 +1,199 @@
+/* =========================================================
+   futuro.css — Futuro (views/savings.js): os três pilares, cada um na sua cor, igual nos dois temas:
+   reserva verde-água, poupança laranja, investimento azul (--pc = a cor do pilar). Cartões cheios com
+   tinta escura por cima (a reserva, o topo de uma meta ou aplicação); o resto em superfícies neutras.
+   ========================================================= */
+
+/* A cor do pilar */
+.sv-pc--res, .sv-hero--res, .sv-fill--res, .sv-cols--res, .sv-path--res, .sv-phead--res { --pc: var(--p-res); }
+.sv-pc--pou, .sv-hero--pou, .sv-fill--pou, .sv-cols--pou, .sv-path--pou, .sv-phead--pou { --pc: var(--p-pou); }
+.sv-pc--inv, .sv-hero--inv, .sv-fill--inv, .sv-cols--inv, .sv-path--inv, .sv-phead--inv { --pc: var(--p-inv); }
+.sv-c-res { background: var(--p-res); }
+.sv-c-pou { background: var(--p-pou); }
+.sv-c-inv { background: var(--p-inv); }
+
+/* Cabeça de um pilar: ícone na cor dele + a pergunta */
+.sv-phead, .sv-fill__head { display: flex; align-items: center; gap: 8px; font-size: var(--fs-body); font-weight: 800; line-height: 1.3; }
+.sv-phead svg, .sv-fill__head svg { width: 18px; height: 18px; stroke-width: 2.4; flex-shrink: 0; }
+.sv-phead svg { color: var(--pc); }
+.sv-phead + .card__a, .sv-phead + .sv-gain { margin-top: var(--s2); }
+.sv-soft { margin-top: var(--s3); background: var(--surface-2); }
+.sheet .sv-soft { background: var(--sheet-field); }
+
+/* ---------------------------- Quanto tens ---------------------------- */
+.sv-total .card-head { margin-bottom: 0; }
+.sv-month { font-size: var(--fs-small); font-weight: 700; color: var(--text-2); white-space: nowrap; }
+.sv-month.is-pos { color: var(--pos); }
+.sv-big { display: flex; align-items: baseline; gap: 6px; margin-top: var(--s2); font-family: var(--font-display); font-size: calc(var(--fs-hero) * 0.92); font-weight: 800; line-height: 1.05; letter-spacing: -0.035em; white-space: nowrap; }
+.sv-big .cur, .sv-hero__val .cur, .sv-res__t .cur { font-family: var(--font-text); font-size: var(--fs-answer); font-weight: 700; letter-spacing: 0; color: var(--text-3); }
+.sv-total__bar { height: 18px; margin-top: var(--s4); }
+.sv-total__bar span { cursor: default; }
+.sv-legend3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: var(--s3); }
+.sv-legend3 span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sv-legend3 i { height: 4px; border-radius: 2px; margin-bottom: 6px; }
+.sv-legend3 em { font-style: normal; font-size: var(--fs-small); font-weight: 600; color: var(--text-2); white-space: nowrap; }
+.sv-legend3 b { font-size: var(--fs-body); font-weight: 800; }
+
+/* ------------------- Reserva (cartão cheio) e topos cheios ------------------- */
+.sv-fill, .sv-hero { background: var(--pc); color: var(--ink); box-shadow: none; padding: 18px 20px; display: flex; flex-direction: column; gap: var(--s3); }
+.sv-res { width: 100%; min-height: 76px; display: flex; align-items: center; gap: 16px; text-align: left; color: inherit; }
+.sv-res:active { opacity: 0.75; }
+.sv-res > svg:last-child { width: 18px; height: 18px; opacity: 0.55; }
+.sv-ring { flex-shrink: 0; color: var(--ink); }
+.sv-res__t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.sv-res__t b { display: flex; align-items: center; gap: 6px; font-family: var(--font-display); font-size: calc(var(--fs-title) * 1.15); font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; }
+.sv-res__t small { font-size: var(--fs-small); font-weight: 700; line-height: 1.4; }
+.sv-fill .cur, .sv-hero .cur { color: inherit; opacity: 0.6; }
+.sv-fill__note { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 14px; background: rgba(11, 12, 16, 0.12); font-size: var(--fs-small); font-weight: 700; line-height: 1.4; }
+.sv-fill__note svg { width: 16px; height: 16px; stroke-width: 2.4; flex-shrink: 0; }
+.sv-fill .sv-fill__btn, .sv-hero .sv-fill__btn { background: var(--ink); color: var(--pc); font-weight: 800; }
+.sv-fill .sv-flag, .sv-hero .sv-flag { color: var(--ink); }
+.sv-fill .sv-due { background: rgba(11, 12, 16, 0.12); margin-top: 0; }
+.sv-fill .sv-due__ic { background: rgba(11, 12, 16, 0.14); color: var(--ink); }
+.sv-fill .sv-due__body small { color: inherit; opacity: 0.75; }
+.sv-fill .sv-due > svg:last-child { color: inherit; opacity: 0.55; }
+html[data-keys] .sv-fill :focus-visible, html[data-keys] .sv-hero :focus-visible { outline-color: var(--ink); }
+
+/* Topo de uma meta ou aplicação */
+.sv-hero__top { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); font-size: var(--fs-small); font-weight: 800; }
+.sv-hero__top span { display: inline-flex; align-items: center; gap: 4px; }
+.sv-hero__top svg { width: 15px; height: 15px; stroke-width: 2.6; }
+.sv-hero__val { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font-family: var(--font-display); font-size: calc(var(--fs-hero) * 0.95); font-weight: 800; line-height: 1; letter-spacing: -0.035em; }
+.sv-hero__val small { font-family: var(--font-text); font-size: var(--fs-body); font-weight: 700; letter-spacing: 0; }
+.sv-hero__txt { font-size: var(--fs-body); font-weight: 700; line-height: 1.4; text-wrap: pretty; }
+.sv-mini { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.sv-mini > div { min-width: 0; padding: 10px; border-radius: 14px; background: rgba(11, 12, 16, 0.1); display: flex; flex-direction: column; gap: 2px; }
+.sv-mini span { font-size: var(--fs-small); font-weight: 700; }
+.sv-mini b { font-size: var(--fs-answer); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Barras de meta (na cor do pilar, com o traço de "hoje") */
+.sv-bar { position: relative; height: 6px; margin: 2px 0; }
+.sv-row--pou .sv-bar { --tc: var(--p-pou); }
+.sv-row--res .sv-bar { --tc: var(--p-res); }
+.sv-tick { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); }
+.sv-hero .sv-bar { height: 12px; background: rgba(11, 12, 16, 0.16); }
+.sv-hero .sv-bar > i { background: var(--ink); }
+.sv-hero .sv-tick { width: 3px; background: var(--pc); box-shadow: 0 0 0 1px var(--ink); }
+
+/* ------------------------------ Linhas ------------------------------ */
+.sv-list { display: flex; flex-direction: column; margin-top: var(--s1); }
+.sv-row { width: 100%; min-height: 64px; padding: 12px 0; display: flex; align-items: center; gap: 12px; text-align: left; color: inherit; }
+.sv-row + .sv-row, .sv-inline-warn + .sv-row { border-top: 1px solid var(--line); }
+.sv-row:active { opacity: 0.6; }
+.sv-row .cat-dot { width: 40px; height: 40px; border-radius: 13px; }
+.sv-row__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.sv-row__name { display: flex; align-items: center; gap: 4px; font-size: var(--fs-body); font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.sv-row__sub { font-size: var(--fs-small); font-weight: 600; line-height: 1.4; color: var(--text-2); }
+.sv-row__end { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; padding-left: 4px; }
+.sv-row__end b { font-size: var(--fs-body); font-weight: 800; white-space: nowrap; }
+.sv-row__end small { font-size: var(--fs-small); font-weight: 700; color: var(--text-2); white-space: nowrap; }
+.sv-row__end small.sv-up { color: var(--pos); }
+.sv-inl { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; vertical-align: bottom; }
+.sv-inl svg { width: 13px; height: 13px; stroke-width: 2.4; flex-shrink: 0; }
+.sv-ok { color: var(--text); }
+.sv-flag { display: inline-grid; place-items: center; color: var(--warn); }
+.sv-flag svg { width: 15px; height: 15px; stroke-width: 2.2; }
+.sv-sub { margin: 14px 0 0; font-size: var(--fs-small); font-weight: 700; color: var(--text-2); }
+.sv-pick { margin-top: 0; }
+
+/* Vence em breve */
+.sv-due { width: 100%; display: flex; align-items: center; gap: var(--s3); margin-top: 10px; padding: 12px; border-radius: var(--r-md); background: var(--warn-soft); text-align: left; color: inherit; transition: transform var(--t-fast); }
+.sv-due:active { transform: scale(0.98); }
+.sv-due + .sv-due { margin-top: 8px; }
+.sv-due__ic { width: 32px; height: 32px; border-radius: 10px; flex-shrink: 0; display: grid; place-items: center; background: var(--surface); color: var(--warn); }
+.sv-due__ic svg { width: 17px; height: 17px; stroke-width: 2.2; }
+.sv-due__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sv-due__body b { font-size: var(--fs-body); font-weight: 800; }
+.sv-due__body small { font-size: var(--fs-small); font-weight: 600; color: var(--text-2); }
+.sv-due > svg:last-child { width: 16px; height: 16px; color: var(--text-3); flex-shrink: 0; }
+
+/* Investimento: o ganho em grande */
+.sv-gain { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.sv-gain b { font-family: var(--font-display); font-size: calc(var(--fs-hero) * 0.72); font-weight: 800; line-height: 1.05; letter-spacing: -0.03em; }
+.sv-gain b.is-pos { color: var(--pos); }
+.sv-gain > span { font-size: var(--fs-small); font-weight: 700; color: var(--text-2); }
+.sv-gain + .card__b { margin-top: var(--s1); }
+
+/* Primeiro uso: uma ação; o resto atrás de um toque */
+.sv-kv { margin-top: var(--s2); }
+.sv-start .btn-accent { margin-top: var(--s3); }
+.sv-more > summary { min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; list-style: none; cursor: pointer; font-size: var(--fs-body); font-weight: 700; color: var(--accent-text); }
+.sv-more > summary::-webkit-details-marker { display: none; }
+.sv-more > summary::after { content: '+'; font-weight: 500; }
+.sv-more[open] > summary::after { content: '−'; }
+.sv-more__in { display: flex; flex-direction: column; align-items: center; }
+
+/* ------------------------ Página da meta ------------------------ */
+.sv-head { margin-bottom: 0; align-items: flex-start; }
+.sv-head + .card__a { margin-top: var(--s2); }
+.sv-path { margin-top: var(--s4); }
+.sv-path .viz-step { stroke: var(--pc); stroke-width: 3.5; stroke-linecap: round; }
+.sv-path .viz-now { fill: var(--pc); stroke: var(--surface); }
+.sv-path .viz-proj { stroke: color-mix(in srgb, var(--pc) 60%, transparent); stroke-width: 3; stroke-dasharray: 1 6; stroke-linecap: round; }
+.sv-path .viz-proj--bad { stroke: var(--warn); }
+.sv-path .viz-pace { stroke: var(--text-3); stroke-width: 2; stroke-dasharray: 4 5; }
+.sv-legend { display: flex; flex-direction: column; gap: 8px; margin-top: var(--s3); }
+.sv-legend span { display: flex; align-items: center; gap: 8px; font-size: var(--fs-small); }
+.sv-legend em { flex: 1; font-style: normal; font-weight: 600; color: var(--text-2); }
+.sv-legend b { font-weight: 800; }
+.sv-key { width: 16px; height: 0; flex-shrink: 0; border-top: 3px solid var(--pc, var(--p-pou)); border-radius: 2px; }
+.sv-key--pace { border-top: 2px dashed var(--text-3); }
+.sv-key--proj { border-top: 3px dotted color-mix(in srgb, var(--pc, var(--p-pou)) 65%, transparent); }
+.sv-path + .sv-legend { --pc: inherit; }
+.sv-inline-warn { display: flex; align-items: flex-start; gap: 8px; margin: -2px 0 10px 52px; padding: 8px 10px; border-radius: 10px; background: var(--warn-soft); font-size: var(--fs-small); font-weight: 600; line-height: 1.4; color: var(--text-2); }
+.sv-inline-warn svg { width: 15px; height: 15px; flex-shrink: 0; margin-top: 1px; stroke-width: 2.4; color: var(--warn); }
+.sv-where-empty { padding: 4px 0 6px; }
+.sv-list + .link-more { margin-top: var(--s1); }
+
+/* Como foste guardando / o que aconteceu */
+.sv-cols { margin-top: var(--s3); }
+.sv-cols .viz-col { fill: color-mix(in srgb, var(--pc) 45%, var(--surface)); }
+.sv-cols .viz-col--now { fill: var(--pc); }
+.sv-cols .viz-col--neg { fill: var(--text-3); }
+.sv-moves { display: flex; flex-direction: column; margin-top: var(--s2); }
+.sv-move { width: 100%; min-height: 60px; padding: 10px 0; display: flex; align-items: center; gap: 12px; text-align: left; color: inherit; }
+.sv-move + .sv-move, .sv-mark + .sv-move { border-top: 1px solid var(--line); }
+.sv-move:active { opacity: 0.6; }
+.sv-dot { width: 10px; height: 10px; margin: 0 6px; flex-shrink: 0; border-radius: 99px; background: var(--text-3); }
+.sv-dot.sv-c-res { background: var(--p-res); }
+.sv-dot.sv-c-pou { background: var(--p-pou); }
+.sv-dot.sv-c-inv { background: var(--p-inv); }
+.sv-move__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sv-move__title { font-size: var(--fs-body); font-weight: 700; }
+.sv-move__sub { font-size: var(--fs-small); font-weight: 600; color: var(--text-2); overflow-wrap: anywhere; }
+.sv-move__amt { font-size: var(--fs-body); font-weight: 800; white-space: nowrap; }
+.sv-move__amt.is-pos { color: var(--pos); }
+.sv-mark { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); font-size: var(--fs-small); font-weight: 800; color: var(--pos); }
+.sv-mark svg { width: 15px; height: 15px; stroke-width: 2.6; }
+
+/* ---------------------- Página da aplicação ---------------------- */
+.sv-acts { display: grid; gap: var(--s2); }
+.sv-acts--1 { grid-template-columns: 1fr; }
+.sv-acts--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sv-acts--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sv-acts .btn { padding: 0 8px; background: var(--surface); box-shadow: var(--shadow-card); }
+.sv-opts { display: flex; flex-direction: column; gap: 8px; margin-top: var(--s3); }
+.sv-warn-card { margin-top: 0; padding: 12px 14px; border: 0; border-radius: var(--r-lg); background: var(--warn-soft); }
+.sv-due-card .card-head { margin-bottom: 0; }
+
+/* ------------------------------ Folhas ------------------------------ */
+.sv-title { display: flex; align-items: center; gap: 12px; }
+.sv-title .cat-dot { width: 40px; height: 40px; border-radius: 13px; }
+.sv-note { font-size: var(--fs-small); line-height: 1.45; color: var(--text-2); padding-left: 2px; }
+.sv-note b { color: var(--text); }
+/* Onde guardas? — nome e quanto tem, em duas linhas */
+.chip.sv-chip2 { min-height: 52px; padding: 6px 14px; border-radius: var(--r-md); flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; }
+.chip.sv-chip2 b { font-weight: 700; }
+.chip.sv-chip2 small { font-size: var(--fs-small); font-weight: 600; opacity: 0.7; }
+/* "A meta fica em …", na cor do pilar */
+.sv-after { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--r-md); color: var(--ink); font-size: var(--fs-body); font-weight: 700; }
+.sv-after svg { width: 18px; height: 18px; stroke-width: 2.2; flex-shrink: 0; }
+.sv-menu { margin-bottom: var(--s2); }
+.sv-opt { justify-content: center; gap: 10px; padding: 0 14px; }
+.sv-opt svg { width: 18px; height: 18px; stroke-width: 2.2; flex-shrink: 0; }
+/* Nas listas do Futuro, o ícone vai na cor do pilar (como as barras) */
+.sv-row--res .cat-dot { background: var(--p-res); }
+.sv-row--pou .cat-dot { background: var(--p-pou); }
+.sv-row--inv .cat-dot { background: var(--p-inv); }
+.sv-title--res .cat-dot { background: var(--p-res); }
+.sv-title--pou .cat-dot { background: var(--p-pou); }

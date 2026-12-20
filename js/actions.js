@@ -5,15 +5,16 @@
    sua responsabilidade (SRP): interpretar a ação, não executá-la.
    ========================================================= */
 
-import { currentMonthKey, formatKz, shiftMonth, todayISO } from './core/format.js';
+import { formatKz, shiftMonth, todayISO } from './core/format.js';
 import { STATE, UI, emptyFilter, thisMonthView } from './core/state.js';
 import { applyPendingUpdate, hideUpdateBanner } from './app-update.js';
 import { exportData, importDataFromFile, wipeAllData } from './data-io.js';
 import { render } from './router.js';
 import { saving } from './ui/form.js';
 import { askConfirm, closeSheet } from './ui/sheet.js';
+import { holdOk } from './ui/hold.js';
 import { showToast } from './ui/toast.js';
-import { escapeHtml, qs } from './core/dom.js';
+import { qs } from './core/dom.js';
 import { setThemePref } from './core/theme.js';
 import { openThemeSheet } from './views/theme-sheet.js';
 import { openProfileSheet } from './views/profile.js';
@@ -21,24 +22,24 @@ import { openCategoriesSheet, openCategorySheet } from './views/categories.js';
 
 import { confirmReconciled, reconciledHits, reconciledNote, uncheckOps } from './views/form-parts.js';
 import { openSecuritySheet, openPinFormSheet, showLockScreen } from './views/security-sheet.js';
-import { setTab } from './views/nav.js';
+import { openSettingsPage, setTab } from './views/nav.js';
 import { openDailySheet, openFilterSheet } from './views/transactions.js';
-import { openFlowSheet } from './views/bi.js';
-import { openCheckSheet, openTransactionSheet, openTransferSheet, repeatTransaction } from './views/tx-form.js';
-import { openBudgetPlanSheet, openCatsSheet, openPaceSheet } from './views/budget.js';
+import { openCatMenu, openFlowSheet, openRestCatsSheet } from './views/bi.js';
+import { deleteTxDetail, openCheckSheet, openTransactionSheet, openTransferSheet, repeatTransaction } from './views/tx-form.js';
+import { openBudgetPlanSheet, openCatsSheet, openLimitSheet } from './views/budget.js';
 import { openCatNoticeSheet, openMonthAheadSheet, openTodoSheet } from './views/dashboard.js';
 import {
-  deletePerson, openEntrySheet, openForgiveSheet, openLoanTermsSheet, openPerson, openPersonEditSheet, openPersonMenu, openRegisterSheet,
+  deleteKilapeEntry, deletePerson, openEntrySheet, openForgiveSheet, openLoanTermsSheet, openPerson, openPersonEditSheet, openPersonMenu, openRegisterSheet,
   openRemindSheet, openSettleSheet, openSupportSheet
 } from './views/people.js';
 import {
-  deleteGoal, deletePot, openGoal, openGoalSaveSheet, openGoalSheet, openLinkPotSheet, openPot, openPotGoalSheet,
+  deleteGoal, deletePot, openFutureMenu, openGoal, openGoalSaveSheet, openGoalSheet, openLinkPotSheet, openPot, openPotGoalSheet,
   openPotMoveEditSheet, openPotMoveSheet, openPotSheet, setPotGoal
 } from './views/savings.js';
 import { catList } from './core/finance-selectors.js';
 import { loadState } from './core/state.js';
 import { subKey } from './core/ledger.js';
-import { openAccountsSheet, openAccountSheet, openAdjustInfoSheet } from './views/accounts.js';
+import { confirmDeleteAccount, openAccountsSheet, openAccountSheet, openAdjustInfoSheet } from './views/accounts.js';
 import { openLinkSheet, openRecurringFormSheet, openSettleOccurrenceSheet } from './views/recurring.js';
 import { openAllRulesSheet, openBalanceSheet, openNextSheet } from './views/bills.js';
 import { candidateTx, unlinkTx } from './core/rec-match.js';
@@ -53,6 +54,8 @@ let lastMarked = 0; // quando se marcou (ou desmarcou) a última recorrente
 document.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-action]');
   if (!t) return;
+  // Manter premido (ui/hold.js): um toque rápido não apaga; só o clique depois de segurar (ou do teclado).
+  if (t.matches('[data-hold]') && !holdOk(t, e)) return;
   const key = JSON.stringify(t.dataset);
   if (running.has(key)) { e.preventDefault(); return; }
   running.add(key);
@@ -81,16 +84,21 @@ async function runAction(e, t) {
   if (action === 'delete-tx') {
     const tx = STATE.transactions.find((x) => x.id === t.dataset.id);
     const adj = tx && tx.kind === 'adjust';
-    const what = tx ? `${tx.type === 'income' ? '+' : '−'}${formatKz(tx.amount)}${tx.description ? ` · ${escapeHtml(tx.description)}` : ''}. ` : '';
     const hit = tx && !tx.offBook ? reconciledHits([{ accountId: tx.accountId, date: tx.date }]) : [];
-    if (await askConfirm(adj ? 'Apagar este acerto?' : 'Apagar este movimento?', 'Apagar', true,
-      (adj ? `${what}O saldo da conta volta ao que o app calculava antes do acerto.` : `${what}Não dá para desfazer.`) + reconciledNote(hit))) {
+    const before = hit.map((a) => ({ ...a })); // para desfazer: as contas voltam a estar conferidas
+    const detail = (tx ? deleteTxDetail(tx) : '') + (adj ? '<span class="mv-del__after">O saldo da conta volta ao que o app calculava antes do acerto.</span>' : '')
+      + reconciledNote(hit) + (tx ? '<span class="mv-del__undo">Depois de apagar, tens 5 segundos para desfazer.</span>' : '');
+    if (await askConfirm(adj ? 'Apagar este acerto?' : 'Apagar este movimento?', 'Apagar', true, detail)) {
       await DB.batch([...uncheckOps(hit), ['delete', 'transactions', t.dataset.id]]);
       await loadState();
       closeSheet();
       if (t.dataset.from === 'accounts') openAccountsSheet();
       render();
-      showToast(adj ? 'Acerto apagado' : 'Movimento apagado');
+      showToast(adj ? 'Acerto apagado' : 'Movimento apagado', 'ok', tx ? () => saving(async () => {
+        await DB.batch([['put', 'transactions', tx], ...before.map((a) => ['put', 'accounts', a])]);
+        await loadState();
+        render();
+      }) : null);
     }
     return;
   }
@@ -136,14 +144,12 @@ async function runAction(e, t) {
     return;
   }
 
-  if (action === 'budget-month-prev') { UI.budgetMonth = shiftMonth(UI.budgetMonth, -1); render(); return; }
-  if (action === 'budget-month-next') { UI.budgetMonth = shiftMonth(UI.budgetMonth, 1); render(); return; }
-  if (action === 'budget-plan') { openBudgetPlanSheet(t.dataset.fill); return; }
-  if (action === 'budget-pace') { openPaceSheet(); return; }
-  if (action === 'budget-cats') { openCatsSheet(); return; }
-  // Uma categoria: abre por cima do Orçamento (voltar = ‹ no topo), no mês que se está a ver.
-  if (action === 'budget-cat') { UI.budgetCat = t.dataset.cat; render(); window.scrollTo(0, 0); return; }
-  if (action === 'budget-cat-close') { UI.budgetCat = null; render(); window.scrollTo(0, 0); return; }
+  // O plano vive nas Análises: data-month diz de que mês (o de lá, ou o seguinte para planear à frente).
+  if (action === 'budget-plan') { if (t.dataset.month) UI.budgetMonth = t.dataset.month; openBudgetPlanSheet(t.dataset.fill); return; }
+  if (action === 'budget-cats') { if (t.dataset.month) UI.budgetMonth = t.dataset.month; openCatsSheet(); return; }
+  // Uma categoria do plano: abre a página dela nas Análises (voltar = ‹ no topo), no mês que se está a ver.
+  if (action === 'budget-cat') { UI.biCat = t.dataset.cat; UI.biProduct = null; render(); window.scrollTo(0, 0); return; }
+  if (action === 'budget-cat-close') { UI.biCat = null; UI.biProduct = null; render(); window.scrollTo(0, 0); return; }
 
 
   // Início
@@ -241,6 +247,7 @@ async function runAction(e, t) {
   if (action === 'pp-statement') { openRemindSheet(t.dataset.id, 'statement'); return; }
   if (action === 'loan-terms') { openLoanTermsSheet(t.dataset.id); return; }
   if (action === 'edit-kilape-entry') { openEntrySheet(t.dataset.id); return; }
+  if (action === 'delete-kilape-entry') { await deleteKilapeEntry(t.dataset.id); return; }
   if (action === 'pp-new-person') { openPersonEditSheet(); return; }
   if (action === 'pp-menu') { openPersonMenu(t.dataset.id); return; }
   if (action === 'edit-person') { openPersonEditSheet(t.dataset.id); return; }
@@ -266,6 +273,7 @@ async function runAction(e, t) {
   if (action === 'pot-move') { openPotMoveSheet(t.dataset.id, t.dataset.kind); return; }
   if (action === 'edit-pot-move') { openPotMoveEditSheet(t.dataset.id); return; }
   if (action === 'delete-pot') { await deletePot(t.dataset.id); return; }
+  if (action === 'sv-menu') { openFutureMenu(t.dataset.kind, t.dataset.id); return; }
 
   if (action === 'open-accounts-sheet') { openAccountsSheet(); return; }
   if (action === 'open-account-sheet') {
@@ -279,7 +287,7 @@ async function runAction(e, t) {
       || [STATE.recurring, STATE.kilapes, STATE.savingMoves].some((list) => list.some((x) => x.accountId === id))) {
       showToast('Esta conta já está em uso: não dá para a apagar.', 'warn'); return;
     }
-    if (await askConfirm('Apagar esta conta?', 'Apagar', true, `${escapeHtml(STATE.accounts.find((a) => a.id === id)?.name || '')} sai da lista. Não dá para desfazer.`)) {
+    if (await confirmDeleteAccount(STATE.accounts.find((a) => a.id === id))) {
       await DB.delete('accounts', id);
       if (UI.txAccount === id) UI.txAccount = null;
       await loadState();
@@ -293,13 +301,19 @@ async function runAction(e, t) {
   if (action === 'delete-transfer') {
     const tr = STATE.transfers.find((x) => x.id === t.dataset.id);
     const hit = tr ? reconciledHits([{ accountId: tr.fromId, date: tr.date }, { accountId: tr.toId, date: tr.date }]) : [];
-    if (await askConfirm('Apagar esta transferência?', 'Apagar', true, 'Os saldos das duas contas voltam ao que eram.' + reconciledNote(hit))) {
+    const before = hit.map((a) => ({ ...a }));
+    if (await askConfirm('Apagar esta transferência?', 'Apagar', true, 'Os saldos das duas contas voltam ao que eram.' + reconciledNote(hit)
+      + (tr ? '<span class="mv-del__undo">Depois de apagar, tens 5 segundos para desfazer.</span>' : ''))) {
       await DB.batch([...uncheckOps(hit), ['delete', 'transfers', t.dataset.id]]);
       await loadState();
       closeSheet();
       if (t.dataset.from === 'accounts') openAccountsSheet();
       render();
-      showToast('Transferência apagada');
+      showToast('Transferência apagada', 'ok', tr ? () => saving(async () => {
+        await DB.batch([['put', 'transfers', tr], ...before.map((a) => ['put', 'accounts', a])]);
+        await loadState();
+        render();
+      }) : null);
     }
     return;
   }
@@ -340,12 +354,14 @@ async function runAction(e, t) {
     });
     return;
   }
-  if (action === 'bi-cat-plan') { setTab('orcamento', { budgetMonth: currentMonthKey(), budgetCat: t.dataset.cat }); return; }
+  if (action === 'bi-cat-plan') { openLimitSheet(t.dataset.cat); return; } // o limite da categoria (o antigo Orçamento)
+  if (action === 'bi-cat-menu') { openCatMenu(t.dataset.cat); return; }
+  if (action === 'bi-cats-more') { openRestCatsSheet(t.dataset.month); return; }
 
   if (action === 'open-categories-sheet') { openCategoriesSheet(); return; }
   if (action === 'open-category-sheet') {
     const cat = t.dataset.id ? STATE.categories.find((c) => c.id === t.dataset.id) : null;
-    openCategorySheet(cat, t.dataset.type);
+    openCategorySheet(cat, t.dataset.type, { from: t.dataset.from });
     return;
   }
   if (action === 'delete-category') {
@@ -369,6 +385,7 @@ async function runAction(e, t) {
 
   if (action === 'open-profile-sheet') { openProfileSheet(); return; }
   if (action === 'open-theme-sheet') { openThemeSheet(); return; }
+  if (action === 'set-page') { openSettingsPage(t.dataset.page); return; } // Ajustes › Aparência, O teu Início, Os teus dados
   if (action === 'set-theme') { setThemePref(t.dataset.theme); closeSheet(); render(); return; }
 
   if (action === 'export-data') { await exportData(); return; }

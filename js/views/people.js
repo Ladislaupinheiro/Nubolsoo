@@ -11,9 +11,10 @@
 
 import { SUPPORT_CAT } from '../core/constants.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
-import { formatKz, formatKzCompact, formatNum, localISO, monthShortLabel, shortDate, todayISO } from '../core/format.js';
+import { formatKz, formatKzCompact, formatKzShort, formatNum, localISO, monthShortLabel, shortDate, todayISO } from '../core/format.js';
 import {
-  iconAlert, iconArrowIn, iconArrowOut, iconCheck, iconChevronRight, iconDoc, iconHeart, iconMessage, iconOver, iconPhone, iconPlus
+  iconAlert, iconArrowIn, iconArrowOut, iconCheck, iconChevronRight, iconDoc, iconHeart, iconMessage, iconOver, iconPhone,
+  iconPlus, iconTrash
 } from '../core/icons.js';
 import {
   addDays, addMonths, dueText, entriesFor, loansFor, openLoans, paymentInstallmentText,
@@ -34,11 +35,17 @@ import { showToast } from '../ui/toast.js';
 import { divergingColumnsHtml, pctLabel, wireTips } from '../ui/viz.js';
 import { emptyArtHtml, fitAmountInput } from '../ui/widgets.js';
 import {
-  accountChipsHtml, catOps, confirmReconciled, dateFieldHtml, photoPickerHtml, reconciledHits, reconciledNote, singleChoice, uncheckOps, wireDate, wirePhoto
+  accountChipsHtml, catOps, confirmReconciled, dateFieldHtml, moreHeadHtml, moreItemHtml, photoPickerHtml, reconciledHits, reconciledNote, singleChoice, uncheckOps, wireDate, wireMoreMenu, wirePhoto
 } from './form-parts.js';
-import { ask, listText, more, plural } from '../ui/text.js';
+import { ask, compact, listText, more, plural } from '../ui/text.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+/** Valor grande com o "Kz" pequeno à frente: "<cur>Kz</cur> 37 mil" (curto ou por extenso, conforme a preferência). */
+const bigKz = (v) => {
+  const s = formatKzShort(v);
+  const m = /^([+−]?)Kz (.+)$/.exec(s);
+  return m ? `<span class="pp-cur">Kz</span><span class="v">${m[1]}${m[2]}</span>` : `<span class="v">${s}</span>`;
+};
 const r2 = (v) => Math.round(v * 100) / 100;
 const MONTHS_1 = ['j', 'f', 'm', 'a', 'm', 'j', 'j', 'a', 's', 'o', 'n', 'd'];
 
@@ -84,7 +91,7 @@ export function renderPeople(main) {
   let filter = UI.peopleFilter || 'todos';
   if (filter !== 'todos' && !counts[filter]) filter = UI.peopleFilter = 'todos';
   if (counts.kilapes && counts.apoio) {
-    const tab = (f, label) => `<button type="button" role="tab" aria-selected="${filter === f}" class="${filter === f ? 'active' : ''}" data-action="people-filter" data-f="${f}">${label} <span class="pp-count">${counts[f]}</span></button>`;
+    const tab = (f, label) => `<button type="button" role="tab" aria-selected="${filter === f}" class="${filter === f ? 'active' : ''}" data-action="people-filter" data-f="${f}">${label}<span class="pp-count"> · ${counts[f]}</span></button>`;
     wrap.appendChild(el(`<div class="segmented" role="tablist" aria-label="Mostrar">${tab('todos', 'Todas')}${tab('kilapes', 'Kilapes')}${tab('apoio', 'Apoio')}</div>`));
   }
   wrap.appendChild(summaryCard(filter));
@@ -93,151 +100,184 @@ export function renderPeople(main) {
 
 /* ----------------------- Em resumo (carrossel: um assunto por slide) ----------------------- */
 
-/** Os slides de cada filtro: só os que têm alguma coisa para dizer. */
+/** Pessoas → barras do slide (as 3 maiores), relativas à maior. */
+const barsOf = (items) => {
+  const top = items.filter((x) => x.value > 0).sort((a, b) => b.value - a.value).slice(0, 3);
+  const max = top.length ? top[0].value : 1;
+  return top.map((x) => ({ name: x.name, value: x.value, pct: Math.max(4, (x.value / max) * 100) }));
+};
+
+/**
+ * Os slides de cada filtro: só os que têm alguma coisa para dizer.
+ * { tone: 'in' (a teu favor, cheio) | 'sup' (apoio, violeta) | 'plain', label, value (número ou texto), line, alert, bars, blocks }
+ */
 function slidesFor(filter) {
   const s = peopleSummary();
   const year = supportYear();
   const yr = currentYear();
   const lateToMe = s.late.filter((x) => x.balance > 0).length;
   const lateByMe = s.late.filter((x) => x.balance < 0).length;
+  const lateWord = (n) => `${n} ${n === 1 ? 'atrasado' : 'atrasados'}`;
+  const kil = peopleRows('kilapes');
   const slides = {};
   if (s.toMe > 0) {
-    slides.dev = { label: 'Devem-te', value: `+${formatKz(s.toMe)}`, pos: true, line: plural(s.nToMe, 'pessoa', 'pessoas'), alert: lateToMe ? `${lateToMe} em atraso` : '' };
+    const one = s.nByMe === 1 ? kil.find((r) => r.balance < 0) : null;
+    const also = s.byMe > 0 ? ` · e tu deves <span class="v">${compact(s.byMe)}</span>${one ? ` a ${escapeHtml(shortName(one.person.name))}` : ''}` : '';
+    slides.dev = {
+      tone: 'in', label: 'Devem-te', value: s.toMe, line: `${plural(s.nToMe, 'pessoa', 'pessoas')}${also}`, alert: lateToMe ? lateWord(lateToMe) : '',
+      bars: barsOf(kil.filter((r) => r.balance > 0).map((r) => ({ name: shortName(r.person.name), value: r.balance })))
+    };
   }
   if (s.byMe > 0) {
-    const one = s.nByMe === 1 ? peopleRows('kilapes').find((r) => r.balance < 0) : null;
-    const line = one ? `${escapeHtml(shortName(one.person.name))}${one.due && one.due.nextDate ? `, até ${dayMonth(one.due.nextDate)}` : ''}` : `a ${plural(s.nByMe, 'pessoa', 'pessoas')}`;
-    slides.deves = { label: 'Deves', value: formatKz(s.byMe), line, alert: lateByMe ? `${lateByMe} em atraso` : '' };
+    const one = s.nByMe === 1 ? kil.find((r) => r.balance < 0) : null;
+    const line = one ? `a ${escapeHtml(shortName(one.person.name))}${one.due && one.due.nextDate ? `, até ${dayMonth(one.due.nextDate)}` : ''}` : `a ${plural(s.nByMe, 'pessoa', 'pessoas')}`;
+    slides.deves = {
+      tone: 'plain', label: 'Deves', value: s.byMe, line, alert: lateByMe ? lateWord(lateByMe) : '',
+      bars: s.nByMe > 1 ? barsOf(kil.filter((r) => r.balance < 0).map((r) => ({ name: shortName(r.person.name), value: -r.balance }))) : []
+    };
   }
   // A próxima prestação combinada (a teu favor ou tua).
-  const next = peopleRows('kilapes').filter((r) => r.due && r.due.plan && r.due.days >= 0).sort((a, b) => a.due.days - b.due.days)[0];
+  const next = kil.filter((r) => r.due && r.due.plan && r.due.days >= 0).sort((a, b) => a.due.days - b.due.days)[0];
   if (next) {
     const mine = next.due.entry.kind === 'lend';
+    const p = next.due.plan;
     slides.prox = {
-      label: mine ? 'Próxima prestação a receber' : 'A tua próxima prestação', value: `${mine ? '+' : ''}${formatKz(next.due.plan.nextAmount)}`, pos: mine,
-      line: `${escapeHtml(shortName(next.person.name))}, ${whenText(next.due.nextDate)} · ${next.due.plan.covered} de ${next.due.plan.n}`
+      tone: 'plain', label: mine ? 'Próxima prestação a receber' : 'A tua próxima prestação', value: p.nextAmount,
+      line: `${escapeHtml(shortName(next.person.name))}, ${whenText(next.due.nextDate)} · ${p.covered} de ${p.n}`,
+      blocks: p.n <= 24 ? { n: p.n, covered: p.covered } : null
     };
   }
   if (year.total > 0) {
     const whom = year.people && year.unknown ? `a ${plural(year.people, 'pessoa', 'pessoas')} e a quem não conheces` : year.people ? `a ${plural(year.people, 'pessoa', 'pessoas')}` : 'a quem não conheces';
-    slides.apoio = { label: `Apoiaste em ${yr}`, value: formatKz(year.total), line: `${whom} · ${pctLabel(year.pct)} das tuas saídas` };
-    if (year.unknown > 0 && year.known > 0) slides.desc = { label: 'A quem não conheces', value: formatKz(year.unknown), line: `${pctLabel((year.unknown / year.total) * 100)} do teu apoio · sem nome nem ficha` };
+    slides.apoio = {
+      tone: 'sup', label: `Apoiaste em ${yr}`, value: year.total, line: `${whom} · ${pctLabel(year.pct)} das tuas saídas`,
+      bars: barsOf(topSupported(yr, 3).filter((t) => t.person).map((t) => ({ name: shortName(t.name), value: t.value })))
+    };
+    if (year.unknown > 0 && year.known > 0) slides.desc = { tone: 'plain', label: 'A quem não conheces', value: year.unknown, line: `${pctLabel((year.unknown / year.total) * 100)} do teu apoio · sem nome nem ficha` };
     const nowM = Number(todayISO().slice(5, 7));
     const month = supportByMonth(yr)[nowM - 1];
     if (month > 0) {
       const mKey = todayISO().slice(0, 7);
       const who = [...new Set(supportTx().filter((t) => t.date.startsWith(mKey) && !t.forgiveId && t.personId).map((t) => personById(t.personId)).filter(Boolean).map((p) => shortName(p.name)))];
-      slides.mes = { label: 'Apoio este mês', value: formatKz(month), line: who.length ? escapeHtml(listText(who.slice(0, 2)) + (who.length > 2 ? ' e outras' : '')) : 'a quem não conheces' };
+      slides.mes = { tone: 'plain', label: 'Apoio este mês', value: month, line: who.length ? escapeHtml(listText(who.slice(0, 2)) + (who.length > 2 ? ' e outras' : '')) : 'a quem não conheces' };
     }
     const top = topSupported(yr, 1)[0];
-    if (top && top.person) slides.mais = { label: 'Quem mais apoias', value: escapeHtml(shortName(top.name)), line: `${formatKz(top.value)} · ${pctLabel((top.value / year.total) * 100)} do teu apoio` };
+    if (top && top.person) slides.mais = { tone: 'plain', label: 'Quem mais apoias', value: escapeHtml(shortName(top.name)), line: `<span class="v">${formatKz(top.value)}</span> · ${pctLabel((top.value / year.total) * 100)} do teu apoio` };
   }
   const order = filter === 'kilapes' ? ['dev', 'deves', 'prox'] : filter === 'apoio' ? ['apoio', 'mes', 'mais', 'desc'] : ['dev', 'deves', 'apoio', 'prox'];
   const list = order.map((k) => slides[k]).filter(Boolean);
-  return list.length ? list : [{ label: 'Em aberto', value: 'Nada', line: 'Ninguém te deve e não deves a ninguém.' }];
+  return list.length ? list : [{ tone: 'plain', label: 'Em aberto', value: 'Nada', line: 'Ninguém te deve e não deves a ninguém.' }];
+}
+
+function slideHtml(s, i, total) {
+  const tone = s.tone === 'in' ? ' pp-slide--in' : s.tone === 'sup' ? ' pp-slide--sup' : ' tile--plain';
+  const value = typeof s.value === 'number' ? bigKz(s.value) : s.value;
+  const alert = s.alert ? `<span class="badge badge--bad">${iconOver}${s.alert}</span>` : '';
+  const bars = (s.bars || []).length > 1 ? `
+    <div class="pp-bars">${s.bars.map((b) => `
+      <div class="pp-bars__r"><span>${escapeHtml(b.name)}</span><div class="bar"><i style="--w:${b.pct.toFixed(1)}%"></i></div><b class="v">${compact(b.value)}</b></div>`).join('')}
+    </div>` : '';
+  const blocks = s.blocks ? `<div class="pp-blocks pp-blocks--slide" style="grid-template-columns:repeat(${s.blocks.n},minmax(0,1fr))">${Array.from({ length: s.blocks.n }, (_, j) => `<i class="${j < s.blocks.covered ? 'on' : j === s.blocks.covered ? 'next' : ''}"></i>`).join('')}</div>` : '';
+  return `
+    <div class="tile pp-slide${tone}" role="group" aria-roledescription="slide" aria-label="${i + 1} de ${total}">
+      <div class="pp-slide__top"><span class="pp-slide__label">${s.label}</span>${alert}</div>
+      <b class="pp-slide__v">${value}</b>
+      <span class="pp-slide__l">${s.line}</span>
+      ${bars}${blocks}
+      ${total > 1 ? `<div class="pp-dots" aria-hidden="true">${Array.from({ length: total }, (_, j) => `<span class="${j === i ? 'on' : ''}"></span>`).join('')}</div>` : ''}
+    </div>`;
 }
 
 function summaryCard(filter) {
   const slides = slidesFor(filter);
-  const card = el(`
-    <section class="card pp-res" aria-label="Em resumo">
-      <div class="pp-res__top"><p class="card__q">Em resumo</p>
-        ${slides.length > 1 ? `<div class="pp-dots" aria-hidden="true">${slides.map((_, i) => `<span class="${i === 0 ? 'on' : ''}"></span>`).join('')}</div>` : ''}
-      </div>
-      <div class="pp-car" role="region" aria-label="Resumo${slides.length > 1 ? ': desliza para ver mais' : ''}" tabindex="0">
-        ${slides.map((s) => `
-          <div class="pp-slide">
-            <span class="card__q">${s.label}</span>
-            <b class="pp-slide__v${s.pos ? ' t-pos' : ''}">${s.value}</b>
-            <span class="pp-slide__l">${s.line}${s.alert ? ` · <span class="pp-late">${iconOver}${s.alert}</span>` : ''}</span>
-          </div>`).join('')}
+  return el(`
+    <section class="pp-res" aria-label="Em resumo">
+      <div class="pp-car" role="region" aria-label="Em resumo${slides.length > 1 ? ': desliza para ver mais' : ''}" tabindex="0">
+        ${slides.map((s, i) => slideHtml(s, i, slides.length)).join('')}
       </div>
     </section>`);
-  // Os pontos seguem o slide à vista.
-  const car = qs('.pp-car', card);
-  const dots = qsa('.pp-dots span', card);
-  if (dots.length) car.addEventListener('scroll', () => {
-    const i = Math.round(car.scrollLeft / car.clientWidth);
-    dots.forEach((d, j) => d.classList.toggle('on', j === i));
-  }, { passive: true });
-  return card;
 }
 
 /* ----------------------- A lista, por grupos ----------------------- */
 
 const isLate = (r) => r.kilape && r.due && r.due.days < 0;
 
-/** Os grupos de cada filtro: { title, total, rows, tone, more }. Em "Todas", cada grupo mostra até 3. */
+/** Os grupos de cada filtro: { title, total, rows, more }. Em "Todas", cada grupo mostra até 3. */
 function sectionsFor(filter) {
   const rows = peopleRows(filter);
   const sum = (xs, f) => xs.reduce((t, r) => t + f(r), 0);
+  const supLink = more('Ver o apoio mês a mês', 'data-action="pp-support"');
   if (filter === 'kilapes') {
     const toMe = rows.filter((r) => r.balance > 0), byMe = rows.filter((r) => r.balance < 0);
     return [
-      { title: 'Devem-te', total: `+${formatNum(sum(toMe, (r) => r.balance))}`, rows: toMe },
-      { title: 'Deves', total: formatNum(sum(byMe, (r) => -r.balance)), rows: byMe }
+      { title: 'Devem-te', total: `<span class="v">${compact(sum(toMe, (r) => r.balance))}</span>`, rows: toMe },
+      { title: 'Deves', total: `<span class="v">${compact(sum(byMe, (r) => -r.balance))}</span>`, rows: byMe }
     ].filter((s) => s.rows.length);
   }
   if (filter === 'apoio') {
-    return [{ title: `Em ${currentYear()}`, total: formatNum(supportYear().total), rows, link: more('Ver o apoio mês a mês', 'data-action="pp-support"') }];
+    return [{ title: `Apoio em ${currentYear()}`, total: `<span class="v">${compact(supportYear().total)}</span>`, rows, link: supLink, apoio: true }];
   }
   const late = rows.filter(isLate);
   const kil = rows.filter((r) => r.kilape && !isLate(r));
   const sup = rows.filter((r) => !r.kilape && r.apoio);
   const rest = rows.filter((r) => !r.kilape && !r.apoio);
-  const cut = (xs, f, label) => ({ rows: xs.slice(0, 3), link: xs.length > 3 ? more(`Ver ${label} ${xs.length}`, `data-action="people-filter" data-f="${f}"`) : '' });
+  const cut = (xs, f, label, fallback = '') => ({ rows: xs.slice(0, 3), link: xs.length > 3 ? more(`Ver ${label} ${xs.length}`, `data-action="people-filter" data-f="${f}"`) : fallback });
+  const yearSup = supportYear().total;
   return [
-    { title: 'Em atraso', tone: 'bad', rows: late },
+    { title: 'Em atraso', total: late.length > 1 ? String(late.length) : '', rows: late, inLate: true },
     { title: 'Kilapes', total: kil.length > 1 ? String(kil.length) : '', ...cut(kil, 'kilapes', 'os') },
-    { title: 'Apoio', total: sup.length > 1 ? String(sup.length) : '', ...cut(sup, 'apoio', 'as') },
+    { title: yearSup ? `Apoio em ${currentYear()}` : 'Apoio', total: yearSup ? `<span class="v">${compact(yearSup)}</span>` : '', ...cut(sup, 'apoio', 'as', supLink) },
     { title: 'Sem nada em aberto', rows: rest }
   ].filter((s) => s.rows.length);
 }
 
 const sectionHtml = (s) => `
   <section class="pp-sec" aria-label="${s.title}">
-    <div class="pp-sec__head"><span class="card__q${s.tone === 'bad' ? ' t-neg' : ''}">${s.tone === 'bad' ? iconOver : ''}${s.title}</span>${s.total ? `<span class="card__q">${s.total}</span>` : ''}</div>
-    <div class="card pp-list">${s.rows.map((r) => rowHtml(r, s.tone === 'bad')).join('')}</div>
+    <div class="pp-sec__head"><h2>${s.title}</h2>${s.total ? `<span>${s.total}</span>` : ''}</div>
+    <div class="list pp-list">${s.rows.map((r) => rowHtml(r, s.inLate, s.apoio)).join('')}</div>
     ${s.link || ''}
   </section>`;
 
 /* ----------------------- Linha da pessoa ----------------------- */
-function rowHtml(r, inLate = false) {
+function rowHtml(r, inLate = false, apoioView = false) {
   const { person: p, balance, due, support, rule } = r;
   let sub = '', value = '', small = '', cls = '', action = '';
-  if (r.kilape) {
+  if (r.kilape && !apoioView) {
     const owes = balance > 0;
     // Com dívidas dos dois lados, o prazo pode ser do lado contrário ao do saldo.
     const dueToMe = due ? due.entry.kind === 'lend' : owes;
     if (isLate(r)) {
-      // Em atraso: a ação está logo ali (Recebi/Paguei), com o valor na linha de baixo.
-      // No grupo "Em atraso" o título já o diz: basta há quanto tempo.
-      sub = `${formatNum(due.plan ? due.plan.nextAmount : due.remaining)} · <span class="pp-late">${iconOver}${inLate ? `há ${plural(-due.days, 'dia', 'dias')}` : 'em atraso'}</span>`;
+      // Em atraso: a ação está logo ali (Recebi/Paguei). Vermelho só aqui, sempre com ícone e palavra.
+      const v = `<span class="v">${compact(due.plan ? due.plan.nextAmount : due.remaining)}</span>`;
+      const ago = `há ${plural(-due.days, 'dia', 'dias')}`;
+      sub = `<span class="pp-late">${iconOver}${dueToMe ? 'deve' : 'deves'} ${v} ${inLate ? ago : `· em atraso ${ago}`}</span>`;
       action = `<button type="button" class="btn-soft" data-action="pp-settle" data-id="${p.id}" data-kind="${due.entry.kind}">${dueToMe ? 'Recebi' : 'Paguei'}</button>`;
     } else if (due && due.plan) {
-      sub = `${dueToMe ? 'Prestação' : 'A tua prestação'} ${whenText(due.nextDate)} · ${due.plan.covered} de ${due.plan.n}`;
+      sub = `${dueToMe ? 'prestação' : 'a tua prestação'} de <span class="v">${compact(due.plan.nextAmount)}</span> · ${whenText(due.nextDate)} · ${due.plan.covered} de ${due.plan.n}`;
     } else if (due) {
-      sub = `${dueToMe ? 'Deve-te' : 'Deves'}${dueToMe === owes ? '' : ` ${formatNum(due.remaining)}`} · ${dueText(due.days, due.nextDate)}`;
+      sub = `${dueToMe === owes ? '' : `${dueToMe ? 'deve-te' : 'deves'} <span class="v">${compact(due.remaining)}</span> · `}${dueText(due.days, due.nextDate)}`;
     } else {
-      sub = `${owes ? 'Deve-te' : 'Deves'} · sem prazo`;
+      sub = 'sem prazo';
     }
-    value = `${owes ? '+' : ''}${formatNum(Math.abs(balance))}`;
+    value = formatNum(Math.abs(balance));
+    small = owes ? 'deve-te' : 'deves';
     cls = owes ? ' t-pos' : '';
   } else if (r.apoio) {
+    const last = support.last;
     sub = rule
-      ? `Apoio ${rule.frequency === 'weekly' ? 'todas as semanas' : `todos os meses · dia ${Number(rule.startDate.slice(8, 10))}`}`
-      : support.last ? `Apoio · ${agoText(support.last.date)}` : 'Apoio';
+      ? `<span class="v">${compact(rule.amount)}</span> ${rule.frequency === 'weekly' ? 'todas as semanas' : `todos os meses · dia ${Number(rule.startDate.slice(8, 10))}`}`
+      : last ? `${last.description ? escapeHtml(last.description.toLowerCase()) + ' · ' : ''}${agoText(last.date)}` : 'apoio';
     value = formatNum(support.year || support.total);
-    small = support.year ? `em ${currentYear()}` : 'ao todo';
+    small = support.year ? plural(support.yearCount, 'vez', 'vezes') : 'ao todo';
   } else {
     const since = settledSince(p.id);
-    sub = since ? `Quites desde ${agoText(since).replace(/^(em|a|há) /, '')}` : 'Sem movimentos';
+    sub = since ? `quites desde ${agoText(since).replace(/^(em|a|há) /, '')}` : 'sem movimentos';
   }
   return `
     <div class="pp-row" role="button" tabindex="0" data-action="open-person" data-id="${p.id}">
       ${personAvatarHtml(p)}
       <span class="pp-row__body"><span class="pp-row__name">${escapeHtml(p.name)}</span><span class="pp-row__sub">${sub}</span></span>
-      ${action || (value ? `<span class="pp-row__v${cls}">${value}${small ? `<small>${small}</small>` : ''}</span>` : '')}
+      ${action || (value ? `<span class="pp-row__v"><b class="v${cls}">${value}</b>${small ? `<small>${small}</small>` : ''}</span>` : '')}
     </div>`;
 }
 
@@ -248,7 +288,7 @@ export function openSupportSheet() {
   const total = sy.total;
   const body = el('<div class="stack pp-apoio"></div>');
   if (!total) {
-    body.appendChild(el(`<p class="card__b">Em ${year} ainda não registaste apoio. Ao todo, já deste <b>${formatKz(supportTx().reduce((s, t) => s + t.amount, 0))}</b>.</p>`));
+    body.appendChild(el(`<p class="card__b">Em ${year} ainda não registaste apoio. Ao todo, já deste <b class="v">${formatKz(supportTx().reduce((s, t) => s + t.amount, 0))}</b>.</p>`));
     openSheet(`Apoio em ${year}`, body);
     return;
   }
@@ -258,7 +298,7 @@ export function openSupportSheet() {
   const peakTxt = byMonth.filter((v) => v > 0).length > 1
     ? `${cap(monthYear(`${year}-${String(peak + 1).padStart(2, '0')}-01`).split(' de ')[0])} foi o mês com mais apoio.`
     : '';
-  body.appendChild(el(`<div>${ask('Quanto apoias por mês?', `Em média ${formatKz(Math.round(total / nowM))}.`, peakTxt)}</div>`));
+  body.appendChild(el(`<div>${ask('Quanto apoias por mês?', `Em média <span class="v">${formatKz(Math.round(total / nowM))}</span>.`, peakTxt)}</div>`));
   const rows = byMonth.map((v, i) => ({
     label: MONTHS_1[i], value: v, current: i === nowM - 1,
     tip: `${monthShortLabel(`${year}-${String(i + 1).padStart(2, '0')}`)}: ${formatKz(v)}`
@@ -270,11 +310,11 @@ export function openSupportSheet() {
     body.appendChild(el(`
       <div class="pp-top">
         <p class="card__q">Quem mais apoiaste</p>
-        ${sy.unknown > 0 && sy.known > 0 ? `<p class="card__b">${formatKz(sy.known)} a pessoas que conheces e ${formatKz(sy.unknown)} a quem não conheces.</p>` : ''}
+        ${sy.unknown > 0 && sy.known > 0 ? `<p class="card__b"><span class="v">${formatKz(sy.known)}</span> a pessoas que conheces e <span class="v">${formatKz(sy.unknown)}</span> a quem não conheces.</p>` : ''}
         ${top.map((t) => `
-          <div class="flow__row">
-            <div class="flow__top"><span>${escapeHtml(t.name)}</span><b>${formatKz(t.value)} <small>${pctLabel((t.value / total) * 100)}</small></b></div>
-            <div class="flow__bar"><i class="flow__fill ${t.other ? 'flow__fill--out' : 'pp-fill--sup'}" style="width:${Math.max(1.5, (t.value / max) * 100)}%"></i></div>
+          <div class="pp-top__r">
+            <div class="pp-top__h"><span>${escapeHtml(t.name)}</span><b><span class="v">${formatKz(t.value)}</span> <small>${pctLabel((t.value / total) * 100)}</small></b></div>
+            <div class="bar"><i style="--w:${Math.max(1.5, (t.value / max) * 100).toFixed(1)}%;--tc:${t.other ? 'var(--text-3)' : 'var(--sup)'}"></i></div>
           </div>`).join('')}
       </div>`));
   }
@@ -293,48 +333,62 @@ function renderPerson(main, p) {
   const wrap = el('<div class="stack"></div>');
   main.appendChild(wrap);
 
-  const relation = [p.relation ? escapeHtml(cap(p.relation)) : '', since ? `contas juntas desde ${monthYear(since)}` : ''].filter(Boolean).join(' · ');
+  // Quem é: a foto (ou as iniciais na cor da pessoa), a relação e desde quando.
+  const sinceTxt = since ? `contas juntas desde ${monthYear(since).replace(` de ${currentYear()}`, '')}` : 'ainda sem movimentos';
   wrap.appendChild(el(`
     <section class="pp-hero">
-      ${personAvatarHtml(p, 'avatar--lg')}
-      ${relation ? `<p class="pp-hero__rel">${cap(relation)}</p>` : ''}
+      ${personAvatarHtml(p, 'avatar--md')}
+      <div class="pp-hero__txt">
+        <b>${p.relation ? escapeHtml(cap(p.relation)) : cap(sinceTxt)}</b>
+        ${p.relation ? `<span>${sinceTxt}</span>` : ''}
+      </div>
     </section>`));
 
-  // Os dois números: o kilape e o apoio.
+  // Os dois números: o kilape (cheio quando é a teu favor) e o apoio (violeta quando há).
   const lentOpen = loans.reduce((s, l) => s + l.amount, 0);
   const settled = settledSince(p.id);
   const hasKilapes = entriesFor(p.id).length > 0;
+  const tile = (cls, style, label, value, sub, muted = false) => `
+    <div class="tile ${cls}"${style ? ` style="${style}"` : ''}>
+      <span class="tile__label">${label}</span>
+      <b class="tile__value${muted ? ' pp-muted' : ''}">${value}</b>
+      <span class="tile__sub">${sub}</span>
+    </div>`;
   const left = bal !== 0
-    ? `<span class="pp-tile__l">${owes ? 'Deve-te' : 'Deves-lhe'}</span><b class="pp-tile__v${owes ? ' t-pos' : ''}">${formatKz(Math.abs(bal))}</b>
-       <span class="pp-tile__s">${lentOpen > Math.abs(bal) ? `de ${formatKz(lentOpen)} ${owes ? 'emprestados' : 'que pediste'}` : owes ? 'emprestados' : 'que pediste'}</span>`
+    ? tile(owes ? 'tile--in' : 'tile--plain', '', owes ? 'Deve-te' : 'Deves-lhe', `<span class="v">${formatKzShort(Math.abs(bal)).replace('Kz ', '')}</span>`,
+      lentOpen > Math.abs(bal) ? `de <span class="v">${compact(lentOpen)}</span> ${owes ? 'emprestados' : 'que pediste'}` : owes ? 'emprestados' : 'que pediste')
     : hasKilapes
-      ? `<span class="pp-tile__l">Kilapes</span><b class="pp-tile__v">Quites</b><span class="pp-tile__s">${settled ? `desde ${shortDate(settled)}` : 'Nada em aberto'}</span>`
-      : `<span class="pp-tile__l">Kilapes</span><b class="pp-tile__v pp-tile__v--muted">Nenhum</b><span class="pp-tile__s">nada emprestado</span>`;
+      ? tile('tile--plain', '', 'Kilapes', 'Quites', settled ? `desde ${shortDate(settled)}` : 'nada em aberto')
+      : tile('tile--plain', '', 'Kilapes', 'Nenhum', 'nada emprestado', true);
+  const heart = `<span class="pp-heart">${iconHeart}</span>`;
   const right = sup.total
-    ? `<span class="pp-tile__l"><span class="pp-heart">${iconHeart}</span>Apoiaste</span><b class="pp-tile__v">${formatKz(sup.year || sup.total)}</b>
-       <span class="pp-tile__s">${sup.year ? `em ${currentYear()} · ${plural(sup.yearCount, 'vez', 'vezes')}` : 'ao todo'}</span>`
-    : `<span class="pp-tile__l"><span class="pp-heart">${iconHeart}</span>Apoiaste</span><b class="pp-tile__v pp-tile__v--muted">Nada</b><span class="pp-tile__s">ainda</span>`;
-  wrap.appendChild(el(`<div class="grid-2 pp-tiles"><div class="card pp-tile">${left}</div><div class="card pp-tile">${right}</div></div>`));
+    ? tile('pp-tile--sup', '--tc:var(--sup)', `${heart}Apoiaste`, `<span class="v">${formatKzShort(sup.year || sup.total).replace('Kz ', '')}</span>`,
+      sup.year ? `em ${currentYear()} · ${plural(sup.yearCount, 'vez', 'vezes')}` : 'ao todo')
+    : tile('tile--plain', '', `${heart}Apoiaste`, 'Nada', `em ${currentYear()}`, true);
+  wrap.appendChild(el(`<div class="tiles pp-tiles">${left}${right}</div>`));
 
   if (loans.length) wrap.appendChild(el(onTimeHtml(loans)));
 
-  // Tudo o que se faz com a pessoa começa aqui: acertar (se há saldo), três ações fixas e uma conforme o momento.
+  // Tudo o que se faz com a pessoa começa aqui: acertar (se há saldo), registar (o resto escolhe-se na folha:
+  // Emprestei / Pedi / Apoiei), apoiar e uma conforme o momento. No máximo quatro.
   const reg = (kind) => `data-action="pp-register" data-kind="${kind}" data-person-id="${p.id}"`;
-  const hasEntries = entriesFor(p.id).length > 0;
   const phone = (p.phone || '').replace(/[^\d+]/g, '');
   const btn = (a, ic, l, c = '') => `<button type="button" class="pp-act" ${a}><span class="pp-act__ic${c}">${ic}</span>${l}</button>`;
   const fourth = owes ? btn(`data-action="pp-remind" data-id="${p.id}"`, iconMessage, 'Lembrar')
-    : hasEntries ? btn(`data-action="pp-statement" data-id="${p.id}"`, iconDoc, 'Extrato')
+    : hasKilapes ? btn(`data-action="pp-statement" data-id="${p.id}"`, iconDoc, 'Extrato')
       : phone ? `<a class="pp-act" href="tel:${phone}"><span class="pp-act__ic">${iconPhone}</span>Ligar</a>` : '';
-  const settle = bal !== 0 ? btn(`data-action="pp-settle" data-id="${p.id}"`, owes ? iconArrowIn : iconArrowOut, owes ? 'Recebi' : 'Paguei', ' pp-act__ic--main') : '';
-  wrap.appendChild(el(`<div class="pp-acts">${settle}${btn(reg('lend'), iconArrowOut, 'Emprestar')}${btn(reg('borrow'), iconArrowIn, 'Pedir')}${btn(reg('support'), iconHeart, 'Apoiar', ' pp-act__ic--sup')}${fourth}</div>`));
+  const settle = bal !== 0 ? btn(`data-action="pp-settle" data-id="${p.id}"`, owes ? iconArrowIn : iconArrowOut, owes ? 'Recebi' : 'Paguei', owes ? ' pp-act__ic--in' : ' pp-act__ic--main') : '';
+  const loanBtns = bal > 0 ? btn(reg('lend'), iconArrowOut, 'Emprestar')
+    : bal < 0 ? btn(reg('borrow'), iconArrowIn, 'Pedir')
+      : btn(reg('lend'), iconArrowOut, 'Emprestar') + btn(reg('borrow'), iconArrowIn, 'Pedir');
+  wrap.appendChild(el(`<div class="pp-acts">${settle}${loanBtns}${btn(reg('support'), iconHeart, 'Apoiar', ' pp-act__ic--sup')}${fourth}</div>`));
 
   wrap.appendChild(timelineCard(p, bal));
 
   const stats = statsHtml(p, sup);
   if (stats) wrap.appendChild(el(stats));
 
-  if (p.note) wrap.appendChild(el(`<div class="menu-list"><div class="kp-note">${escapeHtml(p.note)}</div></div>`));
+  if (p.note) wrap.appendChild(el(`<section class="card pp-note-card" aria-label="Nota"><p class="card__q">Nota</p><p class="pp-note-card__t">${escapeHtml(p.note)}</p></section>`));
 }
 
 /** O menu dos 3 pontos no topo da página da pessoa: editar o contacto, enviar o extrato e apagar. */
@@ -350,8 +404,9 @@ export function openPersonMenu(personId) {
       ${hasEntries ? `<button type="button" class="menu-row" data-action="pp-statement" data-id="${p.id}" data-close-sheet>
         <span class="menu-row__label">Enviar extrato<span>Tudo o que houve entre vocês, para partilhar</span></span>${iconChevronRight}
       </button>` : ''}
-      <button type="button" class="menu-row" data-action="delete-person" data-id="${p.id}" data-close-sheet>
-        <span class="menu-row__label t-neg">Apagar ${escapeHtml(shortName(p.name))}</span>
+      <button type="button" class="menu-row danger" data-action="delete-person" data-id="${p.id}" data-close-sheet>
+        <span class="menu-row__icon" aria-hidden="true">${iconTrash}</span>
+        <span class="menu-row__label">Apagar ${escapeHtml(shortName(p.name))}<span>Pede confirmação</span></span>
       </button>
     </div>`);
   openSheet(escapeHtml(p.name), body);
@@ -359,8 +414,8 @@ export function openPersonMenu(personId) {
 
 /* ----------------------- Vai a tempo? ----------------------- */
 const BADGE = {
-  ok: ['pp-badge pp-badge--ok', iconCheck], warn: ['pp-badge pp-badge--warn', iconAlert],
-  bad: ['pp-badge pp-badge--bad', iconOver], none: ['pp-badge pp-badge--none', '']
+  ok: ['badge', iconCheck], warn: ['badge badge--warn', iconAlert],
+  bad: ['badge badge--bad', iconOver], none: ['badge', '']
 };
 function badgeHtml(kind, text) {
   const [cls, ic] = BADGE[kind];
@@ -370,33 +425,35 @@ function badgeHtml(kind, text) {
 function loanStatus(l) {
   if (l.plan) {
     const p = l.plan;
-    if (l.status === 'late') return badgeHtml('bad', 'Atrasada');
-    if (p.covered > p.dueCount) return badgeHtml('ok', 'Sim, até adiantada');
-    return badgeHtml('ok', 'Sim, a tempo');
+    if (l.status === 'late') return badgeHtml('bad', 'atrasada');
+    if (p.covered > p.dueCount) return badgeHtml('ok', 'sim, até adiantada');
+    return badgeHtml('ok', 'sim, a tempo');
   }
-  if (l.status === 'late') return badgeHtml('bad', 'Atrasado');
-  if (l.status === 'soon') return badgeHtml('warn', l.days === 0 ? 'Vence hoje' : 'Perto do prazo');
-  if (l.status === 'ok') return badgeHtml('ok', 'Sim, até agora');
-  return badgeHtml('none', 'Sem prazo');
+  if (l.status === 'late') return badgeHtml('bad', 'atrasado');
+  if (l.status === 'soon') return badgeHtml('warn', l.days === 0 ? 'vence hoje' : 'perto do prazo');
+  if (l.status === 'ok') return badgeHtml('ok', 'sim, até agora');
+  return badgeHtml('none', 'sem prazo');
 }
 
 function loanBodyHtml(l) {
   const mine = l.entry.kind === 'lend';
   const late = l.status === 'late' ? ` ${mine ? 'Devia ter pago' : 'Devias ter pago'} há ${plural(-l.days, 'dia', 'dias')}.` : '';
+  const kz = (v) => `<b class="v">${formatKz(v)}</b>`;
   if (l.plan) {
     const p = l.plan;
     const blocks = p.n <= 24
       ? `<div class="pp-blocks" role="img" aria-label="${p.n} prestações: ${p.covered} pagas" style="grid-template-columns:repeat(${p.n},minmax(0,1fr))">${Array.from({ length: p.n }, (_, i) => `<i class="${i < p.covered ? 'on' : i === p.covered ? (l.status === 'late' ? 'next late' : 'next') : ''}"></i>`).join('')}</div>`
-      : `<div class="flow__bar"><i class="flow__fill flow__fill--in" style="width:${(p.covered / p.n) * 100}%"></i></div>`;
+      : `<div class="bar"><i style="--w:${((p.covered / p.n) * 100).toFixed(1)}%;--tc:var(--pos)"></i></div>`;
     return `${blocks}
-      <p class="pp-sum__txt"><b>${p.covered} de ${p.n} prestações</b> de ${formatKz(p.amount)}, ${planRhythm(l.entry.plan)}. ${l.nextDate ? `A próxima é <b>${longDate(l.nextDate)}</b>; a última, ${shortDate(p.last)}.` : ''}${late}</p>`;
+      <p class="pp-sum__txt"><b>${p.covered} de ${p.n} prestações</b> de ${kz(p.amount)}, ${planRhythm(l.entry.plan)}. ${l.nextDate ? `A próxima é <b>${longDate(l.nextDate)}</b>; a última, ${shortDate(p.last)}.` : ''}${late}</p>`;
   }
-  const paid = l.paid > 0
-    ? `<div class="flow__bar"><i class="flow__fill flow__fill--in" style="width:${(l.paid / l.amount) * 100}%"></i></div>` : '';
-  if (!l.entry.due) {
-    return `${paid}<p class="pp-sum__txt"><b>${formatKz(l.remaining)}</b> sem prazo combinado.${l.paid > 0 ? ` Já ${mine ? 'pagou' : 'pagaste'} ${formatKz(l.paid)} de ${formatKz(l.amount)}.` : ''}</p>`;
-  }
-  return `${paid}<p class="pp-sum__txt"><b>${formatKz(l.remaining)}</b> para devolver até <b>${longDate(l.entry.due)}</b>.${l.paid > 0 ? ` Já ${mine ? 'pagou' : 'pagaste'} ${formatKz(l.paid)} de ${formatKz(l.amount)}.` : ''}${late}</p>`;
+  // A barra: o que já foi pago; num atraso sem nada pago, o prazo que já passou (vermelho, com a palavra no selo).
+  const bar = l.paid > 0
+    ? `<div class="bar"><i style="--w:${((l.paid / l.amount) * 100).toFixed(1)}%;--tc:var(--pos)"></i></div>`
+    : l.status === 'late' ? '<div class="bar"><i style="--w:100%;--tc:var(--neg)"></i></div>' : '';
+  const paid = l.paid > 0 ? ` Já ${mine ? 'pagou' : 'pagaste'} ${kz(l.paid)} de ${kz(l.amount)}.` : '';
+  if (!l.entry.due) return `<p class="pp-sum__txt">${kz(l.remaining)} sem prazo combinado.${paid}</p>${bar}`;
+  return `<p class="pp-sum__txt">${kz(l.remaining)} para devolver até <b>${longDate(l.entry.due)}</b>.${paid}${late}</p>${bar}`;
 }
 
 function onTimeHtml(loans) {
@@ -404,12 +461,12 @@ function onTimeHtml(loans) {
   const multi = loans.length > 1;
   return `
     <section class="card pp-ontime" aria-label="Prazos">
-      <div class="card-head"><h2>${mine ? 'Vai a tempo?' : 'Vais a tempo?'}</h2>${multi ? '' : loanStatus(loans[0])}</div>
+      <div class="card-head pp-head"><h2>${mine ? 'Vai a tempo?' : 'Vais a tempo?'}</h2>${multi ? '' : loanStatus(loans[0])}</div>
       ${loans.map((l) => `
         <div class="pp-loan">
-          ${multi ? `<div class="pp-loan__head"><span>${l.entry.kind === 'lend' ? 'Emprestaste' : 'Pediste'} ${formatKz(l.amount)} · ${shortDate(l.entry.date)}${l.entry.note ? ` · ${escapeHtml(l.entry.note)}` : ''}</span>${loanStatus(l)}</div>` : ''}
+          ${multi ? `<div class="pp-loan__head"><span>${l.entry.kind === 'lend' ? 'Emprestaste' : 'Pediste'} <span class="v">${formatKz(l.amount)}</span> · ${shortDate(l.entry.date)}${l.entry.note ? ` · ${escapeHtml(l.entry.note)}` : ''}</span>${loanStatus(l)}</div>` : ''}
           ${loanBodyHtml(l)}
-          <button type="button" class="pp-link" data-action="loan-terms" data-id="${l.id}">${l.entry.due || l.entry.plan ? 'Mudar o prazo' : 'Combinar prazo'}</button>
+          <button type="button" class="link-more pp-terms" data-action="loan-terms" data-id="${l.id}">${l.entry.due || l.entry.plan ? 'Mudar o prazo' : 'Combinar prazo'}${iconChevronRight}</button>
         </div>`).join('')}
     </section>`;
 }
@@ -418,7 +475,7 @@ function onTimeHtml(loans) {
 const VISIBLE = 6;
 function timelineCard(p, bal) {
   const items = personTimeline(p.id);
-  const card = el(`<section class="card pp-chat-card" aria-label="Histórico"><div class="card-head"><h2>O que aconteceu entre vocês?</h2></div><div class="pp-chat"></div></section>`);
+  const card = el(`<section class="card pp-chat-card" aria-label="Histórico"><div class="card-head pp-head"><h2>O que aconteceu entre vocês?</h2></div><div class="pp-chat"></div></section>`);
   const list = qs('.pp-chat', card);
   if (!items.length) {
     list.appendChild(el(`<p class="t-foot">Ainda nada com ${escapeHtml(shortName(p.name))}.</p>`));
@@ -433,21 +490,21 @@ function timelineCard(p, bal) {
       list.appendChild(el(`<p class="pp-chat__mid">${iconMessage}Lembraste no WhatsApp · ${shortDate(it.date)}</p>`));
       return;
     }
+    // Cor com sentido: o que emprestaste (a teu favor) na cor das entradas, o apoio em violeta; o resto neutro.
     const sup = it.type === 'support' || it.kind === 'forgive';
     const cls = sup ? 'pp-b--sup' : it.side === 'me' && it.kind === 'lend' ? 'pp-b--mine' : '';
     const action = it.type === 'support' ? `data-action="open-tx-sheet" data-id="${it.id}"` : `data-action="edit-kilape-entry" data-id="${it.id}"`;
     list.appendChild(el(`
       <button type="button" class="pp-b ${it.side === 'me' ? 'pp-b--me' : 'pp-b--them'} ${cls}" ${action}>
         <small class="pp-b__t">${sup ? iconHeart : ''}${escapeHtml(it.title)}</small>
-        <b>${formatKz(it.amount)}</b>
-        ${it.text ? `<small>${escapeHtml(it.text)}</small>` : ''}
-        <em>${shortDate(it.date)}</em>
+        <b class="v">${formatKz(it.amount)}</b>
+        <small>${it.text ? `${escapeHtml(it.text)} · ` : ''}${shortDate(it.date)}</small>
       </button>`));
     if (it.settledAfter && i < shown.length - 1) list.appendChild(el(`<div class="kp-mark">${iconCheck}Ficaram quites · ${shortDate(it.date)}</div>`));
   });
   // O ponto de situação só faz sentido quando há kilapes (o apoio não se devolve).
   if (items.some((it) => it.type === 'entry')) {
-    const now = bal > 0 ? `<span class="t-pos">falta ${formatKz(bal)}</span>` : bal < 0 ? `deves ${formatKz(-bal)}` : 'quites';
+    const now = bal > 0 ? `<span class="t-pos">falta <span class="v">${compact(bal)}</span></span>` : bal < 0 ? `deves <span class="v">${compact(-bal)}</span>` : 'quites';
     list.appendChild(el(`<div class="pp-chat__now">Agora · ${now}</div>`));
   }
   return card;
@@ -457,18 +514,19 @@ function timelineCard(p, bal) {
 function statsHtml(p, sup) {
   const s = personStats(p.id);
   if (!s) return '';
-  const stat = (l, v, sub) => `<div class="pp-stat"><span>${l}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
-  const cells = [
-    stat('Emprestaste ao todo', formatKz(s.lent), `${plural(s.count, 'vez', 'vezes')} desde ${s.since}`),
-    stat('Já devolveu', formatKz(s.back), s.late ? `${plural(s.late, 'kilape atrasado', 'kilapes atrasados')}` : s.open > 0 ? `falta ${formatKz(s.open)}` : 'tudo'),
-    s.avgDays !== null ? stat('Costuma acertar em', plural(s.avgDays, 'dia', 'dias'), s.avgAgreed !== null ? `combinaram ${s.avgAgreed}` : '') : '',
-    s.due ? stat('Prazos cumpridos', `${s.onTime} de ${s.due}`, s.due - s.onTime ? `${s.due - s.onTime} com atraso` : 'todos a tempo') : ''
+  const row = (l, v, sub) => `<div class="pp-kv"><span>${l}${sub ? `<small>${sub}</small>` : ''}</span><b>${v}</b></div>`;
+  const kz = (v) => `<span class="v">${formatNum(v)}</span>`;
+  const rows = [
+    row('Emprestaste ao todo', kz(s.lent), `${plural(s.count, 'vez', 'vezes')} desde ${s.since}`),
+    row('Já devolveu', kz(s.back), s.late ? `${plural(s.late, 'kilape atrasado', 'kilapes atrasados')}` : s.open > 0 ? `falta <span class="v">${formatKz(s.open)}</span>` : 'tudo'),
+    s.avgDays !== null ? row('Costuma acertar em', plural(s.avgDays, 'dia', 'dias'), s.avgAgreed !== null ? `combinaram ${s.avgAgreed}` : '') : '',
+    s.due ? row('Prazos cumpridos', `${s.onTime} de ${s.due}`, s.due - s.onTime ? `${s.due - s.onTime} com atraso` : 'todos a tempo') : '',
+    sup.total ? row(`<span class="pp-heart">${iconHeart}</span>Apoiaste ao todo`, kz(sup.total), '') : ''
   ].filter(Boolean);
   return `
     <section class="card pp-stats-card" aria-label="Como costuma correr">
-      <div class="card-head"><h2>Como costuma correr?</h2></div>
-      <div class="pp-stats">${cells.join('')}</div>
-      ${sup.total ? `<div class="pp-stat pp-stat--row"><span class="pp-heart">${iconHeart}</span><span>Apoiaste ao todo</span><b>${formatKz(sup.total)}</b></div>` : ''}
+      <div class="card-head pp-head"><h2>Como costuma correr?</h2></div>
+      <div class="pp-kvs">${rows.join('')}</div>
       <p class="t-foot">São só factos do vosso histórico, para te ajudar a decidir. Ninguém recebe nota.</p>
     </section>`;
 }
@@ -689,8 +747,8 @@ export function openRegisterSheet(opts = {}) {
   const setKind = (k) => {
     kind = k;
     const sup = k === 'support';
-    qsa('#ppKind button', form).forEach((b) => { b.className = b.dataset.kind === k ? `active ${k === 'lend' ? 'income' : k === 'support' ? 'sup' : 'expense'}` : ''; });
-    qs('.amount-field', form).classList.toggle('income', k === 'lend');
+    qsa('#ppKind button', form).forEach((b) => { b.className = b.dataset.kind === k ? `active${k === 'support' ? ' sup' : ''}` : ''; });
+    qs('.amount-field', form).classList.remove('income'); // emprestar não é uma entrada: o valor fica neutro
     qs('.amount-field', form).classList.toggle('sup', sup);
     qs('#ppHint', form).textContent = KIND_COPY[k].hint;
     qs('#ppAccLabel', form).textContent = KIND_COPY[k].acc;
@@ -765,7 +823,7 @@ export function openRegisterSheet(opts = {}) {
     showToast(kind === 'support' ? 'Apoio registado' : 'Kilape registado');
   });
 
-  openSheet(`Com ${name}`, body);
+  openSheet(`<span class="pp-sheet-title">${personAvatarHtml(person, 'avatar--sm')}<span>Com ${escapeHtml(name)}</span></span>`, body);
   setTimeout(() => form.amount.focus(), 320);
 }
 
@@ -791,12 +849,12 @@ export function openSettleSheet(personId, side = '') {
 
   const body = el(`
     <form class="stack" id="ppSettle">
-      <p class="pp-settle__owe">${owes ? `Deve-te <b>${formatKz(total)}</b>` : `Deves <b>${formatKz(total)}</b>`}</p>
+      <div class="pp-owe">${personAvatarHtml(p, 'avatar--sm')}<span>${owes ? 'Deve-te' : 'Deves'}</span><b class="v">${formatNum(total)}</b></div>
       <div class="amount-field${owes ? ' income' : ''}"><span class="cur">Kz</span><input type="number" inputmode="decimal" step="0.01" min="0" name="amount" value="${start}" required aria-label="Valor em kwanzas"></div>
-      <div class="chip-group center-row" id="ppQuick">
-        ${inst ? `<button type="button" class="chip" data-v="${inst}">Prestação <small>${formatKz(inst).replace('Kz ', '')}</small></button>` : ''}
-        ${now ? `<button type="button" class="chip" data-v="${now}">O que vence <small>${formatNum(now)}</small></button>` : ''}
-        <button type="button" class="chip" data-v="${total}">Tudo <small>${formatKz(total).replace('Kz ', '')}</small></button>
+      <div class="chip-group" id="ppQuick">
+        ${inst ? `<button type="button" class="chip" data-v="${inst}">Prestação <small class="v">${formatKz(inst).replace('Kz ', '')}</small></button>` : ''}
+        ${now ? `<button type="button" class="chip" data-v="${now}">O que vence <small class="v">${formatNum(now)}</small></button>` : ''}
+        <button type="button" class="chip" data-v="${total}">Tudo <small class="v">${formatKz(total).replace('Kz ', '')}</small></button>
         <button type="button" class="chip" data-v="">Outro</button>
       </div>
       ${STATE.accounts.length ? `
@@ -807,7 +865,7 @@ export function openSettleSheet(personId, side = '') {
       ${dateFieldHtml(todayISO())}
       <p class="pp-note pp-note--pos" id="ppResult"></p>
       <div class="sheet-actions"><button type="submit" class="btn btn-accent btn-block">${owes ? 'Registar recebimento' : 'Registar pagamento'}</button>
-      ${owes ? `<div class="pp-forgive"><span>Não vai conseguir pagar o resto?</span><button type="button" class="pp-forgive__btn" data-action="pp-forgive" data-id="${p.id}">${iconHeart}Perdoar</button></div>` : ''}</div>
+      ${owes ? `<p class="pp-forgive">Não vai conseguir pagar o resto? <button type="button" class="pp-forgive__btn" data-action="pp-forgive" data-id="${p.id}">Perdoar</button></p>` : ''}</div>
     </form>`);
   const form = body;
   fitAmountInput(form.amount);
@@ -1026,7 +1084,6 @@ export function openEntrySheet(entryId) {
       <div class="field"><label>Nota <span class="opt">(opcional)</span></label><input class="input" type="text" name="note" maxlength="60" value="${escapeHtml(k.note || '')}"></div>
       <div class="sheet-actions">
         <button type="submit" class="btn btn-accent btn-block">Guardar</button>
-        <button type="button" class="btn btn-danger btn-block" id="ppEntryDel">Apagar</button>
       </div>
     </form>`);
   const form = body;
@@ -1048,14 +1105,24 @@ export function openEntrySheet(entryId) {
     await DB.batch(ops);
     await done('Movimento atualizado');
   });
-  onTap(qs('#ppEntryDel', form), async () => {
-    const hit = linkedTx ? [] : reconciledHits([{ accountId: k.accountId, date: k.date }]);
-    const detail = (k.kind === 'forgive' ? 'O apoio ligado também sai, e a pessoa volta a dever este valor.' : 'Não dá para desfazer.') + reconciledNote(hit);
-    if (!(await askConfirm(`Apagar “${ENTRY_LABEL[k.kind]} ${formatKz(k.amount)}”?`, 'Apagar', true, detail))) return;
-    await DB.batch([...uncheckOps(hit), ['delete', 'kilapes', k.id], ...(linkedTx ? [['delete', 'transactions', linkedTx.id]] : [])]);
-    await done('Movimento apagado');
-  });
-  openSheet('Um movimento', body);
+  // Apagar fica escondido no ⋮ (e ainda pede para manter o dedo no botão).
+  openSheet('Um movimento', body, { head: moreHeadHtml() });
+  wireMoreMenu(moreItemHtml(iconTrash, 'Apagar este movimento', `data-action="delete-kilape-entry" data-id="${k.id}"`));
+}
+
+/** Apagar um lançamento de kilape (vem do ⋮ da folha "Um movimento"): pede confirmação a manter premido. */
+export async function deleteKilapeEntry(entryId) {
+  const k = STATE.kilapes.find((x) => x.id === entryId);
+  if (!k) return;
+  const linkedTx = k.txId ? STATE.transactions.find((t) => t.id === k.txId) : null;
+  const hit = linkedTx ? [] : reconciledHits([{ accountId: k.accountId, date: k.date }]);
+  const detail = (k.kind === 'forgive' ? 'O apoio ligado também sai, e a pessoa volta a dever este valor.' : 'Não dá para desfazer.') + reconciledNote(hit);
+  if (!(await askConfirm(`Apagar “${ENTRY_LABEL[k.kind]} ${formatKz(k.amount)}”?`, 'Apagar', true, detail))) return;
+  await DB.batch([...uncheckOps(hit), ['delete', 'kilapes', k.id], ...(linkedTx ? [['delete', 'transactions', linkedTx.id]] : [])]);
+  await loadState();
+  closeSheet();
+  render();
+  showToast('Movimento apagado');
 }
 
 /** Prazo de um empréstimo (de uma vez, em prestações ou sem prazo). */

@@ -10,6 +10,7 @@ import { render } from './router.js';
 import { saving } from './ui/form.js';
 import { askConfirm, askTypedConfirm, closeSheet } from './ui/sheet.js';
 import { startOnboarding } from './views/onboarding.js';
+import { wipeAsk } from './views/nav.js';
 import { showToast } from './ui/toast.js';
 
 const DAY = 864e5;
@@ -179,9 +180,9 @@ export async function importDataFromFile(file) {
 
 /* ----------------------- Apagar tudo ----------------------- */
 export async function wipeAllData() {
-  const copy = backupLabel();
-  const detail = `Movimentos, contas, metas, pessoas… <b>tudo sai deste telemóvel, para sempre</b>. Não há como voltar atrás. ${copy === 'nunca' ? 'Ainda <b>não fizeste nenhuma cópia de segurança</b>.' : `A tua última cópia foi ${copy}.`}`;
-  const sure = await askTypedConfirm('Apagar todos os dados?', 'APAGAR', 'Apagar tudo', detail, { label: 'Fazer uma cópia de segurança primeiro', run: exportData });
+  // O texto (o que sai, há quanto tempo foi a cópia) é dos Ajustes: views/nav.js.
+  const { detail, extra } = wipeAsk();
+  const sure = await askTypedConfirm('Apagar todos os dados?', 'APAGAR TUDO', 'Apagar', detail, { ...extra, run: exportData }, 'Manter os meus dados');
   if (!sure) return;
   await DB.clearAll();
   await reloadAll();

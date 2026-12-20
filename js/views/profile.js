@@ -1,5 +1,6 @@
 /* =========================================================
-   views/profile.js — Folha de edição do perfil do utilizador.
+   views/profile.js — O teu nome e a foto (Ajustes › perfil): a foto ao centro, o nome por baixo.
+   O nome aparece no Início ("Olá, …") e no bloqueio; nada sai deste telemóvel.
    ========================================================= */
 
 import { el, escapeHtml, qs } from '../core/dom.js';
@@ -14,13 +15,14 @@ export function openProfileSheet() {
   const profile = STATE.profile || {};
 
   const body = el(`
-    <form class="stack" id="profileForm">
+    <form class="stack aj-profile-form" id="profileForm">
       ${photoPickerHtml(profile.photo, profile.name)}
       <div class="field">
-        <label>O teu nome</label>
-        <input class="input" type="text" name="name" value="${profile.name ? escapeHtml(profile.name) : ''}" placeholder="Como te chamas?" autofocus>
+        <label for="profileName">O teu nome</label>
+        <input class="input" id="profileName" type="text" name="name" autocomplete="given-name" value="${profile.name ? escapeHtml(profile.name) : ''}" placeholder="Como te chamas?" autofocus>
       </div>
-      <button type="submit" class="btn btn-accent btn-block">Guardar</button>
+      <p class="t-foot">Aparece no Início e quando o app está bloqueado. Fica só neste telemóvel.</p>
+      <div class="sheet-actions"><button type="submit" class="btn btn-accent btn-block">Guardar</button></div>
     </form>
   `);
 
@@ -37,5 +39,5 @@ export function openProfileSheet() {
     showToast('Perfil atualizado');
   });
 
-  openSheet('O teu perfil', body);
+  openSheet('O teu nome e a foto', body);
 }

@@ -4,7 +4,7 @@
 
 import { catIconSvg } from './cat-icons.js';
 import { COLOR_KEYS } from './colors.js';
-import { iconHome, iconPlan, iconSwap, iconUsers } from './icons.js';
+import { iconHome, iconSwap, iconUsers } from './icons.js';
 
 /* ----------------------- Constantes ----------------------- */
 /* A lista aprovada (Visão e requisitos, 19 dez 2026): categorias de despesa com as suas subcategorias, opcionais e
@@ -62,13 +62,13 @@ export const THEME_STORAGE_KEY = 'nubolso-theme';
 export const THEME_LABELS = { light: 'Claro', dark: 'Escuro', system: 'Automático' };
 
 /*
- * A barra inferior segue os pilares do dinheiro. Movimentos e Plano têm dois níveis cada,
- * escolhidos no topo do ecrã (`subs` dá o nome de cada nível, pela ordem de `tabs`).
+ * A barra inferior: quatro separadores (redesenho de 20 dez 2026). Movimentos, o que mais se usa, tem três
+ * níveis escolhidos no topo do ecrã (`subs` dá o nome de cada nível, pela ordem de `tabs`). O antigo Plano
+ * saiu: o orçamento é o limite de cada categoria e as recorrentes são o 3.º nível de Movimentos.
  */
 export const NAV_ITEMS = [
   { id: 'dashboard', label: 'Início', icon: iconHome, tabs: ['dashboard'] },
-  { id: 'movimentos', label: 'Movimentos', icon: iconSwap, tabs: ['transacoes', 'analises'], subs: ['Lista', 'Análises'] },
-  { id: 'plano', label: 'Plano', icon: iconPlan, tabs: ['orcamento', 'recorrentes'], subs: ['Orçamento', 'Recorrentes'] },
+  { id: 'movimentos', label: 'Movimentos', icon: iconSwap, tabs: ['transacoes', 'analises', 'recorrentes'], subs: ['Lista', 'Análises', 'Recorrentes'] },
   { id: 'futuro', label: 'Futuro', icon: catIconSvg('sprout'), tabs: ['futuro'] },
   { id: 'pessoas', label: 'Pessoas', icon: iconUsers, tabs: ['pessoas'] }
 ];
@@ -76,13 +76,16 @@ export const NAV_ITEMS = [
 /* Ecrãs fora da barra (os Ajustes, pelo avatar do Início): têm ‹ voltar ao Início. */
 export const MENU_TABS = ['ajustes'];
 
-/* Título de cada ecrã. Os dois níveis de Movimentos e de Plano partilham o título. */
+/* As páginas dentro dos Ajustes (#/ajustes/<página>), com ‹ voltar aos Ajustes. */
+export const SET_PAGES = { aparencia: 'Aparência', inicio: 'O teu Início', dados: 'Os teus dados' };
+
+/* Título de cada ecrã. Os três níveis de Movimentos partilham o título. */
 export const PAGE_META = {
   dashboard: { title: 'Início' },
   transacoes: { title: 'Movimentos' },
   analises: { title: 'Movimentos' },
-  orcamento: { title: 'Plano' },
-  recorrentes: { title: 'Plano' },
+  orcamento: { title: 'Movimentos' },
+  recorrentes: { title: 'Movimentos' },
   pessoas: { title: 'Pessoas' },
   futuro: { title: 'Futuro' },
   ajustes: { title: 'Ajustes' }

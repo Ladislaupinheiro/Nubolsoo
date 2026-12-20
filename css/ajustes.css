@@ -1,0 +1,239 @@
+/* =========================================================
+   ajustes.css — Ajustes (pelo avatar do Início) e o que se abre de lá: perfil, Personalizar
+   (Aparência, O teu Início), contas, código e bloqueio, os teus dados, e apagar com atrito.
+   Classes: aj-* (Ajustes e as suas páginas), acc-* (contas). As peças comuns vivem em app.css.
+   ========================================================= */
+
+/* ------------------------------ Ajustes ------------------------------ */
+.aj { gap: var(--s4); }
+.aj .menu-group { gap: var(--s2); }
+
+/* O perfil: avatar grande na tua cor */
+.aj-profile { min-height: 88px; padding: var(--s4); }
+.aj-profile .avatar { width: 56px; height: 56px; font-size: var(--fs-title); }
+.aj-profile .avatar:not(.avatar--photo) { background: var(--accent-fill); color: var(--ink); }
+
+/* Personalizar: o cartão cheio na tua cor, com as duas páginas lá dentro */
+.aj-custom {
+  display: flex; flex-direction: column; gap: var(--s3);
+  padding: var(--s4); border-radius: var(--r-lg);
+  background: var(--accent-fill); color: var(--ink);
+}
+.aj-custom__title { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-answer); font-weight: 800; letter-spacing: -0.01em; }
+.aj-custom__title svg { width: 21px; height: 21px; stroke-width: 2.1; }
+.aj-custom__row {
+  display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 64px;
+  padding: var(--s3); border-radius: var(--r-md);
+  background: rgba(11, 12, 16, 0.1); color: var(--ink); text-align: left;
+  transition: transform var(--t-fast) var(--ease-out), background var(--t-fast);
+}
+.aj-custom__row:active { transform: scale(0.98); background: rgba(11, 12, 16, 0.16); }
+.aj-custom__row > svg { width: 20px; height: 20px; stroke-width: 2.2; }
+.aj-custom__row > svg:last-child { width: 18px; height: 18px; stroke-width: 2.4; }
+.aj-custom__txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.aj-custom__txt b { font-size: var(--fs-body); font-weight: 800; }
+.aj-custom__txt span { font-size: var(--fs-small); font-weight: 600; color: var(--accent-olive); }
+html[data-keys] .aj-custom :focus-visible { outline-color: var(--ink); }
+
+/* As quatro cores, sobrepostas; a escolhida à frente com aro */
+.aj-dots { display: flex; }
+.aj-dots i { width: 22px; height: 22px; border-radius: 50%; background: var(--sw); box-shadow: 0 0 0 2px var(--accent-fill); }
+.aj-dots i + i { margin-left: -6px; }
+.aj-dots i.is-on { position: relative; z-index: 1; box-shadow: 0 0 0 2px var(--accent-fill), 0 0 0 3.5px var(--ink); }
+
+.aj .menu-row__meta { font-weight: 700; }
+.aj-note { padding: 0 4px; text-align: left; color: var(--text-2); line-height: 1.5; }
+
+/* ------------------------------ Aparência ------------------------------ */
+/* "Assim fica": um Início em miniatura, com a tua cor, a tua letra e o teu formato de valores */
+.aj-preview { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.aj-preview__hero {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 14px var(--s4); border-radius: 18px;
+  background: var(--accent-fill); color: var(--ink);
+}
+.aj-preview__hero > span { font-size: var(--fs-small); font-weight: 800; }
+.aj-preview__hero b { font-size: calc(var(--fs-title) + 4px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; white-space: nowrap; font-variant-numeric: normal; }
+.aj-preview__hero small { margin-right: 4px; font-size: var(--fs-small); font-weight: 700; color: var(--accent-olive); letter-spacing: 0; }
+.aj-preview__bar { display: flex; align-items: center; gap: var(--s2); }
+.aj-preview__nav {
+  flex: 1; height: 44px; border-radius: var(--r-md);
+  display: flex; align-items: center; justify-content: space-around;
+  background: var(--nav-bg); color: var(--text-2);
+}
+html[data-theme='light'] .aj-preview__nav { background: var(--surface-2); }
+.aj-preview__nav i { display: grid; place-items: center; }
+.aj-preview__nav i.is-on { color: var(--nav-on); }
+.aj-preview__nav svg { width: 20px; height: 20px; stroke-width: 2; }
+.aj-preview__fab { width: 44px; height: 44px; border-radius: 15px; display: grid; place-items: center; background: var(--accent-fill); color: var(--ink); }
+.aj-preview__fab svg { width: 22px; height: 22px; stroke-width: 2.4; }
+
+.aj-theme > button { min-height: 44px; }
+.aj-color { display: flex; flex-direction: column; gap: 14px; }
+.aj-color .card-note { margin-top: 0; }
+.aj-color .accent-swatch { min-height: 44px; }
+.aj-color .accent-swatch__dot { width: 48px; height: 48px; }
+.aj-color .accent-swatch[aria-pressed='true'] .accent-swatch__dot { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--text); }
+
+/* Valores, Letra, Esconder: uma linha cada, com a escolha à direita */
+.aj-opts { padding: 2px var(--s4); }
+.aj-opt { display: flex; align-items: center; gap: var(--s3); min-height: 64px; padding: 10px 0; }
+.aj-opt + .aj-opt { border-top: 1px solid var(--line); }
+.aj-opt > svg { width: 20px; height: 20px; stroke-width: 2.2; color: var(--text-2); }
+.aj-opt__label { flex: 1; min-width: 0; font-size: var(--fs-body); font-weight: 700; }
+.aj-mini { flex: none; padding: 3px; gap: 2px; border-radius: 12px; }
+.aj-mini > button { flex: none; min-height: 36px; padding: 0 12px; border-radius: 10px; font-size: var(--fs-small); }
+.aj-mini > button::after { inset: -4px 0; }
+
+/* ---------------------------- O teu Início ---------------------------- */
+.aj-lead { padding: 0 2px; font-size: var(--fs-body); font-weight: 600; line-height: 1.45; color: var(--text-2); }
+.aj-blocks { margin: 0; list-style: none; padding: 2px var(--s4); }
+.aj-block {
+  position: relative; display: flex; align-items: center; gap: var(--s3);
+  min-height: 64px; padding: 10px 0;
+  background: var(--surface);
+}
+.aj-block + .aj-block { border-top: 1px solid var(--line); }
+.aj-block.is-off .menu-row__icon, .aj-block.is-off .aj-block__txt { opacity: 0.55; }
+.aj-block.is-drag { z-index: 2; border-radius: var(--r-md); box-shadow: var(--shadow-pop); transition: none; }
+.aj-block__txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.aj-block__txt b { font-size: var(--fs-body); font-weight: 800; }
+.aj-block__txt span { font-size: var(--fs-small); font-weight: 600; color: var(--text-2); }
+.aj-block__always { font-size: var(--fs-small); font-weight: 700; color: var(--text-2); }
+/* A pega: arrastar com o dedo (toque ou rato) ou mover com as setas do teclado */
+.aj-grip {
+  width: 28px; height: 44px; margin-right: -6px; flex: none;
+  display: grid; place-items: center; color: var(--text-3);
+  touch-action: none; cursor: grab;
+}
+.aj-grip.is-fixed { opacity: 0.4; cursor: default; }
+.aj-grip svg { width: 20px; height: 20px; }
+.aj-block.is-drag .aj-grip { cursor: grabbing; color: var(--text); }
+/* Subir/descer: para leitores de ecrã sempre; à vista quando o teclado lá chega */
+.aj-move { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.aj-move:focus-within { position: static; width: auto; height: auto; overflow: visible; clip-path: none; display: flex; gap: 4px; }
+.aj-move button { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--text); }
+.aj-move svg { width: 20px; height: 20px; stroke-width: 2.2; }
+.aj-blocks + .btn-ghost { font-weight: 800; }
+
+/* ---------------------------- Os teus dados ---------------------------- */
+.aj-backup { display: flex; flex-direction: column; gap: 14px; }
+.aj-backup__head { display: flex; align-items: center; gap: 10px; }
+.aj-backup__head h2 { flex: 1; min-width: 0; font-size: var(--fs-body); font-weight: 800; letter-spacing: -0.01em; }
+.aj-backup .card__b { margin: 0; }
+.aj-kept { display: flex; flex-direction: column; gap: var(--s3); }
+.aj-kept__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+.aj-kept__grid p { display: flex; flex-direction: column; gap: 2px; }
+.aj-kept__grid b { font-size: var(--fs-title); font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+.aj-kept__grid span { font-size: var(--fs-small); font-weight: 600; color: var(--text-2); }
+
+/* Mais opções: fechado, lá em baixo; apagar tudo é uma linha neutra, nunca vermelha */
+.aj-more { margin-top: var(--s6); }
+.aj-more > summary {
+  display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 4px;
+  font-size: var(--fs-small); font-weight: 700; color: var(--text-2);
+  list-style: none; cursor: pointer;
+}
+.aj-more > summary::-webkit-details-marker { display: none; }
+.aj-more > summary svg { width: 18px; height: 18px; stroke-width: 2.2; transition: transform var(--t-base) var(--ease-out); }
+.aj-more[open] > summary svg { transform: rotate(180deg); }
+.aj-wipe {
+  display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 56px; margin-top: 6px;
+  padding: 0 var(--s4); border-radius: 18px;
+  box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text-2); text-align: left;
+  font-size: var(--fs-body); font-weight: 600;
+}
+.aj-wipe span { flex: 1; }
+.aj-wipe svg { width: 18px; height: 18px; stroke-width: 2; }
+.aj-wipe:active { background: var(--surface-2); }
+
+/* Apagar tudo / apagar uma conta (ui/sheet.js › askTypedConfirm): os passos em cartões */
+.aj-step { display: flex; flex-direction: column; gap: var(--s3); margin-bottom: var(--s3); padding: var(--s4); border-radius: 20px; background: var(--sheet-field); }
+.aj-step__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.aj-step__head b, .aj-step.field > label { font-size: var(--fs-body); font-weight: 800; color: var(--text); padding: 0; }
+.aj-step .btn:not(.btn-accent) { background: var(--surface-3) !important; }
+.sheet .aj-step.field input.input { background: var(--surface-3) !important; }
+html[data-theme='light'] .aj-step .btn:not(.btn-accent), html[data-theme='light'] .sheet .aj-step.field input.input { background: var(--surface) !important; }
+.aj-step .confirm__extra { margin-bottom: 0; }
+.confirm .aj-step + .stack-sm, .confirm .confirm__type + .stack-sm { margin-top: var(--s2); }
+
+/* Código e bloqueio */
+.aj-sec-state { display: flex; align-items: center; gap: var(--s3); padding: 14px var(--s4); border-radius: 20px; background: var(--sheet-field); }
+.aj-sec-state p { display: flex; flex-direction: column; gap: 2px; }
+.aj-sec-state b { font-size: var(--fs-body); font-weight: 800; }
+.aj-sec-state p span { font-size: var(--fs-small); font-weight: 600; color: var(--text-2); }
+
+/* Perfil */
+.aj-profile-form .photo-picker { padding-top: 0; }
+
+/* ------------------------------- Contas ------------------------------- */
+/* Onde está o dinheiro: o total, a barra das contas e um aviso se alguma está abaixo de zero */
+.acc-sum { padding: var(--s4); border-radius: 20px; background: var(--sheet-field); }
+.acc-sum__q { font-size: var(--fs-small); font-weight: 700; color: var(--text-2); }
+.acc-sum__total { margin: 4px 0 var(--s3); font-size: var(--fs-title); font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; white-space: nowrap; font-variant-numeric: normal; }
+.acc-sum__total small { margin-right: 4px; font-size: var(--fs-small); font-weight: 700; color: var(--text-3); letter-spacing: 0; }
+.acc-sum .segbar { background: var(--surface-3); }
+.acc-warn { display: flex; align-items: flex-start; gap: 8px; margin-top: var(--s3); font-size: var(--fs-body); font-weight: 600; line-height: 1.45; color: var(--text-2); }
+.acc-warn b { color: var(--text); font-weight: 800; }
+.acc-warn svg { width: 18px; height: 18px; flex-shrink: 0; margin-top: 2px; stroke-width: 2.4; color: var(--warn); }
+.acc-list { padding: 2px var(--s4); border-radius: 20px; background: var(--sheet-field); }
+html[data-theme='light'] .acc-list { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.acc-list .list-item .icon-btn { background: var(--surface-3); }
+.acc-sec { margin: var(--s2) 4px 0; font-size: var(--fs-small); font-weight: 700; color: var(--text-2); }
+.acc-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
+.acc-actions .btn { gap: 6px; }
+.acc-actions .btn svg { width: 18px; height: 18px; stroke-width: 2.4; }
+.acc-trf__ic { --tc: var(--surface-3); color: var(--text-2); }
+.acc-trf__ic svg { width: 16px; height: 16px; }
+
+/* Uma conta: o saldo de hoje e "Conferir" à cabeça */
+.acc-bal { display: flex; flex-direction: column; gap: 6px; padding: var(--s4); border-radius: 20px; background: var(--sheet-field); }
+.acc-bal__top { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: 28px; }
+.acc-bal__top > span:first-child { font-size: var(--fs-small); font-weight: 700; color: var(--text-2); }
+.acc-bal__ok { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-small); font-weight: 700; color: var(--text-2); }
+.acc-bal__ok svg { width: 15px; height: 15px; stroke-width: 2.6; color: var(--pos); }
+.acc-bal__value { font-size: calc(var(--fs-title) + 6px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; font-variant-numeric: normal; }
+.sheet .acc-bal__btn { min-height: 48px; margin-top: 4px; background: var(--surface-3); }
+html[data-theme='light'] .sheet .acc-bal__btn { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.acc-note { padding: 12px 14px; border-radius: var(--r-md); background: var(--sheet-field); font-size: var(--fs-small); font-weight: 600; line-height: 1.45; color: var(--text-2); }
+.acc-note b { color: var(--text); }
+
+.acc-banks { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s2); }
+.acc-bank {
+  min-height: 52px; padding: 0 10px; border-radius: var(--r-md);
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: var(--sheet-field); color: var(--text);
+  font-size: var(--fs-body); font-weight: 800;
+  box-shadow: inset 0 0 0 2px transparent;
+  transition: box-shadow var(--t-fast), transform var(--t-fast) var(--ease-out);
+}
+.acc-bank:active { transform: scale(0.97); }
+.acc-bank.active { box-shadow: inset 0 0 0 2px var(--text); }
+.acc-bank img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: #fff; }
+.acc-bank__dot { width: 24px; height: 24px; border-radius: 50%; background: var(--c0); }
+
+/* Saldo inicial e cor: dobrados, abrem-se ao tocar */
+.acc-more > summary {
+  display: flex; align-items: center; gap: var(--s2); min-height: 52px; padding: 0 var(--s4);
+  border-radius: var(--r-md); background: var(--sheet-field);
+  font-size: var(--fs-body); font-weight: 700; list-style: none; cursor: pointer;
+}
+.acc-more > summary::-webkit-details-marker { display: none; }
+.acc-more > summary > span { margin-left: auto; font-weight: 600; color: var(--text-2); }
+.acc-more > summary::after { content: '+'; margin-left: var(--s2); font-size: var(--fs-answer); font-weight: 500; color: var(--text-2); }
+.acc-more > summary:has(.acc-more__sw)::after { margin-left: var(--s2); }
+.acc-more[open] > summary::after { content: '−'; }
+.acc-more[open] > summary { margin-bottom: var(--s3); }
+.acc-more__sw { width: 22px; height: 22px; margin-left: auto; border-radius: 50%; }
+
+/* O menu do ⋮ de uma folha (apagar, escondido): por baixo do botão, por cima do resto */
+.acc-pop {
+  position: absolute; top: calc(100% - 2px); right: var(--gutter); z-index: 3;
+  width: min(240px, calc(100% - 2 * var(--gutter)));
+  background: var(--surface-3); box-shadow: var(--shadow-pop), inset 0 0 0 1px var(--line);
+  animation: fade-in var(--t-fast) var(--ease-out) both;
+}
+html[data-theme='light'] .acc-pop { background: var(--surface); }
+.acc-pop .more-menu__item { color: var(--text-2); font-weight: 600; }
+/* Uma conta abaixo de zero pede atenção (âmbar, com o aviso por cima), não é um atraso */
+.acc-list .list-item__amount.is-bad { color: var(--warn); }

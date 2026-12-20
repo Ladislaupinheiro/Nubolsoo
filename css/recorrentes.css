@@ -1,0 +1,211 @@
+/* =========================================================
+   recorrentes.css — Movimentos › Recorrentes e a página de uma recorrente (views/bills.js),
+   o formulário (views/recurring.js). Noite elétrica: entradas e saídas pesam o mesmo, cada uma
+   na cor do seu pilar (lima / violeta); o atraso é vermelho, sempre com ícone e palavra.
+   ========================================================= */
+
+/* ---- Partilhadas com outros ecrãs (Orçamento, novo movimento, Pessoas) ---- */
+.rc-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; font-size: var(--fs-small); font-weight: 700; color: var(--text-2); }
+.rc-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.rc-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+.rc-seg { display: block; min-width: 3px; height: 100%; }
+.rc-seg--late { background: var(--neg); }
+.rc-pos { color: var(--pos); }
+.rec-when { display: block; margin-top: 6px; font-size: var(--fs-small); color: var(--text-2); }
+.rec-when:empty { display: none; }
+.rec-sum { order: 2; flex-basis: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--text-2); }
+.rec-sum:empty { display: none; }
+/* "Corresponde a …" no novo movimento */
+.rc-smart { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r-md); box-shadow: inset 0 0 0 1.5px var(--accent-line); background: var(--accent-soft); }
+.rc-smart--sug { box-shadow: none; background: var(--sheet-field); }
+.rc-smart__ic { flex: 0 0 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; background: var(--sheet); color: var(--accent-text); }
+.rc-smart__ic svg { width: 17px; height: 17px; }
+.rc-smart__t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rc-smart__t b { font-size: var(--fs-body); font-weight: 800; }
+.rc-smart__t small { font-size: var(--fs-small); font-weight: 600; line-height: 1.4; color: var(--text-2); }
+.rc-smart input[type='checkbox'] { flex: 0 0 auto; width: 24px; height: 24px; accent-color: var(--accent-line); }
+
+/* ---- Cores das barras: os pilares (iguais nos dois temas) ---- */
+.rc-c-in { background: var(--p-in); }
+.rc-c-in-rest { background: color-mix(in srgb, var(--p-in) 26%, var(--surface-3)); }
+.rc-c-out { background: var(--p-out); }
+.rc-c-out2 { background: color-mix(in srgb, var(--p-out) 70%, var(--surface-3)); }
+.rc-c-out3 { background: color-mix(in srgb, var(--p-out) 48%, var(--surface-3)); }
+.rc-c-out4 { background: color-mix(in srgb, var(--p-out) 28%, var(--surface-3)); }
+.rc-c-out-rest { background: color-mix(in srgb, var(--p-out) 26%, var(--surface-3)); }
+.rc-c-rest { background: var(--surface-3); }
+.rc-c-late { background: var(--neg); }
+.rc-c-yr { background: color-mix(in srgb, var(--p-out) 55%, var(--surface)); }
+.rc-c-sup { background: repeating-linear-gradient(135deg, var(--sup) 0 4px, color-mix(in srgb, var(--sup) 45%, var(--surface)) 4px 7px); }
+.rc-c-free { background: repeating-linear-gradient(135deg, var(--p-in) 0 3px, transparent 3px 7px); }
+.rc-c-short { background: repeating-linear-gradient(135deg, var(--warn) 0 3px, transparent 3px 7px); box-shadow: inset 0 0 0 1.5px var(--warn); }
+
+/* Barras horizontais (folhas: o equilíbrio do mês, um mês normal; destino de uma entrada) */
+.rc-bar { display: flex; gap: 2px; height: 14px; min-width: 6px; }
+.rc-bar--tall { height: 16px; width: 100%; margin-top: var(--s3); }
+.rc-bar > .rc-seg:first-child { border-radius: 5px 0 0 5px; }
+.rc-bar > .rc-seg:last-child { border-radius: 0 5px 5px 0; }
+.rc-bar > .rc-seg:only-child { border-radius: 5px; }
+
+/* ------------------------------ O mês ------------------------------ */
+.rc .card__q .opt { font-weight: 600; }
+.rc-todo .card-head { margin-bottom: 0; min-height: 28px; }
+.rc-todo .card__a { margin-top: var(--s1); }
+.rc-prog { display: flex; align-items: center; gap: 10px; margin-top: var(--s3); }
+.rc-prog__bar { flex: 1; height: 10px; }
+.rc-prog__bar span { cursor: default; }
+.rc-prog__n { font-size: var(--fs-small); font-weight: 700; white-space: nowrap; }
+.rc-list { display: flex; flex-direction: column; }
+.rc-todo .rc-list { margin-top: var(--s2); }
+
+/* Uma linha: ícone, nome e quando; o valor; Recebi/Paguei */
+.rc-row { width: 100%; min-height: 64px; padding: 10px 0; display: flex; align-items: center; gap: 10px; text-align: left; color: inherit; }
+.rc-row + .rc-row { border-top: 1px solid var(--line); }
+.rc-row__main { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: var(--s3); text-align: left; color: inherit; }
+.rc-row__main:active, .rc-row.is-paused:active, .rc-done:active, .rc-foot:active, .rc-cols:active { opacity: 0.6; }
+.rc-row__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rc-row__name { font-size: var(--fs-body); font-weight: 700; }
+.rc-row__sub { font-size: var(--fs-small); font-weight: 600; color: var(--text-2); }
+.rc-row__amt { flex-shrink: 0; font-size: var(--fs-body); font-weight: 800; white-space: nowrap; letter-spacing: -0.01em; }
+.rc-row__amt.is-in { color: var(--pos); }
+.rc-row.is-done .rc-row__name, .rc-row.is-done .rc-row__amt { color: var(--text-2); }
+.rc-row .pay-btn { min-height: 44px; padding: 0 14px; border-radius: 12px; background: var(--surface-2); color: var(--text); font-weight: 700; }
+.rc-row .paid-tag { color: var(--text-2); }
+.rc-row.is-paused .cat-dot, .rc-row.is-paused .rc-row__name { opacity: 0.6; }
+.rc-row.is-paused > svg:last-child { width: 16px; height: 16px; color: var(--text-3); flex-shrink: 0; }
+.rc-late { font-weight: 700; color: var(--neg); }
+.rc-late svg { width: 13px; height: 13px; stroke-width: 2.4; margin: 0 3px -2px 0; vertical-align: baseline; }
+.rc-today { font-weight: 800; color: var(--text); }
+.rc-auto { flex-shrink: 0; padding: 8px 10px; border: 1px dashed var(--line-strong); border-radius: var(--r-sm); font-size: var(--fs-small); font-weight: 700; color: var(--text-2); white-space: nowrap; }
+
+/* "4 já marcadas  +650 mil · −218 mil  ›" */
+.rc-done { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 10px; margin-top: 2px; padding-top: 4px; border-top: 1px solid var(--line); text-align: left; color: var(--text); }
+.rc-done__ico { display: inline-flex; color: var(--text); }
+.rc-done__ico svg { width: 18px; height: 18px; stroke-width: 2.6; }
+.rc-done__name { flex: 1; min-width: 0; font-size: var(--fs-body); font-weight: 700; }
+.rc-done__sum { font-size: var(--fs-small); font-weight: 600; color: var(--text-2); white-space: nowrap; }
+.rc-done__chev { display: inline-flex; color: var(--text-3); transition: transform var(--t-fast); }
+.rc-done__chev svg { width: 16px; height: 16px; }
+.rc-done__chev.is-open { transform: rotate(90deg); }
+.rc-done + .rc-list { border-top: 1px solid var(--line); }
+.rc-todo .link-more { margin-top: 2px; }
+
+/* Todos os meses, quanto fica livre */
+.rc-big { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin-top: var(--s2); font-family: var(--font-display); font-size: calc(var(--fs-hero) * 0.78); font-weight: 800; line-height: 1.05; letter-spacing: -0.03em; }
+.rc-big small { font-family: var(--font-text); font-size: var(--fs-small); font-weight: 700; letter-spacing: 0; color: var(--text-2); }
+.rc-free__bar { height: 18px; margin-top: var(--s3); }
+.rc-free__bar span { cursor: default; }
+.rc-legend2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 16px; margin-top: var(--s3); }
+.rc-legend2 span { min-width: 0; display: flex; align-items: center; gap: 8px; font-size: var(--fs-small); }
+.rc-legend2 i { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+.rc-legend2 em { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-weight: 600; color: var(--text-2); }
+.rc-legend2 b { font-weight: 800; white-space: nowrap; }
+.rc-foot { width: 100%; min-height: 44px; margin-top: var(--s1); display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; font-size: var(--fs-small); font-weight: 600; color: var(--text-2); }
+.rc-foot svg { width: 16px; height: 16px; color: var(--text-3); flex-shrink: 0; }
+.rc-soft { margin-top: var(--s3); background: var(--surface-2); color: var(--text); }
+.sheet .rc-soft { background: var(--sheet-field); }
+
+/* O que vem aí: 6 meses, o que entra e o que sai lado a lado */
+.rc-next .card__a { margin-top: var(--s1); }
+.rc-cols { width: 100%; height: 124px; margin-top: var(--s4); display: flex; gap: 8px; align-items: stretch; }
+.rc-cols__m { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.rc-cols__bars { flex: 1; width: 100%; display: flex; align-items: flex-end; gap: 2px; }
+.rc-cols__bars i { flex: 1; border-radius: 4px 4px 2px 2px; }
+.rc-cols__m small { font-size: var(--fs-small); font-weight: 700; color: var(--text-3); }
+.rc-cols__m.is-now small { font-weight: 800; color: var(--text); }
+.rc-next .link-more { margin-top: var(--s1); }
+.rc-inout .viz-out--yr { fill: color-mix(in srgb, var(--p-out) 55%, var(--surface)); }
+.sheet .rc-inout .viz-out--yr { fill: color-mix(in srgb, var(--p-out) 55%, var(--sheet)); }
+
+/* Parece repetir-se: Juntar (na tua cor) e × */
+.rc-sug { gap: 8px; }
+.rc-sug .cat-dot { margin-right: 4px; }
+.rc-use { min-height: 40px; padding: 0 14px; flex-shrink: 0; border-radius: 12px; background: var(--accent); color: var(--accent-ink); font-size: var(--fs-body); font-weight: 700; }
+.rc-x { width: 40px; height: 40px; flex-shrink: 0; display: grid; place-items: center; border-radius: 12px; background: var(--surface-2); color: var(--text); font-size: 22px; line-height: 1; }
+.rc-use:active, .rc-x:active { transform: scale(0.94); }
+
+/* Nova recorrente (no fim) */
+.rc-new { min-height: 56px; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-card); }
+
+/* Sem recorrentes: uma ação; as ideias atrás de um toque */
+.rc-intro .empty { padding: 12px 4px 4px; }
+.rc-intro .empty .btn { margin-top: var(--s3); }
+.rc-ideas-more > summary { min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; list-style: none; cursor: pointer; font-size: var(--fs-body); font-weight: 700; color: var(--accent-text); }
+.rc-ideas-more > summary::-webkit-details-marker { display: none; }
+.rc-ideas-more > summary::after { content: '+'; font-weight: 500; }
+.rc-ideas-more[open] > summary::after { content: '−'; }
+.rc-ideas { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 4px 0 8px; }
+.rc-idea-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--p-out); }
+.rc-idea-dot--in { background: var(--p-in); }
+
+/* ------------------------- Uma recorrente ------------------------- */
+/* O cartão cheio na cor do pilar: tinta escura por cima; o botão é escuro com a cor do pilar. */
+.rc-hero { --hc: var(--p-out); background: var(--hc); color: var(--ink); box-shadow: none; padding: 18px 20px; display: flex; flex-direction: column; gap: var(--s3); }
+.rc-hero--in { --hc: var(--p-in); }
+.rc-hero.is-off { background: var(--surface); color: var(--text); box-shadow: var(--shadow-card); }
+.rc-hero__top { font-size: var(--fs-small); font-weight: 800; line-height: 1.4; }
+.rc-hero .hero__value { margin-top: 0; white-space: normal; }
+.rc-hero .hero__value .cur { color: inherit; opacity: 0.62; }
+.rc-approx { font-family: var(--font-text); font-size: var(--fs-small); font-weight: 700; letter-spacing: 0; opacity: 0.72; }
+.rc-hero__status { display: flex; align-items: center; gap: 6px; font-size: var(--fs-body); font-weight: 800; line-height: 1.35; }
+.rc-hero__status svg { width: 17px; height: 17px; stroke-width: 2.4; flex-shrink: 0; }
+.rc-hero .rc-hero__pay { background: var(--ink); color: var(--hc); font-weight: 800; }
+.rc-hero__link { align-self: center; min-height: 44px; padding: 0 var(--s3); font-size: var(--fs-body); font-weight: 700; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.rc-hero__pay + .rc-hero__link { margin-top: calc(var(--s2) * -1); }
+html[data-keys] .rc-hero :focus-visible { outline-color: var(--ink); }
+.rc-tiles--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rc-tiles .tile { padding: 14px; }
+.rc-tiles .tile__value { font-size: calc(var(--fs-title) * 0.92); }
+
+/* Pagas a tempo? — uma pílula por vez */
+.rc-cells { display: grid; gap: 6px; margin-top: var(--s3); }
+.rc-cellw { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.rc-cell { width: 100%; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--surface-3); color: var(--ink); font-size: var(--fs-small); font-weight: 800; white-space: nowrap; }
+.rc-cell svg { width: 16px; height: 16px; stroke-width: 2.8; }
+.rc-cell--ok { background: var(--p-in); }
+.rc-cell--late { background: var(--p-pou); }
+.rc-cell--missed { background: var(--warn-soft); color: var(--warn); box-shadow: inset 0 0 0 1.5px var(--warn); }
+.rc-cell--missed svg { stroke-width: 2.4; }
+.rc-cellw small { font-size: var(--fs-small); font-weight: 700; color: var(--text-3); }
+
+/* Quanto pagaste/entrou: colunas na cor do pilar */
+.rc-vals { margin-top: var(--s3); }
+.rc-vals--in .viz-col { fill: color-mix(in srgb, var(--p-in) 45%, var(--surface)); }
+.rc-vals--in .viz-col--now { fill: var(--p-in); }
+
+.rc-acts { margin-top: var(--s1); }
+.rc-acts2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+.rc-acts2 .btn { background: var(--surface); box-shadow: var(--shadow-card); }
+
+/* ----------------------------- Folhas ----------------------------- */
+/* O equilíbrio do mês */
+.rc-bal__row + .rc-bal__row { margin-top: 12px; }
+.rc-bal > p + .rc-bal__row { margin-top: 16px; }
+.rc-bal__top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.rc-bal__top > b { font-size: var(--fs-body); font-weight: 700; }
+.rc-bal__top span { font-size: var(--fs-small); font-weight: 600; color: var(--text-2); }
+.rc-bal__top span b { font-size: var(--fs-body); font-weight: 800; color: var(--text); }
+.rc-bal__track { display: flex; align-items: center; gap: 8px; margin-top: 7px; min-height: 14px; }
+.rc-bal__none { font-size: var(--fs-small); font-weight: 600; color: var(--text-3); }
+.rc-bal__left { font-size: var(--fs-small); font-weight: 800; color: var(--pos); white-space: nowrap; }
+/* Um mês normal */
+.rc-split { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 8px 10px; margin-top: 4px; }
+.rc-split__lab { font-size: var(--fs-small); font-weight: 800; color: var(--text-2); }
+.rc-split__foot { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; padding-left: 50px; font-size: var(--fs-small); font-weight: 700; color: var(--text-2); }
+.rc-group { margin: 14px 0 2px; font-size: var(--fs-small); font-weight: 800; color: var(--text-2); }
+.rc-wlist { display: flex; flex-direction: column; }
+.rc-wrow { width: 100%; min-height: 56px; padding: 8px 0; display: flex; align-items: center; gap: 12px; text-align: left; color: inherit; border-bottom: 1px solid var(--line); }
+.rc-wrow > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rc-wrow > span b { font-size: var(--fs-body); font-weight: 700; }
+.rc-wrow > span small { font-size: var(--fs-small); font-weight: 600; color: var(--text-2); }
+.rc-wrow > b { font-size: var(--fs-body); font-weight: 800; white-space: nowrap; }
+.rc-wrow:active { opacity: 0.6; }
+/* Já registaste isto? */
+.rc-found { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r-md); background: var(--sheet-field); }
+.rc-found__t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rc-found__t b { font-weight: 800; }
+.rc-found__t small { font-size: var(--fs-small); font-weight: 600; color: var(--text-2); }
+.rc-found__v { font-weight: 800; white-space: nowrap; }
+/* Formulário: ⋮ com o apagar */
+.rc-menu { margin-bottom: var(--s2); }
+.cat-why { font-weight: 600; color: var(--text-3); }

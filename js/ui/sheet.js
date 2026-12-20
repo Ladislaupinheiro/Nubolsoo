@@ -3,8 +3,9 @@
    e confirmação própria (substitui o confirm() nativo, que em PWA no iOS parece uma página web).
    ========================================================= */
 
-import { el, qs } from '../core/dom.js';
+import { el, escapeHtml, qs } from '../core/dom.js';
 import { openerOf, trapFocus } from './a11y.js';
+import { holdButtonHtml, holdOk } from './hold.js';
 
 /** Põe a camada no ecrã com o foco preso nela. Devolve a função que a fecha, com a animação de saída. */
 function mount(overlay, sheet, { onDismiss, opener, target }) {
@@ -25,7 +26,11 @@ function mount(overlay, sheet, { onDismiss, opener, target }) {
 /* ----------------------- Sheet (modal inferior) ----------------------- */
 let closeCurrent = null;
 
-export function openSheet(titleHtml, bodyEl) {
+/**
+ * Abre uma folha. `opts.head`: HTML extra no cabeçalho, antes do × (ex.: o botão ⋮ de mais opções, onde fica
+ * o apagar: nunca à vista no corpo da folha).
+ */
+export function openSheet(titleHtml, bodyEl, opts = {}) {
   const previous = qs('#sheetOverlay');
   const overlay = el('<div class="sheet-overlay" id="sheetOverlay"></div>');
   const sheet = el(`
@@ -33,7 +38,7 @@ export function openSheet(titleHtml, bodyEl) {
       <div class="sheet__grab"><div class="sheet__handle"></div>
         <div class="sheet__head">
           <h2 class="sheet__title display" id="sheetTitle">${titleHtml}</h2>
-          <button type="button" class="sheet__close" data-action="close-sheet" aria-label="Fechar">×</button>
+          ${opts.head || ''}<button type="button" class="sheet__close" data-action="close-sheet" aria-label="Fechar">×</button>
         </div>
       </div>
       <div class="sheet__body"></div>
@@ -77,9 +82,13 @@ function enableDragToDismiss(sheet, onDismiss) {
   grab.addEventListener('touchcancel', end);
 }
 
+/** O texto do botão de manter premido: "Apagar" → "Mantém premido para apagar". */
+const holdLabel = (label) => `Mantém premido para ${label.charAt(0).toLowerCase()}${label.slice(1)}`;
+
 /**
  * Pede confirmação numa folha; resolve true/false. `message` é a pergunta (em destaque) e `detail`,
  * opcional, diz o que acontece. Uso: if (await askConfirm('Apagar?', 'Apagar', true, 'Não dá para desfazer.')) …
+ * Com `danger` (apagar, perdoar…) há atrito: confirma-se a manter o dedo no botão, e "Manter" é o botão principal.
  */
 export function askConfirm(message, confirmLabel = 'Apagar', danger = true, detail = '') {
   return new Promise((resolve) => {
@@ -90,24 +99,29 @@ export function askConfirm(message, confirmLabel = 'Apagar', danger = true, deta
         <p class="confirm__msg" id="confirmMsg">${message}</p>
         ${detail ? `<p class="confirm__detail" id="confirmDetail">${detail}</p>` : ''}
         <div class="stack-sm">
-          <button type="button" class="btn btn-block ${danger ? 'btn-danger' : 'btn-accent'}" data-ok>${confirmLabel}</button>
-          <button type="button" class="btn btn-block btn-ghost" data-cancel>Cancelar</button>
+          ${danger
+    ? `${holdButtonHtml(holdLabel(confirmLabel), 'data-ok')}<button type="button" class="btn btn-block btn-accent" data-cancel>Manter</button>`
+    : `<button type="button" class="btn btn-block btn-accent" data-ok>${confirmLabel}</button><button type="button" class="btn btn-block btn-ghost" data-cancel>Cancelar</button>`}
         </div>
       </div>
     `);
     let close = null;
     const done = (v) => { close(); resolve(v); };
     close = mount(overlay, box, { onDismiss: () => done(false) });
-    qs('[data-ok]', box).addEventListener('click', () => done(true));
+    qs('[data-ok]', box).addEventListener('click', (e) => { if (!danger || holdOk(e.currentTarget, e)) done(true); });
     qs('[data-cancel]', box).addEventListener('click', () => done(false));
   });
 }
 
 /**
- * Confirmação com atrito, para o que não se desfaz e custa muito: o botão só liga depois de escreveres a palavra.
- * `extra`: { label, run } é um caminho mais seguro, à vista (ex.: fazer a cópia primeiro). Resolve true/false.
+ * Confirmação com atrito, para o que não se desfaz e custa muito: o botão só liga depois de escreveres a palavra,
+ * e mesmo assim confirma-se a manter o dedo nele.
+ * `extra`: { label, run, title, badge, done } é um caminho mais seguro, à vista, como 1.º passo (ex.: fazer a cópia
+ * primeiro; `badge` diz há quanto tempo foi a última, `done` o que mostra quando correu bem). `keep`: o botão principal.
+ * Resolve true/false.
  */
-export function askTypedConfirm(message, word, confirmLabel, detail = '', extra = null) {
+export function askTypedConfirm(message, word, confirmLabel, detail = '', extra = null, keep = 'Manter') {
+  const w = escapeHtml(word);
   const same = (a, b) => a.trim().toLowerCase() === b.toLowerCase();
   return new Promise((resolve) => {
     const overlay = el('<div class="sheet-overlay sheet-overlay--top" id="confirmOverlay"></div>');
@@ -116,14 +130,17 @@ export function askTypedConfirm(message, word, confirmLabel, detail = '', extra 
         <div class="sheet__grab"><div class="sheet__handle"></div></div>
         <p class="confirm__msg" id="confirmMsg">${message}</p>
         <p class="confirm__detail" id="confirmDetail">${detail}</p>
-        ${extra ? `<button type="button" class="btn btn-block confirm__extra" data-extra>${extra.label}</button>` : ''}
-        <div class="field confirm__type">
-          <label for="confirmWord">Para confirmar, escreve <b>${word}</b></label>
-          <input class="input" id="confirmWord" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+        ${extra ? `<div class="aj-step">
+          <div class="aj-step__head"><b>1 · ${extra.title || 'Faz uma cópia primeiro'}</b><span data-extra-badge>${extra.badge || ''}</span></div>
+          <button type="button" class="btn btn-block confirm__extra" data-extra>${extra.label}</button>
+        </div>` : ''}
+        <div class="field confirm__type${extra ? ' aj-step' : ''}">
+          <label for="confirmWord">${extra ? `2 · Escreve <b>${w}</b>` : `Para confirmar, escreve <b>${w}</b>`}</label>
+          <input class="input" id="confirmWord" type="text" placeholder="Escreve aqui" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
         </div>
         <div class="stack-sm">
-          <button type="submit" class="btn btn-block btn-danger" data-ok disabled>${confirmLabel}</button>
-          <button type="button" class="btn btn-block btn-ghost" data-cancel>Cancelar</button>
+          ${holdButtonHtml(holdLabel(confirmLabel), 'data-ok disabled')}
+          <button type="button" class="btn btn-block btn-accent" data-cancel>${keep}</button>
         </div>
       </form>
     `);
@@ -132,8 +149,12 @@ export function askTypedConfirm(message, word, confirmLabel, detail = '', extra 
     close = mount(overlay, box, { onDismiss: () => done(false) });
     const input = qs('#confirmWord', box), ok = qs('[data-ok]', box);
     input.addEventListener('input', () => { ok.disabled = !same(input.value, word); });
-    box.addEventListener('submit', (e) => { e.preventDefault(); if (same(input.value, word)) done(true); });
+    box.addEventListener('submit', (e) => e.preventDefault()); // Enter no campo não apaga: só o botão, segurado
+    ok.addEventListener('click', (e) => { if (same(input.value, word) && holdOk(ok, e)) done(true); });
     qs('[data-cancel]', box).addEventListener('click', () => done(false));
-    if (extra) qs('[data-extra]', box).addEventListener('click', () => extra.run());
+    if (extra) qs('[data-extra]', box).addEventListener('click', async () => {
+      const made = await extra.run();
+      if (made && extra.done) qs('[data-extra-badge]', box).innerHTML = extra.done;
+    });
   });
 }

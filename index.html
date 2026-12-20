@@ -16,6 +16,11 @@
           ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
           : pref;
         document.documentElement.setAttribute('data-theme', resolved);
+        // A cor e a letra escolhidas em Ajustes › Aparência (core/look.js), também antes de pintar.
+        var look = JSON.parse(localStorage.getItem('nubolso-look') || '{}') || {};
+        if (look.accent && look.accent !== 'lima') document.documentElement.setAttribute('data-accent', look.accent);
+        if (look.text === 'grande') document.documentElement.setAttribute('data-text', 'grande');
+        if (look.hide) document.documentElement.setAttribute('data-hide-values', '');
       } catch (e) {}
     })();
   </script>
@@ -30,6 +35,13 @@
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <link rel="preload" href="./fonts/manrope.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./css/app.css">
+  <link rel="stylesheet" href="./css/inicio.css">
+  <link rel="stylesheet" href="./css/movimentos.css">
+  <link rel="stylesheet" href="./css/analises.css">
+  <link rel="stylesheet" href="./css/recorrentes.css">
+  <link rel="stylesheet" href="./css/futuro.css">
+  <link rel="stylesheet" href="./css/pessoas.css">
+  <link rel="stylesheet" href="./css/ajustes.css">
 </head>
 <body>
   <div id="app">

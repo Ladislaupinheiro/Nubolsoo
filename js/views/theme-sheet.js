@@ -1,32 +1,19 @@
 /* =========================================================
-   views/theme-sheet.js — Folha de seleção de tema (Aparência), acedida a partir dos Ajustes.
+   views/theme-sheet.js — O tema (Automático, Escuro, Claro). Vive na página Ajustes › Aparência; quem
+   ainda pede a antiga folha do tema ("open-theme-sheet") vai para essa página.
    ========================================================= */
 
-import { el } from '../core/dom.js';
-import { iconAuto, iconCheck, iconMoon, iconSun } from '../core/icons.js';
 import { getStoredThemePref } from '../core/theme.js';
-import { openSheet } from '../ui/sheet.js';
+import { openSettingsPage } from './nav.js';
 
-export function openThemeSheet() {
+const THEMES = [['system', 'Automático'], ['dark', 'Escuro'], ['light', 'Claro']];
+
+/** A escolha do tema, em três partes. Cada botão usa a ação "set-theme" (actions.js), que grava e redesenha. */
+export function themeSegHtml(labelledBy) {
   const pref = getStoredThemePref();
-  const options = [
-    { key: 'light', label: 'Claro', icon: iconSun },
-    { key: 'dark', label: 'Escuro', icon: iconMoon },
-    { key: 'system', label: 'Automático', icon: iconAuto, sub: 'Segue o sistema' }
-  ];
-  const body = el(`
-    <div class="stack">
-      <p class="t-foot">Escolhe a aparência do Nubolso neste dispositivo.</p>
-      <div class="menu-list">
-        ${options.map((o) => `
-          <button type="button" class="menu-row ${pref === o.key ? 'active-row' : ''}" data-action="set-theme" data-theme="${o.key}">
-            <span class="menu-row__icon">${o.icon}</span>
-            <span class="menu-row__label">${o.label}${o.sub ? `<span>${o.sub}</span>` : ''}</span>
-            ${pref === o.key ? iconCheck : ''}
-          </button>
-        `).join('')}
-      </div>
-    </div>
-  `);
-  openSheet('Aparência', body);
+  return `<div class="segmented aj-theme" role="group"${labelledBy ? ` aria-labelledby="${labelledBy}"` : ' aria-label="Tema"'}>${THEMES.map(([key, label]) => `
+    <button type="button" class="${pref === key ? 'active' : ''}" data-action="set-theme" data-theme="${key}" aria-pressed="${pref === key}">${label}</button>`).join('')}
+  </div>`;
 }
+
+export function openThemeSheet() { openSettingsPage('aparencia'); }

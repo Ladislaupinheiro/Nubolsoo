@@ -1,0 +1,275 @@
+/* =========================================================
+   pessoas.css — Pessoas: kilapes (empréstimos entre pessoas) e apoio. Estilo "Noite elétrica".
+   • A teu favor (devem-te) → --p-in cheio / --pos como texto. Apoio → violeta (--sup).
+   • Vermelho só para atrasos, sempre com ícone e palavra. Apagar é neutro e está no ⋮.
+   Algumas peças (kp-more, kp-mark, pp-note, pp-switch, pp-link, pp-sum__txt) também servem outras folhas
+   (novo movimento, contas, categorias, recorrentes, Futuro): ficam aqui, genéricas.
+   ========================================================= */
+
+/* ----------------------- Lista: escolha, resumo e grupos ----------------------- */
+.pp-count { font-weight: 700; color: var(--text-3); }
+.segmented > button.active .pp-count { color: inherit; }
+
+/* Resumo: carrossel de cartões cheios, um assunto por cartão */
+.pp-res { margin: 0 calc(var(--gutter) * -1); }
+.pp-car {
+  display: flex; gap: var(--s3);
+  overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory; scroll-padding-inline: var(--gutter);
+  padding: 0 var(--gutter); scrollbar-width: none;
+}
+.pp-car::-webkit-scrollbar { display: none; }
+.pp-slide {
+  flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always;
+  gap: 10px; padding: 18px 20px; border-radius: var(--r-lg);
+}
+.pp-slide--in { --tc: var(--p-in); }
+.pp-slide--sup { --tc: var(--sup); }
+.pp-slide.tile--plain { color: var(--text); }
+.pp-slide__top { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: 28px; }
+.pp-slide__label { font-size: var(--fs-small); font-weight: 800; }
+.pp-slide__v {
+  display: flex; align-items: baseline; gap: 6px;
+  font-family: var(--font-display); font-size: var(--fs-hero); font-weight: 800; line-height: 1; letter-spacing: -0.035em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: normal;
+}
+.pp-cur { font-size: var(--fs-answer); font-weight: 700; letter-spacing: 0; opacity: 0.7; }
+.pp-slide.tile--plain .pp-cur { color: var(--text-3); opacity: 1; }
+.pp-slide__l { font-size: var(--fs-body); font-weight: 700; line-height: 1.4; }
+.pp-slide.tile--plain .pp-slide__l { color: var(--text-2); font-weight: 600; }
+.pp-slide .badge svg { width: 14px; height: 14px; }
+.pp-slide.tile--plain .badge--bad { background: var(--neg-soft); color: var(--neg); }
+
+/* Barras dentro do resumo: quem deve quanto */
+.pp-bars { display: flex; flex-direction: column; gap: 8px; margin-top: 2px; }
+.pp-bars__r { display: grid; grid-template-columns: minmax(0, 84px) minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: var(--fs-small); font-weight: 700; }
+.pp-bars__r > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-bars__r > b { min-width: 52px; text-align: right; font-weight: 700; white-space: nowrap; }
+.pp-bars .bar { height: 10px; }
+.pp-slide.tile--plain .bar { background: var(--surface-2); }
+.pp-slide.tile--plain .bar > i { background: var(--text-2); }
+
+.pp-dots { display: flex; justify-content: center; gap: 6px; margin-top: auto; padding-top: 4px; }
+.pp-dots span { width: 6px; height: 6px; border-radius: 9px; background: currentColor; opacity: 0.25; }
+.pp-dots span.on { width: 18px; opacity: 1; }
+
+/* Grupos: rótulo pequeno + lista */
+.pp-sec { display: flex; flex-direction: column; gap: 6px; }
+.pp-sec__head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); padding: 4px 4px 0; font-size: var(--fs-small); font-weight: 700; color: var(--text-2); }
+.pp-sec__head h2 { font-size: inherit; font-weight: inherit; letter-spacing: 0; }
+.pp-sec > .link-more { align-self: flex-start; padding: 0 4px; }
+
+/* Linha da pessoa */
+.pp-row { width: 100%; min-height: 64px; padding: 10px 0; display: flex; align-items: center; gap: var(--s3); text-align: left; position: relative; }
+.pp-row + .pp-row::before { content: ''; position: absolute; top: 0; right: 0; left: 56px; height: 1px; background: var(--line); }
+.pp-row:active { opacity: 0.6; }
+.pp-row__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pp-row__name { font-size: var(--fs-body); font-weight: 700; }
+.pp-row__sub { font-size: var(--fs-small); font-weight: 600; color: var(--text-2); }
+.pp-row__v { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; white-space: nowrap; }
+.pp-row__v b { font-size: var(--fs-body); font-weight: 800; letter-spacing: -0.01em; }
+.pp-row__v small { font-size: var(--fs-small); font-weight: 600; color: var(--text-2); }
+.pp-row .btn-soft { min-height: 44px; border-radius: 12px; }
+.pp-late { color: var(--neg); font-weight: 700; }
+.pp-late svg { display: inline; width: 13px; height: 13px; margin-right: 4px; vertical-align: -1px; stroke-width: 2.4; }
+
+/* Avatar: iniciais na cor da pessoa, cheio, com tinta escura (o .avatar de base) */
+.pp-av { letter-spacing: -0.02em; }
+.pp-heart { display: inline-grid; }
+.pp-heart svg { width: 14px; height: 14px; stroke-width: 2.4; }
+
+/* ----------------------- O apoio mês a mês (folha) ----------------------- */
+.pp-apoio { gap: var(--s4); }
+.pp-viz .viz-col { fill: color-mix(in srgb, var(--sup) 55%, var(--surface)); }
+.pp-viz .viz-col--now { fill: var(--sup); }
+.pp-top { display: flex; flex-direction: column; gap: 12px; }
+.pp-top__h { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); margin-bottom: 6px; font-size: var(--fs-body); font-weight: 700; color: var(--text-2); }
+.pp-top__h b { font-weight: 800; color: var(--text); white-space: nowrap; }
+.pp-top__h small { margin-left: 4px; font-size: var(--fs-small); font-weight: 700; color: var(--text-3); }
+
+/* ----------------------- Página da pessoa ----------------------- */
+.pp-hero { display: flex; align-items: center; gap: 14px; }
+.pp-hero .avatar--md { width: 64px; height: 64px; font-size: 22px; }
+.pp-hero__txt { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pp-hero__txt b { font-size: var(--fs-answer); font-weight: 800; }
+.pp-hero__txt span { font-size: var(--fs-small); font-weight: 600; color: var(--text-2); }
+
+.pp-tiles .tile { min-height: 116px; }
+.pp-tiles .tile__label { display: inline-flex; align-items: center; gap: 4px; font-weight: 800; }
+.pp-tiles .tile__value { font-size: 26px; overflow: hidden; text-overflow: ellipsis; }
+.pp-tiles .tile--plain .tile__label { color: var(--text-2); }
+.pp-muted { color: var(--text-3); }
+.pp-tile--sup { --tc: var(--sup); }
+
+/* Cartões da página: rótulo pequeno no topo (a pergunta), a resposta por baixo */
+.pp-head { margin-bottom: 0; }
+.pp-head h2 { font-size: var(--fs-small); font-weight: 600; color: var(--text-2); letter-spacing: 0; }
+.pp-ontime, .pp-stats-card, .pp-chat-card { display: flex; flex-direction: column; gap: 12px; }
+.pp-sum__txt { font-size: var(--fs-body); font-weight: 600; line-height: 1.45; color: var(--text-2); }
+.pp-sum__txt b { color: var(--text); font-weight: 800; }
+.pp-terms { align-self: flex-start; }
+.pp-loan { display: flex; flex-direction: column; gap: 10px; }
+.pp-loan + .pp-loan { padding-top: 14px; border-top: 1px solid var(--line); }
+.pp-loan__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--fs-small); font-weight: 700; color: var(--text-2); }
+.pp-loan__head > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Prestações: um bloco por prestação */
+.pp-blocks { display: grid; gap: 4px; }
+.pp-blocks i { display: block; height: 22px; border-radius: 6px; background: var(--surface-2); }
+.pp-blocks i.on { background: var(--pos); }
+.pp-blocks i.next { box-shadow: inset 0 0 0 1.5px var(--pos); }
+.pp-blocks i.next.late { box-shadow: inset 0 0 0 1.5px var(--neg); }
+.pp-blocks--sm { gap: 3px; }
+.pp-blocks--sm i { height: 10px; border-radius: 3px; background: var(--text-3); opacity: 0.5; }
+.pp-blocks--sm:empty { display: none; }
+.pp-blocks--slide { gap: 3px; }
+.pp-blocks--slide i { height: 10px; border-radius: 3px; background: var(--surface-2); }
+.pp-blocks--slide i.on { background: var(--text-2); }
+.pp-blocks--slide i.next { box-shadow: inset 0 0 0 1.5px var(--text-2); }
+
+/* Ações: quatro no máximo, ícone num círculo */
+.pp-acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.pp-act {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 2px;
+  border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-card); color: var(--text);
+  font-size: var(--fs-small); font-weight: 700; white-space: nowrap;
+  transition: transform var(--t-fast) var(--ease-spring);
+}
+.pp-act:active { transform: scale(0.94); }
+.pp-act__ic { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--text); }
+.pp-act__ic svg { width: 20px; height: 20px; stroke-width: 2.2; }
+.pp-act__ic--in { background: var(--p-in); color: var(--ink); }
+.pp-act__ic--main { background: var(--accent-fill); color: var(--ink); }
+.pp-act__ic--sup { color: var(--sup-text); }
+
+/* A conversa: bolhas cheias (o que emprestaste na cor das entradas, o apoio em violeta) */
+.pp-chat { display: flex; flex-direction: column; gap: 10px; }
+.pp-chat__all { align-self: center; }
+.pp-b {
+  max-width: 80%; display: flex; flex-direction: column; gap: 2px; padding: 12px 14px;
+  border-radius: 18px; text-align: left; background: var(--surface-2); color: var(--text);
+  transition: opacity var(--t-fast);
+}
+.pp-b:active { opacity: 0.7; }
+.pp-b--me { align-self: flex-end; border-bottom-right-radius: 6px; }
+.pp-b--them { align-self: flex-start; border-bottom-left-radius: 6px; }
+.pp-b--mine { background: var(--p-in); color: var(--ink); }
+.pp-b--sup { background: var(--sup); color: var(--ink); }
+.pp-b b { font-family: var(--font-display); font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+.pp-b small { font-size: var(--fs-small); font-weight: 600; line-height: 1.4; opacity: 0.8; }
+.pp-b .pp-b__t { display: flex; align-items: center; gap: 4px; font-weight: 700; opacity: 1; }
+.pp-b__t svg { width: 13px; height: 13px; stroke-width: 2.4; }
+.pp-chat__mid { align-self: center; display: flex; align-items: center; gap: 6px; font-size: var(--fs-small); font-weight: 700; color: var(--text-2); }
+.pp-chat__mid svg { width: 13px; height: 13px; stroke-width: 2.4; }
+.pp-chat .kp-mark { padding: 4px 0; }
+.pp-chat__now { align-self: center; min-height: 32px; padding: 0 12px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px; background: var(--surface-2); font-size: var(--fs-small); font-weight: 700; white-space: nowrap; }
+
+/* Como costuma correr: linhas chave–valor */
+.pp-kvs { display: flex; flex-direction: column; }
+.pp-kv { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 44px; padding: 8px 0; }
+.pp-kv + .pp-kv { border-top: 1px solid var(--line); }
+.pp-kv > span { display: flex; flex-direction: column; font-size: var(--fs-body); font-weight: 600; color: var(--text-2); }
+.pp-kv > span .pp-heart { display: none; }
+.pp-kv small { font-size: var(--fs-small); font-weight: 600; color: var(--text-3); }
+.pp-kv > b { font-size: var(--fs-body); font-weight: 800; white-space: nowrap; }
+.pp-note-card { display: flex; flex-direction: column; gap: 4px; }
+.pp-note-card__t { font-size: var(--fs-body); font-weight: 600; line-height: 1.45; }
+
+/* ----------------------- Folhas ----------------------- */
+.pp-sheet-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.pp-sheet-title .avatar { width: 40px; height: 40px; font-size: 14px; }
+.pp-sheet-title > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Registar: o prazo sem caixa à volta (só chips e a frase) */
+.pp-box { display: flex; flex-direction: column; gap: 12px; }
+.pp-box__txt { font-size: var(--fs-small); font-weight: 600; line-height: 1.5; color: var(--text-2); }
+.pp-box__txt:empty { display: none; }
+.pp-box__txt b { color: var(--text); font-weight: 800; }
+.pp-terms-row { border-radius: var(--r-md); background: var(--sheet-field); }
+
+/* Recebi / Paguei */
+.pp-owe { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--r-md); background: var(--sheet-field); }
+.pp-owe > span { flex: 1; font-size: var(--fs-body); font-weight: 600; }
+.pp-owe > b { font-size: var(--fs-answer); font-weight: 800; }
+.pp-forgive { margin-top: 2px; text-align: center; font-size: var(--fs-body); font-weight: 600; color: var(--text-2); }
+.pp-forgive__btn { min-height: 44px; padding: 0 4px; color: var(--accent-text); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Perdoar */
+.pp-forgive__who { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; font-size: var(--fs-body); font-weight: 600; color: var(--text-2); line-height: 1.45; }
+.pp-forgive__who b { color: var(--text); font-weight: 800; }
+.pp-steps { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 18px; background: var(--sheet-field); }
+.pp-step { display: flex; gap: 12px; align-items: flex-start; font-size: var(--fs-body); font-weight: 600; line-height: 1.45; color: var(--text-2); }
+.pp-step b { color: var(--text); font-weight: 800; }
+.pp-step__ic { width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; background: var(--surface-3); color: var(--text); }
+.pp-step__ic svg { width: 16px; height: 16px; stroke-width: 2.2; }
+.pp-step__ic--sup { background: var(--sup); color: var(--ink); }
+
+/* Lembrar / Extrato */
+.pp-msg { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 18px; background: var(--sheet-field); }
+.pp-msg__txt { font-size: var(--fs-body); line-height: 1.5; white-space: pre-line; }
+.pp-stmt { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 12px; background: var(--sheet); }
+.pp-stmt__h { font-size: var(--fs-small); font-weight: 800; color: var(--text-2); }
+.pp-stmt__l { display: flex; justify-content: space-between; gap: 10px; font-size: var(--fs-small); font-weight: 600; color: var(--text-2); }
+.pp-stmt__l > span:last-child { white-space: nowrap; }
+.pp-stmt__end { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--text); }
+
+/* ----------------------- Peças partilhadas com outras folhas ----------------------- */
+/* Nota com ícone (apoio, resultado de um pagamento, avisos) */
+.pp-note { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--r-md); background: var(--sheet-field); font-size: var(--fs-body); font-weight: 600; line-height: 1.45; }
+.pp-note:empty { display: none; }
+.pp-note svg { width: 18px; height: 18px; flex-shrink: 0; margin-top: 2px; stroke-width: 2.6; color: var(--text); }
+.pp-note b { font-weight: 800; }
+.pp-note--sup { background: var(--sup-soft); }
+.pp-note--sup svg { color: var(--sup-text); }
+.pp-note--pos { font-weight: 700; }
+
+/* Ligar/desligar (com <input type=checkbox role=switch>) — igual ao .switch */
+.pp-switch { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.pp-switch:last-child { border-bottom: 0; }
+.pp-switch > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pp-switch b { font-size: var(--fs-body); font-weight: 700; }
+.pp-switch small { margin-top: 2px; font-size: var(--fs-small); font-weight: 600; line-height: 1.4; color: var(--text-2); }
+.pp-switch input {
+  appearance: none; -webkit-appearance: none; flex-shrink: 0; margin: 0;
+  width: 52px; height: 32px; border-radius: 99px; background: var(--surface-3); position: relative;
+  transition: background var(--t-base);
+}
+.pp-switch input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: var(--text-3); transition: transform var(--t-base) var(--ease-spring), background var(--t-base); }
+html[data-theme='light'] .pp-switch input::after { background: #ffffff; box-shadow: 0 1px 3px rgba(11, 12, 16, 0.2); }
+.pp-switch input:checked { background: var(--accent); }
+.pp-switch input:checked::after { transform: translateX(20px); background: var(--accent-ink); }
+.pp-switch input:disabled { opacity: 0.4; }
+
+/* Ligação em texto ("Ver tudo", "+ Produto") */
+.pp-link { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; font-size: var(--fs-small); font-weight: 700; color: var(--accent-text); }
+.pp-link svg { width: 16px; height: 16px; stroke-width: 2.4; }
+
+/* "Mais detalhes": uma linha com o resumo à direita; abre por baixo */
+.kp-more > summary {
+  list-style: none; cursor: pointer;
+  min-height: 48px; display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; row-gap: 2px; padding: 12px 16px;
+  border-radius: var(--r-md); background: var(--sheet-field);
+  font-size: var(--fs-body); font-weight: 800; color: var(--text);
+}
+.kp-more > summary::-webkit-details-marker { display: none; }
+.kp-more > summary::after {
+  content: ''; width: 18px; height: 18px; flex-shrink: 0; margin-left: auto;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+  transition: transform var(--t-base) var(--ease-out);
+}
+.kp-more[open] > summary::after { transform: rotate(180deg); }
+.kp-more[open] > summary { margin-bottom: var(--s3); }
+/* Nas folhas de Pessoas o resumo fica na mesma linha, à direita (noutras folhas pode ir para a linha de baixo). */
+#ppReg .kp-more .rec-sum, #ppPerson .kp-more .rec-sum { order: 0; flex: 1 1 0; text-align: right; font-size: var(--fs-small); font-weight: 600; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ppReg .kp-more > summary, #ppPerson .kp-more > summary { flex-wrap: nowrap; }
+#ppReg .kp-more > summary::after, #ppPerson .kp-more > summary::after { margin-left: 0; }
+.kp-more[open] .rec-sum { display: none; }
+#ppReg .kp-more[open] .rec-sum, #ppPerson .kp-more[open] .rec-sum { display: block; visibility: hidden; }
+
+/* "Ficaram quites" na conversa (e na história de uma aplicação, em Futuro) */
+.kp-mark { display: flex; align-items: center; gap: 8px; padding: 10px 0; font-size: var(--fs-small); font-weight: 700; color: var(--pos); white-space: nowrap; }
+.kp-mark::before, .kp-mark::after { content: ''; flex: 1; height: 1px; background: var(--pos); opacity: 0.35; }
+.kp-mark svg { width: 14px; height: 14px; stroke-width: 2.6; }
+

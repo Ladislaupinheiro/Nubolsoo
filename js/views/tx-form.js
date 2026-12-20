@@ -8,8 +8,8 @@
      Recorrentes inteligentes (rec-match.js): se o movimento é uma recorrente por marcar, aparece "É o Salário de
      dezembro" já marcado (guardar liga-o, sem duplicar); se não é mas parece repetir-se, o "Repete-se todos os meses"
      aparece à vista como recomendação (desligado: a decisão é tua).
-   Editar: o que se repete (e quando), quanto já gastaste nessa categoria no mês, e as ações
-     Repetir hoje · Ver todos.
+   Editar: o título é o movimento (ícone + nome); o que se repete (e quando), quanto já gastaste nessa categoria no mês; no ⋮,
+     Repetir hoje · Ver todas as vezes · Apagar (confirma-se a manter premido; dá para desfazer).
    Conferir: dizes quanto o banco mostra; a app compara, explica a diferença e deixa registar o que falta
      ou acertar o saldo. A conta fica marcada como conferida nesse dia (checkedAt).
    ========================================================= */
@@ -17,8 +17,8 @@
 import { MONTH_NAMES, SHOP_CAT, SUPPORT_CAT, UNRECORDED, adjustTx } from '../core/constants.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { accountBalance, accountById, catList, catSubs, dailyAccounts, holdingPot, lastUsedCategory, suggestCategory, suggestSub, txForMonth } from '../core/finance-selectors.js';
-import { formatKz, formatNum, localISO, shiftMonth, todayISO } from '../core/format.js';
-import { iconAlert, iconCheck, iconChevronRight, iconCopy, iconHeart, iconPlus, iconRepeat, iconSearch } from '../core/icons.js';
+import { formatKz, formatKzShort, formatNum, localISO, shiftMonth, todayISO } from '../core/format.js';
+import { iconAlert, iconCheck, iconChevronRight, iconCopy, iconHeart, iconPlus, iconRepeat, iconSearch, iconSwap, iconTrash } from '../core/icons.js';
 import { itemsLabel, itemsTotal, knownProducts, productKey } from '../core/products.js';
 import { plural } from '../ui/text.js';
 import { balanceOn, habits, norm } from '../core/ledger.js';
@@ -34,7 +34,7 @@ import { closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { catDotHtml, fitAmountInput, subIconHtml } from '../ui/widgets.js';
 import { accountDotHtml, openAccountsSheet } from './accounts.js';
-import { catOps, catOrder, confirmReconciled, dateFieldHtml, limitChips, noteFieldHtml, singleChoice, wireDate, withOwnCat } from './form-parts.js';
+import { catOps, catOrder, confirmReconciled, dateFieldHtml, detailsHtml, limitChips, moreHeadHtml, moreItemHtml, noteFieldHtml, singleChoice, wireDate, wireMoreMenu, withOwnCat } from './form-parts.js';
 import { peopleByRecent, personAvatarHtml, supportCatOps } from './people.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -46,7 +46,7 @@ const NOTE_EG = 'Ex: recibo nº 123, para a festa';
 /** Despesa · Receita · Entre contas (a transferência só com 2 contas ou mais, e só ao registar). */
 function typeTabsHtml(active, withTransfer) {
   const types = withTransfer ? ['expense', 'income', 'transfer'] : ['expense', 'income'];
-  return `<div class="segmented" id="txTypeSeg" role="tablist" aria-label="Tipo">${types.map((k) =>
+  return `<div class="segmented mv-type" id="txTypeSeg" role="tablist" aria-label="Tipo">${types.map((k) =>
     `<button type="button" role="tab" aria-selected="${k === active}" class="${k === active ? `active ${k === 'transfer' ? '' : k}` : ''}" data-type="${k}">${TYPE_LABEL[k]}</button>`).join('')}</div>`;
 }
 
@@ -54,7 +54,17 @@ function typeTabsHtml(active, withTransfer) {
 /** "hoje", "ontem" ou "12 dez". */
 const dayWord = (iso) => (iso === todayISO() ? 'hoje' : iso === localISO(new Date(Date.now() - 864e5)) ? 'ontem' : short(iso));
 
-const accountChip = (a, on) => `<button type="button" class="chip${on ? ' active' : ''}" data-acc="${a.id}">${accountDotHtml(a)}${escapeHtml(a.name)}<span class="chip__meta">${formatNum(balanceOn(a.id))}</span></button>`;
+/** Uma conta para escolher: o nome e, por baixo, quanto tem (para saber de onde sai). */
+const accountChip = (a, on) => `<button type="button" class="chip mv-acct${on ? ' active' : ''}" data-acc="${a.id}" aria-pressed="${on}">${accountDotHtml(a, 'sm')}<span class="mv-acct__t"><b>${escapeHtml(a.name)}</b><span class="v">${formatKzShort(balanceOn(a.id)).replace('Kz ', '')}</span></span></button>`;
+
+/** O título de uma folha de um movimento: o ícone da categoria e o nome ("Almoço"). */
+const sheetTitle = (iconHtml, text) => `<span class="mv-sh-title">${iconHtml.replace(/^<div/, '<span').replace(/<\/div>$/, '</span>')}<span>${escapeHtml(text)}</span></span>`;
+
+/** "Mais detalhes" fechado diz o que tem lá dentro: "hoje · sem nota", "12 dez · com nota · repete-se dia 12". */
+function moreSummary(form, extra = []) {
+  const note = form.note && form.note.value.trim() ? 'com nota' : 'sem nota';
+  return [dayWord(form.date.value || todayISO()), note, ...extra].filter(Boolean).join(' · ');
+}
 
 /* ======================= Registar / editar ======================= */
 
@@ -81,7 +91,6 @@ export function openTransactionSheet(existing, forcedType, draft) {
       : suggested || last || (cats[0] && cats[0].name);
   const catWhy = existing || d.category ? '' : suggested ? CAT_WHY.desc : last && activeCat === last ? CAT_WHY.last : '';
   const hab = existing ? [] : habits(type);
-  const moreDefault = 'nota · repetir';
   const ordered = catOrder(cats, type, [activeCat]);
   // Produtos (só nas saídas): em Alimentação aparecem logo; nas outras, a pedido. A quem? (só no apoio).
   const items0 = (d.items || (existing && existing.items) || []).map((i) => ({ ...i }));
@@ -89,21 +98,23 @@ export function openTransactionSheet(existing, forcedType, draft) {
   let who = d.personId !== undefined ? d.personId : existing ? existing.personId || (existing.category === SUPPORT_CAT ? 'none' : '') : '';
 
   const body = el(`
-    <form class="stack" id="txForm">
+    <form class="stack mv-form" id="txForm">
       ${typeTabsHtml(type, !existing && multi)}
       ${hab.length ? `<div class="field">
         <label>Os teus habituais <span class="opt">· um toque preenche tudo</span></label>
         <div class="hscroll mv-habits" id="txHabits">${hab.map((h, i) => {
           const acc = multi ? accountById(h.accountId) : null;
-          return `<button type="button" class="mv-hab" data-i="${i}"><b>${escapeHtml(h.description)}</b><span>${formatNum(h.amount)}${acc ? ` · ${escapeHtml(acc.name)}` : ''}</span></button>`;
+          return `<button type="button" class="mv-hab" data-i="${i}">${catDotHtml(h.category, type, 'sm', h.sub)}<b>${escapeHtml(h.description)}</b><span><span class="v">${formatNum(h.amount)}</span>${acc ? `<small>${escapeHtml(acc.name)}</small>` : ''}</span></button>`;
         }).join('')}</div>
       </div>` : ''}
 
-      <div class="amount-field ${type}">
-        <span class="cur">Kz</span>
-        <input type="number" inputmode="decimal" step="0.01" min="0" name="amount" placeholder="0" value="${amountVal}" required aria-label="Valor em kwanzas">
+      <div class="mv-amount">
+        <div class="amount-field ${type}">
+          <span class="cur">Kz</span>
+          <input type="number" inputmode="decimal" step="0.01" min="0" name="amount" placeholder="0" value="${amountVal}" required aria-label="Valor em kwanzas">
+        </div>
+        <p class="it-sum hidden" id="txAmtSum"></p>
       </div>
-      <p class="it-sum center hidden" id="txAmtSum"></p>
       ${existing ? ruleBlock(existing) + personBlock(existing) : ''}
 
       <div class="field">
@@ -113,10 +124,13 @@ export function openTransactionSheet(existing, forcedType, draft) {
 
       <div class="field">
         <label>Categoria <span class="cat-why" id="txCatWhy">${catWhy}</span></label>
-        <div class="chip-group" id="txCatChips">
+        <div class="chip-group mv-cats" id="txCatChips">
           ${ordered.map((c) => `<button type="button" class="chip${c.name === activeCat ? ' active' : ''}" data-cat="${escapeHtml(c.name)}">${catDotHtml(c.name, type)}${escapeHtml(c.name)}</button>`).join('')}
         </div>
-        <div class="sub-row hidden" id="txSubRow"><span class="sub-row__l" id="txSubL">Qual?</span><div class="hscroll sub-row__chips" id="txSubChips"></div></div>
+      </div>
+      <div class="field mv-sub hidden" id="txSubRow">
+        <label id="txSubL">Qual?</label>
+        <div class="hscroll" id="txSubChips"></div>
       </div>
 
       ${type === 'expense' ? `
@@ -130,43 +144,40 @@ export function openTransactionSheet(existing, forcedType, draft) {
         <input class="input hidden" id="txNewP" name="newPerson" type="text" maxlength="40" placeholder="Nome da pessoa" autocomplete="off" enterkeyhint="done" aria-label="Nome da pessoa nova">
         <p class="pp-note pp-note--sup hidden" id="txWhoNote"></p>
       </div>
-      <div class="field hidden" id="txItemsF">
+      <div class="field mv-items hidden" id="txItemsF">
         <label>O que compraste? <span class="opt">· o total é a soma</span></label>
         <div class="it-list" id="txItems"></div>
-        <button type="button" class="pp-link it-add" id="txItemAdd">${iconPlus}Produto</button>
-        <div class="hscroll it-quick" id="txItemQuick"></div>
+        <div class="mv-items__acts">
+          <button type="button" class="mv-add" id="txItemAdd">${iconPlus}Produto</button>
+          <div class="mv-quick" id="txItemQuick"></div>
+        </div>
         <datalist id="txProdList">${knownProducts('', 60).map((p) => `<option value="${escapeHtml(p.name)}"></option>`).join('')}</datalist>
       </div>
-      <button type="button" class="pp-link it-add hidden" id="txItemsOpen">${iconPlus}Vários produtos nesta compra</button>` : ''}
+      <button type="button" class="mv-link hidden" id="txItemsOpen">${iconPlus}Vários produtos nesta compra</button>` : ''}
 
       ${type === 'income' && !existing ? `
       <div class="field" id="txInF">
         <div class="it-list" id="txInRows"></div>
-        <button type="button" class="pp-link it-add" id="txAddIn">${iconPlus}Outra entrada <span class="opt">· com o seu dia e valor</span></button>
+        <button type="button" class="mv-link" id="txAddIn">${iconPlus}Outra entrada <span class="opt">· com o seu dia e valor</span></button>
         <p class="it-sum hidden" id="txInSum"></p>
       </div>` : ''}
 
       ${multi ? `<div class="field">
         <label>${type === 'income' ? 'Para que conta?' : 'De que conta?'}</label>
-        <div class="hscroll" id="txAccChips">${accs.map((a) => accountChip(a, a.id === accId)).join('')}</div>
+        <div class="hscroll mv-accts" id="txAccChips">${accs.map((a) => accountChip(a, a.id === accId)).join('')}</div>
       </div>` : ''}
 
       ${existing ? '' : '<div id="txSmart" aria-live="polite"></div>'}
 
-      ${existing ? dateFieldHtml(dateVal).replace(` max="${todayISO()}"`, '') + noteFieldHtml(existing.note || '', NOTE_EG) : `<details class="kp-more">
-        <summary>Mais detalhes<span class="rec-sum" id="txMoreSum">${dayWord(dateVal)} · ${moreDefault}</span></summary>
-        <div class="stack">
+      ${detailsHtml('txMoreSum', '', `
           ${dateFieldHtml(dateVal).replace(` max="${todayISO()}"`, '')}
-          ${noteFieldHtml(d.note || '', NOTE_EG)}
-          <label class="pp-switch"><span><b>Repete-se todos os meses</b><small id="txRepeatHint"></small></span><input type="checkbox" name="repeat"></label>
-        </div>
-      </details>`}
+          ${noteFieldHtml(existing ? existing.note || '' : d.note || '', NOTE_EG)}
+          ${existing ? '' : '<label class="pp-switch"><span><b>Repete-se todos os meses</b><small id="txRepeatHint"></small></span><input type="checkbox" name="repeat"></label>'}`)}
 
       ${existing ? actionsBlock(existing) : ''}
 
       <div class="sheet-actions">
         <button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : 'Guardar'}</button>
-        ${existing ? `<button type="button" class="btn btn-block btn-danger" data-action="delete-tx" data-id="${existing.id}">Apagar</button>` : ''}
       </div>
     </form>
   `);
@@ -336,7 +347,7 @@ export function openTransactionSheet(existing, forcedType, draft) {
     if (!box) return;
     const have = new Set(readItems().map((i) => productKey(i.name)));
     const list = knownProducts(activeCatName(), 10).filter((p) => !have.has(p.key)).slice(0, 6);
-    box.innerHTML = list.map((p) => `<button type="button" class="chip chip--sub" data-prod="${escapeHtml(p.key)}">${escapeHtml(p.name)}<span class="chip__meta">${formatNum(p.unit)}</span></button>`).join('');
+    box.innerHTML = list.map((p) => `<button type="button" class="chip mv-qchip" data-prod="${escapeHtml(p.key)}">${escapeHtml(p.name)}<span class="chip__meta">· ${formatNum(p.unit)}</span></button>`).join('');
     box.classList.toggle('hidden', !list.length);
   }
   function drawItems() {
@@ -465,21 +476,18 @@ export function openTransactionSheet(existing, forcedType, draft) {
 
   // O resumo de "Mais detalhes" diz o que já está escolhido lá dentro, para se ver com a secção fechada.
   const repeat = form.repeat;
-  if (repeat) {
-    const hint = qs('#txRepeatHint', body);
-    const sum = qs('#txMoreSum', body);
-    syncMore = () => {
-      const day = Number((form.date.value || todayISO()).slice(8, 10));
-      hint.textContent = `Fica nas Recorrentes: lembra-te no dia ${day} de cada mês e só regista quando confirmares.`;
-      const parts = [repeat.checked ? `repete-se dia ${day}` : '', form.note.value.trim() ? 'com nota' : ''].filter(Boolean);
-      sum.textContent = `${dayWord(form.date.value || todayISO())} · ${parts.join(' · ') || moreDefault}`;
-    };
-    form.date.addEventListener('input', syncMore);
-    qsa('[data-quickdate]', body).forEach((c) => c.addEventListener('click', syncMore));
-    repeat.addEventListener('change', () => { syncMore(); const sg = qs('#txRepeatSug', body); if (sg) sg.checked = repeat.checked; });
-    form.note.addEventListener('input', syncMore);
-    syncMore();
-  }
+  const hint = qs('#txRepeatHint', body);
+  const sum = qs('#txMoreSum', body);
+  syncMore = () => {
+    const day = Number((form.date.value || todayISO()).slice(8, 10));
+    if (hint) hint.textContent = `Fica nas Recorrentes: lembra-te no dia ${day} de cada mês e só regista quando confirmares.`;
+    sum.textContent = moreSummary(form, [repeat && repeat.checked ? `repete-se dia ${day}` : '']);
+  };
+  form.date.addEventListener('input', syncMore);
+  qsa('[data-quickdate]', body).forEach((c) => c.addEventListener('click', syncMore));
+  if (repeat) repeat.addEventListener('change', () => { syncMore(); const sg = qs('#txRepeatSug', body); if (sg) sg.checked = repeat.checked; });
+  form.note.addEventListener('input', syncMore);
+  syncMore();
 
   onSubmit(body, async () => {
     const active = qs('#txCatChips .chip.active', body);
@@ -572,7 +580,10 @@ export function openTransactionSheet(existing, forcedType, draft) {
     else showToast(existing ? 'Movimento atualizado' : link ? `Guardado e ligado a ${ruleName(link.rule)}` : record.recurringId ? 'Guardado. Repete-se todos os meses' : `${support ? 'Apoio guardado' : type === 'income' ? 'Entrada guardada' : 'Gasto guardado'}${record.date === todayISO() ? '' : ` a ${short(record.date)}`}`);
   });
 
-  openSheet(existing ? 'Um movimento' : 'Novo movimento', body);
+  if (existing) {
+    openSheet(sheetTitle(catDotHtml(existing.category, existing.type, '', existing.sub), existing.description || existing.sub || existing.category), body, { head: moreHeadHtml() });
+    wireMoreMenu(txMenuHtml(existing));
+  } else openSheet('Novo movimento', body);
   if (!existing && amountVal === '') setTimeout(() => form.amount.focus(), 120);
 }
 
@@ -588,7 +599,7 @@ function ruleBlock(t) {
       <span class="mv-rule__t"><b>Repete-se ${ruleRhythm(rule)}</b><small>${sub}</small></span>
       <button type="button" class="mv-rule__btn" data-action="open-recurring-form" data-id="${rule.id}">Mudar</button>
     </div>
-    <button type="button" class="pp-link mv-unlink" data-action="tx-unlink" data-id="${t.id}">Não é desta recorrente</button>`;
+    <button type="button" class="mv-link mv-unlink" data-action="tx-unlink" data-id="${t.id}">Não é desta recorrente</button>`;
 }
 
 /** Movimento ligado a uma pessoa (apoio): atalho para a página dela. */
@@ -603,21 +614,36 @@ function personBlock(t) {
     </button>`;
 }
 
-/** Quanto já foi nessa categoria no mês, e as ações: Repetir hoje · Ver todos. */
+/** Quanto já foi nessa categoria no mês (uma frase). As ações (Repetir hoje · Ver todas as vezes · Apagar) ficam no ⋮. */
 function actionsBlock(t) {
+  if (t.kind === 'adjust') return '';
   const month = t.date.slice(0, 7);
   const same = txForMonth(month).filter((x) => x.type === t.type && x.category === t.category);
   const total = same.reduce((s, x) => s + x.amount, 0);
   const mName = MONTH_NAMES[Number(month.slice(5, 7)) - 1].toLowerCase();
-  const context = t.kind === 'adjust' ? '' : `<p class="mv-ctx">Em ${escapeHtml(t.category)} ${t.type === 'income' ? 'recebeste' : 'gastaste'} <b>${formatKz(total)}</b> em ${mName}${same.length > 1 ? `, em ${same.length} movimentos` : ''}.</p>`;
+  return `<p class="mv-ctx">Em ${escapeHtml(t.category)} ${t.type === 'income' ? 'recebeste' : 'gastaste'} <b class="v">${formatKz(total)}</b> em ${mName}${same.length > 1 ? `, em ${same.length} movimentos` : ''}.</p>`;
+}
+
+/** O ⋮ de um movimento: repetir hoje, ver todas as vezes e, por fim, apagar (com confirmação a manter premido). */
+const txMenuHtml = (t) => {
   const q = t.description || t.category;
-  return `
-    ${context}
-    <div class="mv-acts">
-      <button type="button" class="mv-act" data-action="tx-repeat" data-id="${t.id}"><i>${iconCopy}</i>Repetir hoje</button>
-      <button type="button" class="mv-act" data-action="tx-find" data-q="${escapeHtml(q)}"><i>${iconSearch}</i>Ver todos</button>
-    </div>
-    <p class="t-foot"><b>Ver todos</b> mostra todas as vezes de “${escapeHtml(q)}”.</p>`;
+  return moreItemHtml(iconCopy, 'Repetir hoje', `data-action="tx-repeat" data-id="${t.id}"`)
+    + moreItemHtml(iconSearch, 'Ver todas as vezes', `data-action="tx-find" data-q="${escapeHtml(q)}"`)
+    + moreItemHtml(iconTrash, 'Apagar movimento', `data-action="delete-tx" data-id="${t.id}"`);
+};
+
+/** O que a confirmação de apagar mostra: o movimento numa linha e o que acontece ao saldo (actions.js usa-o). */
+export function deleteTxDetail(t) {
+  const acc = t.accountId && !t.offBook ? accountById(t.accountId) : null;
+  const where = [t.sub ? `${t.category} › ${t.sub}` : t.category, dayWord(t.date), acc ? acc.name : ''].filter(Boolean);
+  const sign = t.type === 'income' ? '+' : '−';
+  const dot = catDotHtml(t.category, t.type, '', t.sub).replace(/^<div/, '<span').replace(/<\/div>$/, '</span>');
+  let after = '';
+  if (acc && t.kind !== 'adjust' && t.date <= todayISO()) {
+    const back = balanceOn(acc.id) + (t.type === 'income' ? -t.amount : t.amount);
+    after = `<span class="mv-del__after">O saldo de ${escapeHtml(acc.name)} volta a <b class="v">${formatKz(back)}</b>.</span>`;
+  }
+  return `<span class="mv-del">${dot}<span class="mv-del__t"><b>${escapeHtml(t.kind === 'adjust' ? 'Acerto de saldo' : t.description || t.sub || t.category)}</b><span>${escapeHtml(where.join(' · '))}</span></span><b class="mv-del__v v">${sign}${formatNum(t.amount)}</b></span>${after}`;
 }
 
 /* ======================= Entre contas ======================= */
@@ -632,29 +658,28 @@ export function openTransferSheet(existing = null, opts = {}) {
   const toId = existing ? existing.toId : d.toId || (sorted.find((a) => a.id !== fromId) || sorted[1]).id;
   const chips = (sel) => STATE.accounts.map((a) => accountChip(a, a.id === sel)).join('');
   const body = el(`
-    <form class="stack" id="transferForm">
+    <form class="stack mv-form" id="transferForm">
       ${existing ? '' : typeTabsHtml('transfer', true)}
-      <div class="amount-field">
-        <span class="cur">Kz</span>
-        <input type="number" inputmode="decimal" step="0.01" min="0" name="amount" placeholder="0" value="${existing ? existing.amount : d.amount || ''}" required aria-label="Valor em kwanzas">
+      <div class="mv-amount">
+        <div class="amount-field">
+          <span class="cur">Kz</span>
+          <input type="number" inputmode="decimal" step="0.01" min="0" name="amount" placeholder="0" value="${existing ? existing.amount : d.amount || ''}" required aria-label="Valor em kwanzas">
+        </div>
       </div>
       <div class="field">
         <label>Sai de</label>
-        <div class="hscroll" id="trFrom">${chips(fromId)}</div>
+        <div class="hscroll mv-accts" id="trFrom">${chips(fromId)}</div>
         <p class="trf-hint" id="trHint"></p>
       </div>
+      <div class="mv-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></div>
       <div class="field">
         <label>Entra em</label>
-        <div class="hscroll" id="trTo">${chips(toId)}</div>
+        <div class="hscroll mv-accts" id="trTo">${chips(toId)}</div>
       </div>
-      ${existing ? noteFieldHtml(existing.note || '', 'Ex: Levantamento no ATM') + dateFieldHtml(existing.date) : `
-      <details class="kp-more"><summary>Mais detalhes<span class="rec-sum" id="trMoreSum"></span></summary><div class="stack">
-        ${dateFieldHtml(d.date || todayISO())}${noteFieldHtml('', 'Ex: Levantamento no ATM')}
-      </div></details>`}
-      <p class="t-foot" id="trFoot">Não conta como gasto: o dinheiro só muda de sítio.</p>
+      ${detailsHtml('trMoreSum', '', dateFieldHtml(existing ? existing.date : d.date || todayISO()) + noteFieldHtml(existing ? existing.note || '' : '', 'Ex: Levantamento no ATM'))}
+      <p class="t-foot center" id="trFoot">Não conta como gasto: o dinheiro só muda de sítio.</p>
       <div class="sheet-actions">
         <button type="submit" class="btn btn-accent btn-block">${existing ? 'Guardar alterações' : 'Transferir'}</button>
-        ${existing ? `<button type="button" class="btn btn-block btn-danger" data-action="delete-transfer" data-id="${existing.id}"${opts.from ? ` data-from="${opts.from}"` : ''}>Apagar</button>` : ''}
       </div>
     </form>
   `);
@@ -662,13 +687,11 @@ export function openTransferSheet(existing = null, opts = {}) {
   fitAmountInput(form.amount);
   wireDate(form);
   const trSum = qs('#trMoreSum', body);
-  if (trSum) {
-    const syncSum = () => { trSum.textContent = `${dayWord(form.date.value || todayISO())} · ${form.note.value.trim() ? 'com nota' : 'nota'}`; };
-    form.date.addEventListener('input', syncSum);
-    form.note.addEventListener('input', syncSum);
-    qsa('[data-quickdate]', body).forEach((c) => c.addEventListener('click', syncSum));
-    syncSum();
-  }
+  const syncSum = () => { trSum.textContent = moreSummary(form); };
+  form.date.addEventListener('input', syncSum);
+  form.note.addEventListener('input', syncSum);
+  qsa('[data-quickdate]', body).forEach((c) => c.addEventListener('click', syncSum));
+  syncSum();
   const hint = qs('#trHint', body);
   const foot = qs('#trFoot', body);
   let getFrom = () => fromId, getTo = () => toId;
@@ -685,8 +708,8 @@ export function openTransferSheet(existing = null, opts = {}) {
     const after = bal - (parseFloat(form.amount.value) || 0);
     hint.classList.toggle('is-warn', after < 0);
     hint.innerHTML = after < 0
-      ? `${iconAlert}<span>${escapeHtml(from.name)} fica com <b>${formatKz(after)}</b>.</span>`
-      : `<span>${escapeHtml(from.name)} tem <b>${formatKz(bal)}</b>${form.amount.value ? `; fica com ${formatKz(after)}` : ''}.</span>`;
+      ? `${iconAlert}<span>${escapeHtml(from.name)} fica com <b class="v">${formatKz(after)}</b>.</span>`
+      : `<span>${escapeHtml(from.name)} tem <b class="v">${formatKz(bal)}</b>${form.amount.value ? `; fica com <span class="v">${formatKz(after)}</span>` : ''}.</span>`;
   };
   // Escolher a mesma conta nos dois lados troca a outra, para nunca ficarem iguais.
   const pick = (other, id) => {
@@ -727,7 +750,10 @@ export function openTransferSheet(existing = null, opts = {}) {
     render();
     showToast(existing ? 'Transferência atualizada' : 'Transferência registada');
   });
-  openSheet(existing ? 'Entre contas' : 'Novo movimento', body);
+  if (existing) {
+    openSheet(sheetTitle(`<div class="cat-dot mv-ic">${iconSwap}</div>`, existing.note || 'Entre contas'), body, { head: moreHeadHtml() });
+    wireMoreMenu(moreItemHtml(iconTrash, 'Apagar transferência', `data-action="delete-transfer" data-id="${existing.id}"${opts.from ? ` data-from="${opts.from}"` : ''}`));
+  } else openSheet('Novo movimento', body);
   // A conta escolhida fica sempre à vista, mesmo quando está no fim da fila.
   qsa('#trFrom .chip.active, #trTo .chip.active', body).forEach((c) => {
     const p = c.parentElement, cr = c.getBoundingClientRect(), pr = p.getBoundingClientRect();
@@ -782,7 +808,7 @@ export function openCheckSheet(accountId, opts = {}) {
       <div id="ckWhat"></div>
       <div class="sheet-actions" id="ckActs"></div>
       <p class="t-foot center" id="ckFoot"></p>
-      <details class="kp-more hidden" id="ckWhyBox"><summary>Porque pode não bater?</summary><div id="ckWhy"></div></details>
+      <details class="mv-det hidden" id="ckWhyBox"><summary><span class="mv-det__l">Porque pode não bater?</span><svg class="mv-det__c" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div id="ckWhy"></div></details>
     </form>`);
   const form = body;
   fitAmountInput(form.real);
@@ -836,7 +862,7 @@ export function openCheckSheet(accountId, opts = {}) {
       <p class="t-foot">Para a encontrar, abre ${escapeHtml(acc.name)} em Movimentos e compara o <b>fica</b> de cada movimento com o extrato.</p>`;
     acts.innerHTML = `
       <button type="submit" class="btn btn-accent btn-block">Acertar para ${formatKz(real)}</button>
-      <button type="button" class="pp-link ck-exact" data-ck="register">Sei exatamente o que foi: registar com detalhe</button>`;
+      <button type="button" class="mv-link ck-exact" data-ck="register">Sei exatamente o que foi: registar com detalhe</button>`;
     foot.innerHTML = choice === 'fix'
       ? `Entra um acerto de ${up ? '+' : '−'}${formatKz(Math.abs(diff))} ${day(date)}: mexe no saldo, mas não conta como entrada nem saída.`
       : `Entra ${up ? 'uma entrada' : 'um gasto'} de ${formatKz(Math.abs(diff))} ${day(date)}, em ${escapeHtml(catOf())}. Depois podes abri-lo e dizer o que foi.`;

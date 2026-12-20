@@ -37,13 +37,14 @@ export let UI = {
   potId: null,
   goalId: null,
   goalMovesAll: false,
+  setPage: null,          // Ajustes: uma página dentro (aparencia, inicio, dados)
   themePref: 'system',
   themeResolved: 'dark'
 };
 
 /** Fecha as páginas de detalhe e a pesquisa: volta ao primeiro nível de cada ecrã. */
 export function closeDetails() {
-  Object.assign(UI, { personId: null, potId: null, goalId: null, txSearch: false, biCat: null, biProduct: null, recRule: null, budgetCat: null });
+  Object.assign(UI, { personId: null, potId: null, goalId: null, txSearch: false, biCat: null, biProduct: null, recRule: null, budgetCat: null, setPage: null });
 }
 
 /** Tudo no mês atual e sem filtros: quem vem do Início ("Entrou", "Saiu"…) vê os números que lá leu. */

@@ -1,0 +1,275 @@
+/* =========================================================
+   movimentos.css — Movimentos › Lista e as folhas de um movimento (identidade "Noite elétrica").
+   Lista: contas em chips, a faixa do mês (‹ mês ›, a resposta, Entrou/Saiu em barras), filtros numa linha
+   e os dias (cabeçalho com o saldo do dia + um cartão com as linhas, cada uma com o azulejo cheio da categoria).
+   Uma conta: o saldo grande, a linha do mês e "Conferir".
+   Folhas: novo/editar (tipo em cor do pilar, habituais em cartões, valor grande, categorias com o ponto de cor,
+   contas em blocos, "Mais detalhes" numa linha), entre contas, filtros, ⋮ e a confirmação de apagar.
+   ========================================================= */
+
+/* ----------------------------- Lista ----------------------------- */
+.mv { padding-bottom: var(--s2); }
+.mv-chips { padding-top: 5px; padding-bottom: 5px; }
+.mv-more { margin-top: 2px; }
+.mv mark { background: var(--accent-soft); color: inherit; border-radius: 3px; padding: 0 1px; }
+
+/* Um dia: o cabeçalho ("Hoje   −6.300") e o cartão com as linhas */
+.mv-day { display: flex; flex-direction: column; gap: 6px; }
+.day-head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2);
+  padding: var(--s1) var(--s1) 0;
+  font-size: var(--fs-small); font-weight: 700; color: var(--text-2);
+}
+.day-head > span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.day-group { padding: 2px var(--s4); }
+.mv-amt { text-align: right; font-variant-numeric: tabular-nums; }
+.mv-amt--muted { color: var(--text-2); }
+/* Entre contas: um azulejo tracejado (não é gasto nem receita) */
+.cat-dot.mv-ic { background: transparent; color: var(--text-2); box-shadow: inset 0 0 0 2px var(--line-strong); }
+.mv-ok { display: inline-flex; vertical-align: -2px; margin-right: 3px; color: var(--pos); }
+.mv-ok svg { width: 12px; height: 12px; stroke-width: 2.8; }
+.mv-foot { margin: 0 4px; font-size: var(--fs-small); font-weight: 600; line-height: 1.5; color: var(--text-3); }
+.mv-foot b { color: var(--text-2); }
+
+/* A faixa do mês: ‹ Dezembro › com a resposta, e Entrou/Saiu em barras */
+.mv-month { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 16px; }
+.mv-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.mv-nav__label { min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.mv-nav__label b { font-size: var(--fs-answer); font-weight: 800; letter-spacing: -0.01em; }
+.mv-nav__label span { font-size: var(--fs-small); font-weight: 600; color: var(--text-2); text-wrap: balance; }
+.mv-nav__label span b { font-size: inherit; color: var(--text); }
+.mv-flows { display: flex; flex-direction: column; gap: 8px; }
+.mv-flow { display: grid; grid-template-columns: 50px minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: var(--fs-small); font-weight: 700; }
+.mv-flow > span { color: var(--text-2); }
+.mv-flow > b { min-width: 64px; text-align: right; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mv-flow .bar { height: 10px; }
+.mv-month .link-more { align-self: flex-start; min-height: 40px; margin-bottom: -8px; font-size: var(--fs-small); }
+.mv-later { font-size: var(--fs-small); font-weight: 600; line-height: 1.45; color: var(--text-3); }
+.mv-later b { font-weight: 800; color: var(--text-2); white-space: nowrap; }
+
+/* O gasto por dia (folha) */
+.mv-cut { margin-top: 3px; font-size: var(--fs-small); font-weight: 600; color: var(--text-2); }
+.mv-cut b { font-weight: 800; color: var(--text); }
+.mv-bars { display: flex; align-items: flex-end; gap: 2px; height: 56px; margin-top: 12px; }
+.mv-bars .viz-tip { top: -34px; }
+.mv-bar { flex: 1 1 0; min-width: 0; border-radius: 3px 3px 1px 1px; background: var(--p-out); cursor: pointer; }
+.mv-bar--zero { background: var(--surface-2); }
+.mv-bar--cut { background: linear-gradient(var(--p-out) 0 22%, transparent 22% 32%, var(--p-out) 32%); }
+.mv-bar--today { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text); }
+.mv-axis { position: relative; display: flex; justify-content: space-between; margin-top: 6px; font-size: var(--fs-small); font-weight: 700; color: var(--text-3); }
+.mv-axis__now { position: absolute; top: 0; transform: translateX(-50%); color: var(--text); font-weight: 800; }
+.mv-axis__end { position: absolute; top: 0; right: calc(100% - var(--at, 100%)); }
+
+/* Uma conta: o saldo de hoje, a linha do mês e conferir */
+.mv-acc { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; }
+.mv-acc__top { display: flex; align-items: center; gap: 10px; }
+.mv-acc__name { flex: 1; min-width: 0; font-size: var(--fs-body); font-weight: 700; line-height: 1.3; }
+.mv-badge { background: var(--surface-2); color: var(--text); }
+.mv-badge svg { color: var(--pos); }
+.mv-acc__bal { font-size: var(--fs-hero); font-weight: 800; line-height: 1.05; letter-spacing: -0.035em; white-space: nowrap; }
+.mv-acc__bal .cur { margin-right: 6px; font-size: var(--fs-hero); color: inherit; letter-spacing: -0.035em; }
+.mv-acc__bal.neg { color: var(--warn); } /* abaixo de zero: atenção, não atraso */
+.mv-acc .mv-later { margin-top: -6px; }
+.mv-acc .mv-nav { margin-top: 2px; }
+.mv-line { position: relative; height: 64px; }
+.mv-line + .mv-axis { margin-top: -4px; }
+.mv-acc__check { margin-top: 2px; }
+
+/* Filtros aplicados: "Dezembro · 14 movimentos · saiu …   Limpar" */
+.mv-res { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); padding: 0 4px; font-size: var(--fs-small); font-weight: 600; line-height: 1.45; color: var(--text-2); }
+.mv-res b { font-weight: 800; color: var(--text); }
+.mv-res__clear { flex-shrink: 0; font-size: var(--fs-small); font-weight: 800; color: var(--accent-text); }
+
+/* Pesquisa: "Quanto gastas em …?" */
+.mv-ans { padding-top: 16px; }
+.mv-ans__q { font-size: var(--fs-answer); font-weight: 800; letter-spacing: -0.01em; }
+.mv-ans__total { margin-top: 8px; font-size: var(--fs-hero); font-weight: 800; line-height: 1.1; letter-spacing: -0.035em; white-space: nowrap; }
+.mv-ans__total .cur { margin-right: 6px; font-size: var(--fs-answer); color: var(--text-3); letter-spacing: 0; }
+.mv-ans__sub { margin-top: 4px; font-size: var(--fs-small); font-weight: 600; line-height: 1.45; color: var(--text-2); }
+.mv-ans__sub b { font-weight: 800; color: var(--text); }
+.mv-mbars { display: flex; align-items: flex-end; justify-content: space-between; height: 64px; margin-top: 18px; }
+.mv-mbars .viz-tip { top: -34px; }
+.mv-mbar { flex: 1 1 0; max-width: 28px; border-radius: 4px 4px 1px 1px; background: color-mix(in srgb, var(--p-out) 45%, var(--surface)); cursor: pointer; }
+.mv-mbar.is-top { background: var(--p-out); }
+.mv-mbar.is-now { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text); }
+.mv-mlabels { display: flex; justify-content: space-between; margin-top: 6px; }
+.mv-mlabels span { flex: 1 1 0; max-width: 28px; text-align: center; font-size: var(--fs-small); font-weight: 700; color: var(--text-3); }
+.mv-mlabels .is-now { font-weight: 800; color: var(--text); }
+.mv-note { display: flex; align-items: flex-start; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: var(--fs-body); font-weight: 600; line-height: 1.45; color: var(--text-2); }
+.mv-note b { font-weight: 800; color: var(--text); }
+.mv-hint p { margin: 2px 4px 12px; font-size: var(--fs-body); line-height: 1.45; color: var(--text-2); }
+.mv-hint__h { margin: 14px 4px 8px; font-size: var(--fs-small); font-weight: 700; color: var(--text-3); }
+
+/* ----------------------------- Folhas ----------------------------- */
+/* O título de um movimento: o azulejo da categoria e o nome */
+.mv-sh-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.mv-sh-title > span:last-child { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.15; }
+.mv-sh-title .cat-dot { width: 40px; height: 40px; border-radius: 13px; }
+
+/* ⋮: um pequeno menu que abre por baixo do botão */
+.mv-pop {
+  position: absolute; z-index: 5; right: var(--gutter); top: calc(100% - 4px);
+  min-width: 232px; padding: 6px;
+  background: var(--surface-3); box-shadow: var(--shadow-pop);
+  animation: fade-in var(--t-fast) var(--ease-out) both;
+}
+html[data-theme='light'] .mv-pop { background: var(--sheet); box-shadow: var(--shadow-pop), inset 0 0 0 1px var(--line); }
+.mv-pop .more-menu__item + .more-menu__item { border-top-color: var(--line-strong); }
+.mv-pop .more-menu__item:active { background: var(--sheet-field); }
+/* Apagar fica por último e mais apagado: existe, mas não chama. */
+.mv-pop [data-action^='delete'] { color: var(--text-2); }
+
+/* Tipo: Saída em violeta, Entrada em lima (os pilares); Entre contas neutro */
+.sheet .mv-type > button.active.expense { background: var(--p-out); color: var(--ink); box-shadow: none; }
+.sheet .mv-type > button.active.income { background: var(--p-in); color: var(--ink); box-shadow: none; }
+.mv-type > button { font-weight: 800; }
+
+/* Os teus habituais: cartões com o azulejo da categoria */
+.mv-habits { gap: var(--s2); }
+.mv-hab {
+  flex: 0 0 112px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  padding: 12px; border-radius: 18px; background: var(--sheet-field); text-align: left;
+  transition: box-shadow var(--t-fast), transform var(--t-fast) var(--ease-spring);
+}
+.mv-hab:active { transform: scale(0.96); }
+.mv-hab b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-body); font-weight: 800; color: var(--text); }
+.mv-hab > span { max-width: 100%; display: flex; flex-direction: column; font-size: var(--fs-small); font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.mv-hab small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-small); color: var(--text-3); }
+.mv-hab.is-on { box-shadow: inset 0 0 0 2px var(--text); }
+
+/* O valor, grande e ao centro */
+.mv-amount { display: flex; flex-direction: column; align-items: center; }
+.it-sum { margin-top: -6px; font-size: var(--fs-small); font-weight: 600; color: var(--text-2); text-align: center; }
+.it-sum::first-letter { text-transform: lowercase; }
+
+/* Categorias: o ponto de cor fica sempre à vista; a escolhida leva um contorno */
+.cat-why { font-weight: 600; color: var(--text-3); }
+.mv-cats .chip:has(.cat-dot) { padding-left: 6px; gap: 8px; }
+.mv-cats .chip .cat-dot { width: 32px; height: 32px; margin-left: 0; border-radius: 50%; }
+.mv-cats .chip .cat-dot svg { width: 16px; height: 16px; }
+.sheet .mv-cats .chip.active:has(.cat-dot) { background: var(--sheet-field) !important; color: var(--text); box-shadow: inset 0 0 0 2px var(--text); }
+
+/* "Qual?" / "Onde compraste?": a subcategoria, numa fila */
+.mv-sub .chip { min-height: 44px; padding: 0 var(--s4); font-size: var(--fs-body); }
+
+/* O que compraste: uma caixa com as linhas; o total é a soma */
+.mv-items { gap: 8px; padding: 14px; border-radius: 20px; background: var(--sheet-field); }
+.it-list { display: flex; flex-direction: column; gap: 8px; }
+.it-list:empty { display: none; }
+.it-row { display: grid; grid-template-columns: minmax(0, 1fr) 54px 92px 36px; gap: 6px; align-items: center; }
+.sheet .it-row input.input:not([type='checkbox']):not([type='radio']):not([type='file']) { min-width: 0; min-height: 46px; padding: 0 12px; border-radius: 14px; font-size: var(--fs-body); }
+.sheet .mv-items .it-row input.input:not([type='checkbox']):not([type='radio']):not([type='file']) { background: var(--sheet); }
+.it-row .it-qty { padding-left: 4px; padding-right: 4px; text-align: center; }
+.sheet .it-row input.it-qty:not([type='checkbox']):not([type='radio']):not([type='file']) { padding: 0 4px; }
+.it-row .it-amt { text-align: right; }
+.it-row .it-del { width: 36px; height: 36px; background: transparent; font-size: 20px; color: var(--text-2); }
+.it-row--in { grid-template-columns: 24px minmax(0, 1fr) 110px 36px; }
+.it-n { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--surface-3); font-size: var(--fs-small); font-weight: 800; color: var(--text-2); }
+.it-match { grid-column: 2 / -1; margin-top: -2px; font-size: var(--fs-small); font-weight: 600; color: var(--pos); }
+.it-match:empty { display: none; }
+.mv-items__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
+.mv-add {
+  min-height: 44px; padding: 0 14px; border-radius: 999px; flex-shrink: 0;
+  display: inline-flex; align-items: center; gap: 4px;
+  background: var(--accent); color: var(--accent-ink); font-size: var(--fs-body); font-weight: 800;
+}
+.mv-add svg { width: 16px; height: 16px; stroke-width: 2.6; }
+.mv-add:active { transform: scale(0.95); }
+.mv-quick { display: contents; }
+.mv-quick::before { content: 'ou'; font-size: var(--fs-small); font-weight: 700; color: var(--text-2); }
+.mv-quick:empty::before { content: none; }
+.sheet .mv-qchip { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-3); }
+.mv-qchip .chip__meta { margin-left: -2px; }
+.mv-link { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; min-height: 44px; font-size: var(--fs-small); font-weight: 800; color: var(--accent-text); }
+.mv-link svg { width: 16px; height: 16px; stroke-width: 2.4; }
+.mv-link .opt { color: var(--text-3); }
+.chip__meta { font-weight: 600; opacity: 0.85; font-variant-numeric: tabular-nums; }
+
+/* Contas: blocos com o nome e o saldo; a escolhida leva um contorno */
+.mv-accts { gap: var(--s2); }
+.sheet .mv-acct {
+  min-height: 58px; padding: 8px 14px 8px 10px; border-radius: 16px; gap: 10px;
+  background: var(--sheet-field); text-align: left;
+}
+.sheet .mv-acct.active { background: var(--sheet-field) !important; color: var(--text); box-shadow: inset 0 0 0 2px var(--text); }
+.mv-acct .cat-dot { margin-left: 0; }
+.mv-acct__t { display: flex; flex-direction: column; gap: 1px; line-height: 1.2; }
+.mv-acct__t b { font-size: var(--fs-body); font-weight: 800; }
+.mv-acct__t > span { font-size: var(--fs-small); font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+/* Mais detalhes: uma linha; aberta, mostra dia, nota (e repetir) */
+.mv-det { border-radius: 16px; background: var(--sheet-field); }
+.mv-det > summary {
+  list-style: none; cursor: pointer;
+  display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 16px;
+}
+.mv-det > summary::-webkit-details-marker { display: none; }
+.mv-det__l { flex-shrink: 0; font-size: var(--fs-body); font-weight: 800; }
+.mv-det__s { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: var(--fs-small); font-weight: 600; color: var(--text-2); }
+.mv-det__c { width: 18px; height: 18px; flex-shrink: 0; margin-left: auto; color: var(--text-2); transition: transform var(--t-base) var(--ease-out); }
+.mv-det[open] .mv-det__c { transform: rotate(180deg); }
+.mv-det[open] .mv-det__s { visibility: hidden; }
+.mv-det > .stack, .mv-det > div { padding: 0 16px 16px; }
+.sheet .mv-det .input, .sheet .mv-det .field input:not([type='checkbox']):not([type='radio']):not([type='file']), .sheet .mv-det .chip { background: var(--sheet); }
+
+/* Editar: a frase do mês, a recorrente e a pessoa ligadas */
+.mv-ctx { font-size: var(--fs-small); font-weight: 600; line-height: 1.45; color: var(--text-2); text-align: center; }
+.mv-ctx b { font-weight: 800; color: var(--text); }
+.mv-rule { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; border-radius: var(--r-md); background: var(--sheet-field); text-align: left; }
+.mv-rule > svg:first-child { width: 18px; height: 18px; flex-shrink: 0; stroke-width: 2.2; color: var(--accent-text); }
+.mv-rule__t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mv-rule__t b { font-size: var(--fs-body); font-weight: 800; }
+.mv-rule__t small { margin-top: 2px; font-size: var(--fs-small); font-weight: 600; color: var(--text-2); }
+.mv-rule__btn { flex-shrink: 0; font-size: var(--fs-small); font-weight: 800; color: var(--accent-text); }
+.mv-rule--person:active { opacity: 0.7; }
+.mv-rule--person > svg:last-child { width: 16px; height: 16px; flex-shrink: 0; color: var(--text-3); }
+.mv-unlink { margin: -6px 0 0 auto; align-self: flex-end; }
+
+/* Entre contas */
+.trf-hint { display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-small); font-weight: 600; line-height: 1.4; color: var(--text-2); }
+.trf-hint b { font-weight: 800; color: var(--text); }
+.trf-hint.is-warn, .trf-hint.is-warn b { color: var(--warn); }
+.trf-hint svg { width: 15px; height: 15px; flex-shrink: 0; margin-top: 1px; stroke-width: 2.4; }
+.mv-arrow { display: flex; justify-content: center; margin: -6px 0 -10px; color: var(--text-2); }
+.mv-arrow svg { width: 22px; height: 22px; }
+
+/* Filtros */
+.mv-fs { padding-bottom: 2px; }
+.mv-fs__dates { display: flex; align-items: center; gap: var(--s2); margin-top: 6px; }
+.mv-fs__dates input { flex: 1; min-width: 0; }
+.mv-fs__dates span { font-weight: 700; color: var(--text-3); }
+.mv-fs__subs:empty { display: none; }
+.mv-fs__subs { margin-top: 6px; }
+.mv-fs__subh { margin: 0 2px 6px; font-size: var(--fs-small); font-weight: 700; color: var(--text-3); }
+.mv-fs__vals { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mv-fs__val { min-height: 52px; display: flex; align-items: center; gap: 6px; padding: 0 14px; border-radius: var(--r-md); background: var(--sheet-field); }
+.mv-fs__val i { font-style: normal; font-size: var(--fs-body); font-weight: 700; color: var(--text-3); }
+.field .mv-fs__val input:not([type='checkbox']):not([type='radio']):not([type='file']) { width: 100%; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: var(--fs-answer); font-weight: 800; color: var(--text); }
+.sheet .sheet-actions > .btn.mv-fs__clear { color: var(--accent-text); }
+
+/* Apagar: o movimento numa linha, o saldo depois e o "dá para desfazer" */
+.mv-del { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 12px 14px; border-radius: var(--r-md); background: var(--sheet-field); }
+.mv-del__t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; line-height: 1.3; }
+.mv-del__t b { font-size: var(--fs-body); font-weight: 800; color: var(--text); }
+.mv-del__t span { font-size: var(--fs-small); font-weight: 600; color: var(--text-2); }
+.mv-del__v { font-size: var(--fs-answer); font-weight: 800; white-space: nowrap; color: var(--text); font-variant-numeric: tabular-nums; }
+.mv-del__after { display: block; }
+.mv-del__undo { display: block; margin-top: 10px; font-size: var(--fs-small); color: var(--text-3); }
+
+/* Conferir com o banco */
+.mv-q { margin-top: 6px; font-size: var(--fs-body); font-weight: 800; }
+.mv-cmp { display: flex; flex-direction: column; gap: var(--s2); padding: 12px 14px; border-radius: var(--r-md); background: var(--sheet-field); }
+.mv-cmp > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); font-size: var(--fs-body); font-weight: 700; color: var(--text-2); }
+.mv-cmp b { font-weight: 800; color: var(--text); white-space: nowrap; }
+.mv-cmp > .mv-cmp__diff { padding-top: var(--s2); border-top: 1px solid var(--line-strong); color: var(--text); }
+.mv-cmp__diff b { color: var(--warn); }
+.mv-cmp__diff.is-ok span { display: inline-flex; align-items: center; gap: 6px; color: var(--pos); font-weight: 800; }
+.mv-cmp__diff.is-ok svg { width: 17px; height: 17px; stroke-width: 2.6; }
+.mv-why { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; padding-left: 18px; list-style: disc; font-size: var(--fs-body); line-height: 1.45; color: var(--text-2); }
+.ck-opts { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.ck-opt { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 12px 14px; border-radius: 14px; border: 2px solid transparent; background: var(--sheet-field); text-align: left; color: var(--text); }
+.ck-opt b { font-size: var(--fs-body); font-weight: 800; }
+.ck-opt span { font-size: var(--fs-small); font-weight: 600; color: var(--text-2); line-height: 1.4; }
+.ck-opt.is-on { border-color: var(--text); }
+.ck-cat { margin-top: 12px; }
+.ck-exact { display: flex; margin: 0 auto; }

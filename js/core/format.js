@@ -113,6 +113,20 @@ export function amountInWords(v) {
   return (Number(v) < 0 ? 'menos ' : '') + words;
 }
 
+/** A escolha de Ajustes › Aparência › Valores (core/look.js põe-na aqui): `full` = valores por extenso nos cartões. */
+export const FMT = { full: false };
+
+/**
+ * Valor grande num cartão (o total do mês, o saldo de uma meta…): curto ("Kz 1,77 M") ou por extenso
+ * ("Kz 1.772.300"), conforme a escolha da pessoa. Para eixos e rótulos de gráficos, onde não há espaço,
+ * usa-se sempre formatKzCompact.
+ */
+export function formatKzShort(v, sign) {
+  if (!FMT.full) return formatKzCompact(v, sign);
+  const n = Number.isFinite(v) ? Math.round(v) : 0;
+  return (sign && n > 0 ? '+' : '') + formatKz(n);
+}
+
 /** Valor curto para rótulos e gráficos: "Kz 5,55 M", "Kz 446,7 mil", "Kz 850". `sign` mostra "+" nos positivos. */
 export function formatKzCompact(v, sign) {
   const n = Number.isFinite(v) ? Math.round(v) : 0;
