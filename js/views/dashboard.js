@@ -16,7 +16,7 @@ import { currentMonthKey, daysInMonth, formatKz, formatNum, localISO, shiftMonth
 import { iconAlert, iconCheck, iconChevronRight, iconOver, iconShield } from '../core/icons.js';
 import { daysBetween } from '../core/kilapes.js';
 import { cashPlan, openItems, ruleName } from '../core/rec-insights.js';
-import { backupLabel, backupReminderDue } from '../data-io.js';
+import { backupAgeDays, backupLabel, backupReminderDue } from '../data-io.js';
 import { STATE } from '../core/state.js';
 import { catDotHtml, countUp } from '../ui/widgets.js';
 import { heroMonthHtml, wireTips } from '../ui/viz.js';
@@ -254,7 +254,7 @@ function todoItems() {
       rank: 50, days: null,
       tile: `<span class="in-todo__ic">${iconShield}</span>`,
       title: 'Cópia de segurança',
-      when: last === 'nunca' ? 'os dados só estão neste aparelho' : `a última foi ${last}`,
+      when: last === 'nunca' ? `${plural(STATE.transactions.length, 'movimento só existe', 'movimentos só existem')} neste aparelho` : (backupAgeDays() >= 30 ? `a última foi ${last}: já passou um mês` : `a última foi ${last}`),
       tone: '',
       value: '',
       button: soft('Guardar', 'data-action="export-data"')
@@ -331,7 +331,7 @@ function monthCard(mKey, withSteps) {
         ${row('Saiu', `${l.out.total ? '−' : ''}${formatNum(l.out.total)}`, 'data-action="nav" data-now="1" data-tab="analises"')}
         ${saved ? row(saved > 0 ? 'Guardaste' : 'Tiraste do Futuro', formatNum(Math.abs(saved)), 'data-action="nav" data-tab="futuro"') : ''}
         ${plan ? row('Podes gastar', `${formatNum(o.left < 0 ? 0 : o.perDay)} <small>por dia</small>`, 'data-action="nav" data-now="1" data-tab="orcamento"', o.left < 0 || o.status === 'ahead' ? ' in-line--warn' : '')
-          : !withSteps && l.count ? row('Quanto podes gastar?', '<small>faz o plano</small>', 'data-action="nav" data-now="1" data-tab="orcamento"') : ''}
+          : !withSteps && l.count && STATE.transactions.length < 20 ? row('Quanto podes gastar?', '<small>faz o plano</small>', 'data-action="nav" data-now="1" data-tab="orcamento"') : ''}
       </div>
     </section>`);
 }

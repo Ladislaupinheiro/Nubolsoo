@@ -273,7 +273,11 @@ function whereCard(mKey, cmp, today, all) {
     </button>`;
   return el(`
     <section class="card" aria-label="Onde gastaste">
-      ${ask(`Onde gastaste em ${low(mKey)}?`, sorted.length ? `Mais em ${escapeHtml(sorted[0][0])}: ${formatKz(sorted[0][1])}.` : 'Ainda sem gastos.', `<b>${formatKz(total)}</b> em gastos.`)}
+      ${ask(`Onde gastaste em ${low(mKey)}?`,
+        !sorted.length ? 'Ainda sem gastos.'
+          : sorted[0][0] === 'Outros' && pct(sorted[0][1], total) >= 25 ? `${pct(sorted[0][1], total)}% dos gastos ficou em Outros.`
+          : `Mais em ${escapeHtml(sorted[0][0])}: ${formatKz(sorted[0][1])}.`,
+        sorted.length && sorted[0][0] === 'Outros' && pct(sorted[0][1], total) >= 25 ? `Toca em Outros e passa-os para a categoria certa: as análises ficam mais verdadeiras. <b>${formatKz(total)}</b> em gastos.` : `<b>${formatKz(total)}</b> em gastos.`)}
       <div class="an-cats">
         ${keep.map(([c, v]) => row(c, v)).join('')}
         ${rest.length ? `
