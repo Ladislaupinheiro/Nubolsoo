@@ -22,7 +22,7 @@ import {
 import {
   agoText, currentYear, dayMonth, firstRecord, initials, lastReminder, longDate, monthYear, peopleCounts,
   peopleRows, peopleSummary, personById, personColor, personStats, personSupport, personTimeline, planRhythm,
-  reminderText, settledSince, shortName, statementLines, statementText, supportByMonth, supportPurposes,
+  reminderText, settledSince, shortName, statementLines, statementText, supportByMonth,
   supportTx, supportYear, termsText, topSupported, whatsappUrl, whenText
 } from '../core/people.js';
 
@@ -226,7 +226,7 @@ function rowHtml(r, inLate = false) {
   } else if (r.apoio) {
     sub = rule
       ? `Apoio ${rule.frequency === 'weekly' ? 'todas as semanas' : `todos os meses · dia ${Number(rule.startDate.slice(8, 10))}`}`
-      : support.last ? `${escapeHtml(support.last.description || 'Apoio')} · ${agoText(support.last.date)}` : 'Apoio';
+      : support.last ? `Apoio · ${agoText(support.last.date)}` : 'Apoio';
     value = formatNum(support.year || support.total);
     small = support.year ? `em ${currentYear()}` : 'ao todo';
   } else {
@@ -255,9 +255,8 @@ export function openSupportSheet() {
   const nowM = Number(todayISO().slice(5, 7));
   const byMonth = supportByMonth(year).slice(0, nowM);
   const peak = byMonth.reduce((b, v, i) => (v > byMonth[b] ? i : b), 0);
-  const purposes = supportPurposes(`${year}-${String(peak + 1).padStart(2, '0')}`);
   const peakTxt = byMonth.filter((v) => v > 0).length > 1
-    ? `${cap(monthYear(`${year}-${String(peak + 1).padStart(2, '0')}-01`).split(' de ')[0])} foi o mês com mais apoio${purposes.length ? `: ${escapeHtml(purposes.join(' e '))}` : ''}.`
+    ? `${cap(monthYear(`${year}-${String(peak + 1).padStart(2, '0')}-01`).split(' de ')[0])} foi o mês com mais apoio.`
     : '';
   body.appendChild(el(`<div>${ask('Quanto apoias por mês?', `Em média ${formatKz(Math.round(total / nowM))}.`, peakTxt)}</div>`));
   const rows = byMonth.map((v, i) => ({

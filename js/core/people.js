@@ -102,16 +102,6 @@ export function supportByMonth(year = currentYear()) {
   return out;
 }
 
-/** Para que foi o apoio de um mês: as duas descrições com mais valor ("propinas e saúde"). */
-export function supportPurposes(mKey, n = 2) {
-  const by = {};
-  supportTx().filter((t) => t.date.startsWith(mKey) && t.description && !t.forgiveId).forEach((t) => {
-    const k = t.description.toLowerCase();
-    by[k] = (by[k] || 0) + t.amount;
-  });
-  return Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k]) => k);
-}
-
 /** A quem foi o apoio de um mês (até `today`): as pessoas que conheces, por valor, e por fim as que não conheces. */
 export function supportByPerson(mKey, today) {
   const by = new Map();

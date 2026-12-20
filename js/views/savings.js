@@ -234,7 +234,8 @@ function heroCard() {
   const saved = savedInMonth(currentMonthKey());
   const parts = PILLARS.filter(([k]) => t[k] > 0);
   const pct = (v) => (t.total > 0 ? Math.round((v / t.total) * 100) : 0);
-  const text = saved > 0 ? `Este mês guardaste <b>${formatKz(saved)}</b>.` : saved < 0 ? `Este mês tiraste <b>${formatKz(-saved)}</b>.` : 'Este mês ainda não guardaste nada.';
+  const text = saved > 0 ? `Este mês guardaste <b>${formatKz(saved)}</b>.` : saved < 0 ? `Este mês tiraste <b>${formatKz(-saved)}</b>.`
+    : t.total > 0 ? 'Este mês ainda não juntaste mais.' : STATE.goals.length ? 'Ainda não guardaste nada. Começa pela reserva, mais abaixo.' : 'Ainda não começaste. Cria uma reserva ou uma meta mais abaixo.';
   return el(`
     <section class="card" aria-label="Quanto tens no Futuro">
       <p class="card__q">Quanto tens no Futuro?</p>
@@ -279,7 +280,10 @@ function reserveCard() {
   const locked = pots.filter((p) => potAvailability(p) !== 'hand').reduce((s, p) => s + potStats(p.id).value, 0);
   let a, b = '';
   if (!c) { a = 'Ainda não dá para saber.'; b = 'Regista os teus gastos durante um mês para saberes quantos meses a reserva cobre.'; }
-  else if (c.months < 3) {
+  else if (g.value <= 0) {
+    a = 'A reserva ainda está vazia.';
+    b = `O ideal são 3 a 6 meses dos teus gastos, ou seja, cerca de ${formatKz(Math.round(c.avg * 3))}. Guarda o primeiro valor para começar.`;
+  } else if (c.months < 3) {
     const miss = Math.max(0, Math.round(c.avg * 3 - g.value));
     a = `Ainda não: cobre ${dec(c.months)} ${c.months === 1 ? 'mês' : 'meses'}.`;
     b = `O ideal são 3 a 6 meses dos teus gastos.${miss ? ` Faltam ${formatKz(miss)} para 3 meses.` : ''}`;

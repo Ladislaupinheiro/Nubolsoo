@@ -121,7 +121,7 @@ function flowParts(mKey, f, partial) {
     toPillars.length ? `foram ${toPillars.join(', ')}` : '',
     f.kept > 0 ? `${partial ? 'ficam' : 'ficaram'} <b>${formatKz(f.kept)}</b> nas contas` : ''
   ].filter(Boolean);
-  const a = over ? `Saiu e guardaste mais ${formatKz(-f.kept)} do que entrou.` : `Saiu ${outPct}% do que entrou.`;
+  const a = over ? `Saiu e guardaste mais ${formatKz(-f.kept)} do que entrou.` : outPct >= 100 ? 'Saiu tudo o que entrou.' : outPct >= 80 ? `Saiu quase tudo o que entrou (${outPct}%).` : `Saiu ${outPct}% do que entrou.`;
   const long = over ? 'A diferença veio do que já tinhas.'
     : `Saíram <b>${formatKz(f.out.total)}</b>${f.out.people ? ` (${formatKz(f.out.people)} para pessoas)` : ''}.${rest.length ? ` Do resto, ${listText(rest)}.` : ''}`;
   return { segs, over, base, outPct, putAway, sub, a, long };
