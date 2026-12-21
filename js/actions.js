@@ -7,7 +7,6 @@
 
 import { formatKz, shiftMonth, todayISO } from './core/format.js';
 import { STATE, UI, emptyFilter, thisMonthView } from './core/state.js';
-import { applyPendingUpdate, hideUpdateBanner } from './app-update.js';
 import { exportData, importDataFromFile, wipeAllData } from './data-io.js';
 import { render } from './router.js';
 import { saving } from './ui/form.js';
@@ -415,12 +414,6 @@ async function runAction(e, t) {
     return;
   }
 
-  if (action === 'update-now') {
-    applyPendingUpdate();
-    hideUpdateBanner();
-    return;
-  }
-  if (action === 'update-later') { hideUpdateBanner(); return; }
 }
 
 // Linhas tocáveis que não são <button> (têm um botão lá dentro): Enter e Espaço abrem como um toque.

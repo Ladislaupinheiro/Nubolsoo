@@ -2,7 +2,7 @@
    sw.js — Service Worker (cache-first, app shell offline)
    ========================================================= */
 const PREFIX = 'nubolso-';
-const CACHE_NAME = PREFIX + 'v89';
+const CACHE_NAME = PREFIX + 'v90';
 const APP_SHELL = [
   './',
   './index.html',
@@ -88,9 +88,8 @@ const APP_SHELL = [
 ];
 
 self.addEventListener('install', (event) => {
-  // Não chama self.skipWaiting() aqui: o novo SW fica em estado "waiting"
-  // até a página pedir a ativação (ver listener de 'message' abaixo),
-  // dando ao utilizador a oportunidade de aceitar ou adiar a atualização.
+  // Não chama self.skipWaiting() aqui: o novo SW fica em "waiting" até a página o ativar num momento seguro
+  // (app-update.js: em segundo plano, ou parado, sem nada a meio). Assim nada se perde a meio de um registo.
   event.waitUntil(
     caches.open(CACHE_NAME)
       // 'reload': vai mesmo à rede. Um ficheiro velho guardado pelo navegador não pode entrar na versão nova.

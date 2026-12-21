@@ -12,7 +12,7 @@ import { catIconSvg } from '../core/cat-icons.js';
 import { tintStyle } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { accountBalance, accountById, catList, catSubs } from '../core/finance-selectors.js';
-import { currentMonthKey, daysInMonth, formatKz, formatKzShort, formatNum, localISO, todayISO } from '../core/format.js';
+import { currentMonthKey, daysInMonth, formatKz, formatKzCompact, formatKzShort, formatNum, localISO, todayISO } from '../core/format.js';
 import { iconCheck, iconChevronLeft, iconChevronRight, iconFilter, iconSwap } from '../core/icons.js';
 import {
   ENTRY_TYPES, accountSeries, balanceOn, barScale, dailySpend, filterCount, habits, inMonth, ledger, matchFilter, norm,
@@ -187,7 +187,7 @@ function groupsHtml(entries, accountId, byMonth = false, q = '') {
   return groups.map((g) => {
     const right = accountId ? `fim do dia ${money(formatNum(g.items[0].after))}` : byMonth ? monthTotals(g.items) : dayNet(g.items);
     const later = !byMonth && g.k > todayISO() ? ' · agendado' : '';
-    return `<section class="mv-day"><div class="day-head"><span>${byMonth ? monthHead(g.k) : dayLabel(g.k)}${later}</span><span>${right}</span></div>
+    return `<section class="mv-day"${byMonth ? '' : ` data-day="${g.k}"`}><div class="day-head"><span>${byMonth ? monthHead(g.k) : dayLabel(g.k)}${later}</span><span>${right}</span></div>
       <div class="card day-group">${g.items.map((e) => entryRow(e, accountId, byMonth, q)).join('')}</div></section>`;
   }).join('');
 }
@@ -209,33 +209,6 @@ function monthNav(mKey, sub) {
 }
 
 /* ----------------------- Todas as contas: resumo do mês ----------------------- */
-function dailyBars(entries, mKey) {
-  const days = dailySpend(entries, mKey);
-  const { cap, broken } = barScale(days);
-  const cur = mKey === currentMonthKey();
-  const todayIdx = cur ? Number(todayISO().slice(8, 10)) - 1 : -1;
-  const n = days.length;
-  const bars = days.map((v, i) => {
-    const h = v > 0 ? Math.max(3, Math.round((Math.min(v, cap) / cap) * 56)) : 3;
-    const cls = ['mv-bar', v > cap ? 'mv-bar--cut' : '', i === todayIdx ? 'mv-bar--today' : '', !v ? 'mv-bar--zero' : ''].filter(Boolean).join(' ');
-    const tip = `${i + 1} ${mon3(mKey)} · ${v ? formatKz(v) : 'nada'}`;
-    return `<i class="${cls}" style="height:${h}px" data-tip="${tip}"></i>`;
-  }).join('');
-  // O dia cortado leva o valor escrito e o maior movimento desse dia (ex.: a renda).
-  const cut = broken.map((i) => {
-    const iso = `${mKey}-${pad(i + 1)}`;
-    const big = entries.filter((e) => e.date === iso && e.spend).sort((a, b) => b.spend - a.spend)[0];
-    const what = big ? big.rec.description || big.rec.category : '';
-    return `dia ${i + 1} · <b>${formatKz(days[i])}</b>${what ? `, ${escapeHtml(what.toLowerCase())}` : ''}`;
-  });
-  const nowPct = todayIdx >= 3 && todayIdx <= n - 4 ? ((todayIdx + 0.5) / n) * 100 : null;
-  const aria = `Gasto por dia em ${monthName(mKey).toLowerCase()}. Maior dia: ${days.indexOf(Math.max(...days)) + 1}, ${formatKz(Math.max(...days))}.`;
-  return `
-    ${cut.length ? `<p class="mv-cut">Passa do topo: ${cut.join('; ')}</p>` : ''}
-    <div class="viz mv-bars" data-viz role="img" aria-label="${aria}">${bars}</div>
-    <div class="mv-axis"><span>1 ${mon3(mKey)}</span>${nowPct !== null ? `<span class="mv-axis__now" style="left:${nowPct}%">hoje</span>` : ''}<span>${n}</span></div>`;
-}
-
 /** "Até dia 16 gastaste Kz 106.700 mais do que em novembro no mesmo dia." ('' se não há com que comparar) */
 function paceText(entries, mKey) {
   const p = paceVsLastMonth(entries, mKey);
@@ -291,14 +264,116 @@ function summaryCard(entries, mKey) {
     </section>`;
 }
 
-/** O gasto por dia (folha): a comparação com o mês anterior e as barras. */
+/* ----------------------- Quanto gastaste por dia (folha) ----------------------- */
+const WD_SHORT = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D']; // a semana começa à segunda
+/** O valor dentro do quadrado do dia, para caber em ~40 px: 800 · 1,5 mil · 19 mil · 233 mil · 1,2 M (o exato vem no detalhe). */
+function valueShort(v) {
+  const k = v / 1000;
+  if (k < 1) return String(Math.round(v));
+  const r = k < 10 ? Math.round(k * 10) / 10 : Math.round(k);
+  if (r < 1000) return String(r).replace('.', ',') + ' mil';
+  return formatKzCompact(v).replace('Kz ', '');
+}
+
+/** O nível de cor de um dia (0 = nada; 4 = o mais alto, ou acima da escala, como a renda). */
+const dayLevel = (v, cap) => (v <= 0 ? 0 : v > cap ? 4 : Math.max(1, Math.min(4, Math.ceil((v / cap) * 4))));
+
+/** O mês num calendário: cada dia é um quadrado para tocar, com o valor escrito e a cor do quanto gastaste. */
+function dailyCalendar(days, mKey, sel) {
+  const { cap } = barScale(days);
+  const today = todayISO();
+  const lead = (new Date(Number(mKey.slice(0, 4)), Number(mKey.slice(5, 7)) - 1, 1).getDay() + 6) % 7;
+  const cells = days.map((v, i) => {
+    const iso = `${mKey}-${pad(i + 1)}`;
+    const future = iso > today;
+    const isToday = iso === today;
+    const label = `${i + 1} ${monthName(mKey).toLowerCase()}: ${future ? 'ainda não chegou' : v ? `gastaste ${formatKz(v)}` : 'nada gasto'}`;
+    return `<button type="button" class="dd-day${isToday ? ' is-today' : ''}${future ? ' is-future' : ''}" data-dd="${i + 1}" data-lvl="${future ? 0 : dayLevel(v, cap)}"
+      aria-pressed="${sel === i + 1}" aria-label="${label}"${future ? ' disabled' : ''}>
+      <span class="dd-day__n">${isToday ? 'hoje' : i + 1}</span>${!future && v ? `<span class="dd-day__v v">${valueShort(v)}</span>` : ''}
+    </button>`;
+  }).join('');
+  return `
+    <div class="dd-cal" role="group" aria-label="Gasto de cada dia de ${monthName(mKey).toLowerCase()}">
+      ${WD_SHORT.map((d) => `<span class="dd-wd" aria-hidden="true">${d}</span>`).join('')}
+      ${'<span aria-hidden="true"></span>'.repeat(lead)}${cells}
+    </div>`;
+}
+
+/** O que gastaste num dia: o total e cada gasto, com "Ver este dia na lista". */
+function dayDetail(entries, mKey, d, days) {
+  const iso = `${mKey}-${pad(d)}`;
+  const spends = entries.filter((e) => e.date === iso && e.spend).sort((a, b) => b.spend - a.spend);
+  const name = iso === todayISO() ? 'Hoje' : `${WEEKDAYS[new Date(`${iso}T12:00:00`).getDay()]}, ${d} ${mon3(mKey)}`;
+  const shown = spends.slice(0, 5);
+  return `
+    <div class="dd-detail__head"><b>${name}</b><b class="v">${formatKz(days[d - 1] || 0)}</b></div>
+    ${spends.length ? shown.map((e) => {
+    const r = e.rec;
+    const title = r.description || r.sub || r.category;
+    return `<div class="dd-row">${catDotHtml(r.category, r.type, 'sm', r.sub)}<span class="dd-row__body"><b>${escapeHtml(title)}</b><span>${escapeHtml(r.description ? r.category : r.sub ? r.category : '')}</span></span><b class="v">${formatNum(e.spend)}</b></div>`;
+  }).join('') + (spends.length > shown.length ? `<p class="dd-more">e mais ${plural(spends.length - shown.length, 'gasto', 'gastos')}</p>` : '')
+    + `<button type="button" class="dd-go" data-dd-go="${iso}">Ver este dia na lista${iconChevronRight}</button>`
+    : '<p class="dd-none">Não gastaste nada neste dia.</p>'}`;
+}
+
+/** O gasto por dia (folha): o total e a média, a comparação com o mês anterior, o calendário e o dia escolhido. */
 export function openDailySheet() {
   const mKey = UI.txMonth;
   const all = ledger();
+  const days = dailySpend(all, mKey);
+  const cur = mKey === currentMonthKey();
+  const upto = cur ? Number(todayISO().slice(8, 10)) : days.length;
+  const total = days.slice(0, upto).reduce((s, v) => s + v, 0);
+  const avg = upto ? total / upto : 0;
+  // Começa no dia de hoje; num mês passado, no dia em que mais gastaste.
+  const maxV = Math.max(...days);
+  let sel = cur ? upto : days.indexOf(maxV) + 1;
+  const { broken } = barScale(days);
+  const cut = broken.map((i) => {
+    const iso = `${mKey}-${pad(i + 1)}`;
+    const big = all.filter((e) => e.date === iso && e.spend).sort((a, b) => b.spend - a.spend)[0];
+    const what = big ? big.rec.description || big.rec.sub || big.rec.category : '';
+    return `dia ${i + 1}${what ? `, ${escapeHtml(what.toLowerCase())}` : ''} (${money(formatKz(days[i]))})`;
+  });
   const pace = paceText(all, mKey);
-  const body = el(`<div class="stack">${pace ? `<p class="card__a">${pace}</p>` : ''}<div>${dailyBars(all, mKey)}</div></div>`);
+  const body = el(`
+    <div class="stack dd">
+      <div class="dd-sum">
+        <b class="dd-sum__total v"><small>Kz</small> ${formatKzShort(total).replace('Kz ', '')}</b>
+        <span class="dd-sum__avg">${cur ? `em ${plural(upto, 'dia', 'dias')}` : `em ${monthName(mKey).toLowerCase()}`} · <b class="v">${kzShort(avg)} por dia</b>, em média</span>
+        ${pace ? `<span class="dd-sum__pace">${pace}</span>` : ''}
+      </div>
+      ${dailyCalendar(days, mKey, sel)}
+      <div class="dd-legend"><span class="dd-legend__scale" aria-hidden="true">Menos<i data-lvl="0"></i><i data-lvl="1"></i><i data-lvl="2"></i><i data-lvl="3"></i><i data-lvl="4"></i>Mais</span></div>
+      ${cut.length ? `<p class="dd-cut">Acima da escala: ${cut.join('; ')}.</p>` : ''}
+      <section class="dd-detail" aria-live="polite">${dayDetail(all, mKey, sel, days)}</section>
+    </div>`);
   openSheet('Quanto gastaste por dia?', body);
-  qsa('[data-viz]', body).forEach(wireTips);
+  const detail = qs('.dd-detail', body);
+  body.addEventListener('click', (e) => {
+    const day = e.target.closest('[data-dd]');
+    if (day && !day.disabled) {
+      sel = Number(day.dataset.dd);
+      qsa('[data-dd]', body).forEach((b) => b.setAttribute('aria-pressed', String(b === day)));
+      detail.innerHTML = dayDetail(all, mKey, sel, days);
+      return;
+    }
+    const go = e.target.closest('[data-dd-go]');
+    if (go) showDayInList(go.dataset.ddGo);
+  });
+}
+
+/** Fecha a folha e leva a lista até esse dia (mostra mais movimentos se for preciso). */
+function showDayInList(iso) {
+  closeSheet();
+  const find = () => qs(`.mv-day[data-day="${iso}"]`);
+  if (!find()) { UI.txLimit = Math.max(UI.txLimit, 2000); render(); }
+  const sec = find();
+  if (!sec) return;
+  sec.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  sec.classList.add('is-flash');
+  setTimeout(() => sec.classList.remove('is-flash'), 1600);
 }
 
 /* ----------------------- Uma conta ----------------------- */

@@ -14,8 +14,8 @@ import { drawn, render, routeFromHash } from './router.js';
 import { renderTopbar } from './views/topbar.js';
 import { openTransactionSheet } from './views/tx-form.js';
 import { openGoalSheet } from './views/savings.js';
-import { isPinSet, setupAutoLock, showLockScreen, whenUnlocked } from './views/security-sheet.js';
-import { showUpdateBanner } from './app-update.js';
+import { isPinSet, resumeHidden, setupAutoLock, showLockScreen, whenUnlocked } from './views/security-sheet.js';
+import { setupAutoUpdate, takeUpdateHandoff } from './app-update.js';
 import { autoPostedText, processRecurring } from './core/recurring.js';
 import { showToast } from './ui/toast.js';
 import { autoLabels, hasLayer, setupInput } from './ui/a11y.js';
@@ -85,13 +85,17 @@ window.addEventListener('scroll', () => {
 /** Carrega os dados e mostra o app. Com PIN, o bloqueio vem antes de qualquer valor aparecer. */
 async function start() {
   await loadState();
-  if (isPinSet()) showLockScreen();
+  // Recarregou por uma versão nova: o bloqueio fica como estava (aberto não pede o código; o tempo fora conta igual).
+  const updated = takeUpdateHandoff();
+  if (isPinSet() && !(updated && updated.unlocked)) showLockScreen();
+  if (updated && updated.hiddenAt) resumeHidden(updated.hiddenAt);
   // Uma recorrente automática que falhe a gravar não pode impedir o app de abrir: tenta-se outra vez ao voltar.
   const posted = await processRecurring().catch((err) => { reportProblem(err); return []; });
   requestPersistentStorage();
   render();
   // O que foi registado sozinho nunca passa em silêncio.
   if (posted.length) whenUnlocked(() => showToast(autoPostedText(posted), 'info'));
+  if (updated) whenSeen(() => whenUnlocked(() => showToast('Nubolso atualizado', 'ok')));
 
   // App Shortcuts (long-press no ícone) chegam com ?action=... na URL
   const shortcutAction = new URLSearchParams(location.search).get('action');
@@ -99,6 +103,13 @@ async function start() {
   if (await shouldOnboard()) startOnboarding();
   else if (shortcutAction === 'new-tx') whenUnlocked(() => openTransactionSheet());
   else if (shortcutAction === 'new-goal') whenUnlocked(() => openGoalSheet());
+}
+
+/** Corre `fn` quando o app estiver à vista (recarregado em segundo plano, o aviso espera por ti). */
+function whenSeen(fn) {
+  if (document.visibilityState === 'visible') { fn(); return; }
+  const once = () => { if (document.visibilityState !== 'visible') return; document.removeEventListener('visibilitychange', once); setTimeout(fn, 400); };
+  document.addEventListener('visibilitychange', once);
 }
 
 /** Os dados não abriram: diz-se, e há sempre um caminho (tentar outra vez, ou levar uma cópia). */
@@ -133,27 +144,8 @@ async function setupUpdates() {
         window.location.reload();
       });
       const reg = await navigator.serviceWorker.register('./sw.js');
-
-      // Já existe um SW novo à espera (ex: separador ficou aberto durante a atualização)
-      if (reg.waiting && navigator.serviceWorker.controller) {
-        showUpdateBanner(reg.waiting);
-      }
-
-      // Deteta quando um novo SW termina de instalar
-      reg.addEventListener('updatefound', () => {
-        const newWorker = reg.installing;
-        if (!newWorker) return;
-        newWorker.addEventListener('statechange', () => {
-          // 'controller' só existe se já havia um SW ativo antes,
-          // ou seja: isto é uma atualização, não a primeira instalação.
-          if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-            showUpdateBanner(newWorker);
-          }
-        });
-      });
-
-      // Verifica periodicamente se há uma nova versão publicada
-      setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
+      // Procura e aplica versões novas sozinho, sem fechar o app (app-update.js).
+      setupAutoUpdate(reg);
     } catch (err) {
       console.warn('SW falhou:', err);
     }

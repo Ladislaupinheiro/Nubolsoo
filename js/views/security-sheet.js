@@ -138,6 +138,8 @@ let hiddenAt = null;
 let onUnlock = [];
 export function whenUnlocked(fn) { if (document.getElementById('lockScreen')) onUnlock.push(fn); else fn(); }
 export const isPinSet = hasPin;
+/** Depois de recarregar por uma atualização feita em segundo plano: o tempo fora conta desde quando saíste. */
+export function resumeHidden(at) { hiddenAt = at; }
 
 /** Liga o bloqueio ao ciclo de vida da app: ao voltar do segundo plano, pede o PIN se passou o tempo escolhido. */
 export function setupAutoLock() {

@@ -19,6 +19,10 @@
         // A cor e a letra escolhidas em Ajustes › Aparência (core/look.js), também antes de pintar.
         var look = JSON.parse(localStorage.getItem('nubolso-look') || '{}') || {};
         if (look.accent && look.accent !== 'lima') document.documentElement.setAttribute('data-accent', look.accent);
+        if (look.accent === 'tua' && look.custom && look.custom.fill) {
+          var st = document.documentElement.style;
+          st.setProperty('--accent-fill', look.custom.fill); st.setProperty('--accent-dark', look.custom.dark); st.setProperty('--accent-olive', look.custom.olive);
+        }
         if (look.text === 'grande') document.documentElement.setAttribute('data-text', 'grande');
         if (look.hide) document.documentElement.setAttribute('data-hide-values', '');
       } catch (e) {}

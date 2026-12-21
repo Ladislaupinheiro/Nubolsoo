@@ -16,7 +16,7 @@ import { catIconSvg } from '../core/cat-icons.js';
 import { STATE, UI, closeDetails } from '../core/state.js';
 import { totalBalanceOn } from '../core/analysis.js';
 import { formatKzShort } from '../core/format.js';
-import { ACCENTS, HOME_BLOCKS, getLook, setLook } from '../core/look.js';
+import { ACCENTS, CUSTOM, HOME_BLOCKS, accentFill, customTones, getLook, setLook } from '../core/look.js';
 import { getStoredThemePref } from '../core/theme.js';
 import { render } from '../router.js';
 import { announce } from '../ui/a11y.js';
@@ -118,12 +118,12 @@ export function renderSettings(main) {
 function settingsRoot() {
   const profile = STATE.profile || {};
   const look = getLook();
-  const accent = ACCENTS.find((a) => a.id === look.accent) || ACCENTS[0];
+  const accent = look.accent === CUSTOM ? { id: CUSTOM, name: 'A tua cor', fill: accentFill(look) } : ACCENTS.find((a) => a.id === look.accent) || ACCENTS[0];
   const theme = (THEME_LABELS[getStoredThemePref()] || 'Automático').toLowerCase();
   const shown = look.home.filter((b) => b.on).length;
   const custom = look.home.map((b) => b.id).join() !== HOME_BLOCKS.map((b) => b.id).join();
-  // A cor escolhida primeiro, com aro; as outras por trás.
-  const dots = [accent, ...ACCENTS.filter((a) => a !== accent)].map((a, i) => `<i style="--sw:${a.fill}"${i ? '' : ' class="is-on"'}></i>`).join('');
+  // A cor escolhida primeiro, com aro; três das outras por trás.
+  const dots = [accent, ...ACCENTS.filter((a) => a.id !== accent.id)].slice(0, 4).map((a, i) => `<i style="--sw:${a.fill}"${i ? '' : ' class="is-on"'}></i>`).join('');
   const age = backupAgeDays();
   const copyLate = age === null || age >= BACKUP_EVERY;
   const copyMeta = copyLate
@@ -178,8 +178,12 @@ function settingsRoot() {
 /** Um botão de uma escolha curta (Valores, Letra): o escolhido fica realçado e com aria-pressed. */
 const pick = (attr, value, label, on) => `<button type="button" class="${on ? 'active' : ''}" data-${attr}="${value}" aria-pressed="${on}">${label}</button>`;
 
+/** A barra da intensidade: do tom quase cinzento ao mais vivo, na luz que o app escolheu. */
+const satTrack = (c) => `background:linear-gradient(90deg, ${customTones(c.h, 0).fill}, ${customTones(c.h, 100).fill})`;
+
 function appearancePage() {
   const look = getLook();
+  const mine = look.accent === CUSTOM;
   const total = totalBalanceOn();
   const wrap = el(`
     <div class="stack aj">
@@ -207,8 +211,18 @@ function appearancePage() {
           <button type="button" class="accent-swatch" data-accent="${a.id}" aria-pressed="${look.accent === a.id}" style="--sw:${a.fill}">
             <span class="accent-swatch__dot">${iconCheck}</span>${a.name}
           </button>`).join('')}
+          <button type="button" class="accent-swatch accent-swatch--mine" data-accent="${CUSTOM}" aria-pressed="${mine}"${mine ? ` style="--sw:${look.custom.fill}"` : ''}>
+            <span class="accent-swatch__dot">${iconCheck}</span>A tua
+          </button>
         </div>
-        <p class="card-note">Muda o Início, os botões e a barra. As cores dos pilares ficam sempre iguais, para leres tudo do mesmo modo.</p>
+        ${mine ? `
+        <div class="aj-mine">
+          <label class="aj-mine__f"><span>Tom</span>
+            <input type="range" class="aj-range aj-range--hue" min="0" max="359" step="1" value="${look.custom.h}" data-mine="h" aria-label="Tom da cor"></label>
+          <label class="aj-mine__f"><span>Intensidade</span>
+            <input type="range" class="aj-range" min="0" max="100" step="1" value="${look.custom.t}" data-mine="t" aria-label="Intensidade da cor" style="${satTrack(look.custom)}"></label>
+        </div>` : ''}
+        <p class="card-note">${mine ? 'Escolhe o tom e a intensidade. O app acerta a luz para o texto se ler bem, no escuro e no claro.' : 'Muda o Início, os botões e a barra. As cores dos pilares ficam sempre iguais, para leres tudo do mesmo modo.'}</p>
       </section>
 
       <section class="list aj-opts">
@@ -238,7 +252,8 @@ function appearancePage() {
   wrap.addEventListener('click', (e) => {
     const b = e.target.closest('[data-accent], [data-numbers], [data-text], [data-hide]');
     if (!b || !wrap.contains(b)) return; // o <html> também tem data-accent/data-text: só contam os botões da página
-    if (b.dataset.accent) setLook({ accent: b.dataset.accent });
+    if (b.dataset.accent === CUSTOM) setLook({ accent: CUSTOM, custom: look.custom || customTones(212, 72) });
+    else if (b.dataset.accent) setLook({ accent: b.dataset.accent });
     else if (b.dataset.numbers) setLook({ numbers: b.dataset.numbers });
     else if (b.dataset.text) setLook({ text: b.dataset.text });
     else {
@@ -247,6 +262,18 @@ function appearancePage() {
       showToast(on ? 'Da próxima vez que abrires, os valores vêm escondidos' : 'Os valores vêm à vista ao abrir');
     }
     render();
+  });
+  // A tua cor muda enquanto arrastas (sem redesenhar a página: o dedo não perde a barra).
+  wrap.addEventListener('input', (e) => {
+    const r = e.target.closest('[data-mine]');
+    if (!r) return;
+    const cur = getLook().custom || customTones(212, 72);
+    const next = customTones(r.dataset.mine === 'h' ? r.value : cur.h, r.dataset.mine === 't' ? r.value : cur.t);
+    setLook({ accent: CUSTOM, custom: next });
+    const sw = qs('.accent-swatch--mine', wrap);
+    if (sw) sw.style.setProperty('--sw', next.fill);
+    const t = qs('[data-mine="t"]', wrap);
+    if (t) t.setAttribute('style', satTrack(next));
   });
   return wrap;
 }

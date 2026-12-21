@@ -48,16 +48,7 @@
 .mv-later b { font-weight: 800; color: var(--text-2); white-space: nowrap; }
 
 /* O gasto por dia (folha) */
-.mv-cut { margin-top: 3px; font-size: var(--fs-small); font-weight: 600; color: var(--text-2); }
-.mv-cut b { font-weight: 800; color: var(--text); }
-.mv-bars { display: flex; align-items: flex-end; gap: 2px; height: 56px; margin-top: 12px; }
-.mv-bars .viz-tip { top: -34px; }
-.mv-bar { flex: 1 1 0; min-width: 0; border-radius: 3px 3px 1px 1px; background: var(--p-out); cursor: pointer; }
-.mv-bar--zero { background: var(--surface-2); }
-.mv-bar--cut { background: linear-gradient(var(--p-out) 0 22%, transparent 22% 32%, var(--p-out) 32%); }
-.mv-bar--today { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text); }
 .mv-axis { position: relative; display: flex; justify-content: space-between; margin-top: 6px; font-size: var(--fs-small); font-weight: 700; color: var(--text-3); }
-.mv-axis__now { position: absolute; top: 0; transform: translateX(-50%); color: var(--text); font-weight: 800; }
 .mv-axis__end { position: absolute; top: 0; right: calc(100% - var(--at, 100%)); }
 
 /* Uma conta: o saldo de hoje, a linha do mês e conferir */
@@ -273,3 +264,53 @@ html[data-theme='light'] .mv-pop { background: var(--sheet); box-shadow: var(--s
 .ck-opt.is-on { border-color: var(--text); }
 .ck-cat { margin-top: 12px; }
 .ck-exact { display: flex; margin: 0 auto; }
+
+/* Quanto gastaste por dia (folha): o total, um calendário de quadrados para tocar e o dia escolhido */
+.dd { gap: var(--s4); }
+.dd-sum { display: flex; flex-direction: column; gap: 4px; }
+.dd-sum__total { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+.dd-sum__total small { margin-right: 2px; font-size: 16px; color: var(--text-3); }
+.dd-sum__avg { font-size: var(--fs-body); color: var(--text-2); }
+.dd-sum__avg b { color: var(--text); font-weight: 800; }
+.dd-sum__pace { font-size: var(--fs-small); line-height: 1.4; color: var(--text-2); }
+.dd-sum__pace b { color: var(--text); }
+.dd-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.dd-wd { font-size: 11px; font-weight: 700; color: var(--text-3); text-align: center; }
+.dd-day {
+  min-width: 0; min-height: 52px; padding: 6px 4px 6px 5px; border-radius: 12px;
+  display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start;
+  background: var(--sheet-field); color: var(--text); text-align: left;
+  transition: transform var(--t-fast) var(--ease-spring);
+}
+.dd-day:active { transform: scale(0.94); }
+.dd-day__n { font-size: 11px; font-weight: 600; line-height: 1; }
+.dd-day__v { max-width: 100%; overflow: hidden; font-size: 10.5px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; white-space: nowrap; }
+.dd-day.is-today .dd-day__n { font-weight: 800; }
+.dd-day.is-future { background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--text-3); opacity: 1; }
+.dd-day[aria-pressed='true'] { box-shadow: inset 0 0 0 2.5px var(--text); }
+.dd-day[data-lvl='1'], .dd-legend i[data-lvl='1'] { background: color-mix(in srgb, var(--p-out) 26%, var(--sheet-field)); }
+.dd-day[data-lvl='2'], .dd-legend i[data-lvl='2'] { background: color-mix(in srgb, var(--p-out) 50%, var(--sheet-field)); }
+.dd-day[data-lvl='3'], .dd-legend i[data-lvl='3'] { background: color-mix(in srgb, var(--p-out) 76%, var(--sheet-field)); color: var(--ink); }
+.dd-day[data-lvl='4'], .dd-legend i[data-lvl='4'] { background: var(--p-out); color: var(--ink); }
+.dd-day.is-future[data-lvl] { background: transparent; }
+.dd-legend { display: flex; justify-content: flex-start; font-size: var(--fs-small); color: var(--text-3); }
+.dd-legend__scale { display: flex; align-items: center; gap: 5px; }
+.dd-legend i { width: 14px; height: 14px; border-radius: 4px; background: var(--sheet-field); }
+.dd-legend i:first-of-type { margin-left: 3px; }
+.dd-legend i:last-of-type { margin-right: 3px; }
+.dd-cut { margin: -6px 0 0; font-size: var(--fs-small); line-height: 1.4; color: var(--text-2); }
+.dd-detail { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: var(--r-lg); background: var(--sheet-field); }
+.dd-detail__head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.dd-detail__head b:first-child { font-size: var(--fs-body); font-weight: 800; }
+.dd-detail__head b:last-child { font-size: var(--fs-answer); font-weight: 800; }
+.dd-row { display: flex; align-items: center; gap: 10px; }
+.dd-row__body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dd-row__body b { font-size: var(--fs-body); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-row__body span { font-size: var(--fs-small); color: var(--text-3); }
+.dd-row > b { font-size: var(--fs-body); font-weight: 800; }
+.dd-more, .dd-none { margin: 0; font-size: var(--fs-small); color: var(--text-2); }
+.dd-go { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; font-size: var(--fs-body); font-weight: 800; color: var(--accent-text); }
+.dd-go svg { width: 18px; height: 18px; }
+/* "Ver este dia na lista": o dia fica à vista, abaixo da barra de cima, e acende um instante */
+.mv-day { scroll-margin-top: calc(var(--safe-top) + 72px); }
+.mv-day.is-flash .day-group { box-shadow: 0 0 0 2px var(--accent-line); transition: box-shadow 0.3s; }
