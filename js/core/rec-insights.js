@@ -104,7 +104,7 @@ export function recurringSplit(today = todayISO()) {
   const rows = (type) => live.filter((r) => r.type === type).map((rule) => ({ rule, value: monthlyValue(rule) })).sort((a, b) => b.value - a.value);
   const ins = rows('income'), outs = rows('expense');
   const inTotal = sumOf(ins, (x) => x.value), outTotal = sumOf(outs, (x) => x.value);
-  return { ins, outs, inTotal, outTotal, free: r2(inTotal - outTotal), share: inTotal > 0 ? Math.round((outTotal / inTotal) * 100) : null };
+  return { ins, outs, inTotal, outTotal, free: r2(inTotal - outTotal) };
 }
 
 /* ----------------------- Chega até a próxima entrada? ----------------------- */
@@ -239,7 +239,7 @@ export function valueChanges(today = todayISO()) {
     const perYear = r2(perTime * (rule.frequency === 'weekly' ? 52 : rule.frequency === 'yearly' ? 1 : 12));
     out.push({
       rule, kind: 'change', from: prev, to, since: txs[k].recurringDate.slice(0, 7),
-      pct: prev > 0 ? Math.round((perTime / prev) * 100) : null, perYear, perMonth: r2(perYear / 12), stale: rule.amount !== to
+      pct: prev > 0 ? (perTime / prev) * 100 : null, perYear, perMonth: r2(perYear / 12), stale: rule.amount !== to
     });
   });
   return out.sort((a, b) => Math.abs(b.perMonth || 0) - Math.abs(a.perMonth || 0));

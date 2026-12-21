@@ -15,6 +15,36 @@ export function formatKz(v, full) {
   return `${sign}Kz ${parts[0]}${parts[1] ? ',' + parts[1] : ''}`;
 }
 
+/**
+ * Uma percentagem para mostrar, sem mentir nas pontas: arredonda, mas nunca diz "100%" do que não é tudo (fica 99%),
+ * nem "0%" do que é alguma coisa ("<1%"), nem "100%" do que já passou (101%). Recebe o valor em % (ex.: 99,7).
+ */
+export function formatPct(p) {
+  if (!Number.isFinite(p) || p <= 0) return '0%';
+  if (p < 1) return '<1%';
+  if (Math.abs(p - 100) < 1e-9) return '100%';
+  const r = Math.round(p);
+  return p < 100 ? `${Math.min(99, r)}%` : `${Math.max(101, r)}%`;
+}
+/**
+ * As partes de um todo em %, prontas a mostrar lado a lado: somam sempre 100% (o que sobra dos arredondamentos vai
+ * para as partes com maior resto) e continuam honestas nas pontas ("<1%", nunca "100%" numa parte que não é tudo).
+ * Recebe os valores (ou as % de cada parte) e devolve os textos, pela mesma ordem.
+ */
+export function formatParts(values) {
+  const vs = values.map((v) => (Number.isFinite(v) && v > 0 ? v : 0));
+  const total = vs.reduce((a, v) => a + v, 0);
+  if (!(total > 0)) return vs.map(() => '0%');
+  const raw = vs.map((v) => (v / total) * 100);
+  const out = raw.map(Math.floor);
+  let left = 100 - out.reduce((a, x) => a + x, 0);
+  raw.map((r, i) => [r - out[i], i]).sort((a, b) => b[0] - a[0]).forEach(([rest, i]) => { if (left > 0 && rest > 0) { out[i] += 1; left -= 1; } });
+  return raw.map((r, i) => (r <= 0 ? '0%' : out[i] === 0 ? '<1%' : r < 100 && out[i] >= 100 ? '99%' : `${out[i]}%`));
+}
+
+/** A parte de `a` em `b`, em % (sem arredondar; null sem base). Para mostrar, formatPct. */
+export const pctOf = (a, b) => (b > 0 ? (a / b) * 100 : null);
+
 /** Só o número (sem "Kz"), para quando a moeda é mostrada à parte, mais pequena. */
 export function formatNum(v) { return formatKz(v).replace('Kz ', ''); }
 

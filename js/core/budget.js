@@ -8,7 +8,7 @@
    ========================================================= */
 
 import { catList, txForMonth } from './finance-selectors.js';
-import { currentMonthKey, daysInMonth, formatKz, shiftMonth, todayISO } from './format.js';
+import { currentMonthKey, daysInMonth, formatKz, formatPct, shiftMonth, todayISO } from './format.js';
 import { dailyRate, fullMonthsBefore } from './analysis.js';
 import { isSpend } from './ledger.js';
 import { STATE } from './state.js';
@@ -150,7 +150,7 @@ export function budgetAlert(category, mKey, before, after) {
   const limit = limits[category] || 0;
   if (limit > 0) {
     if (before <= limit && after > limit) return `${category} ficou ${formatKz(after - limit)} além do limite`;
-    if (before < limit * 0.8 && after >= limit * 0.8) return `${category}: já usaste ${Math.round((after / limit) * 100)}% do limite`;
+    if (before < limit * 0.8 && after >= limit * 0.8) return `${category}: já usaste ${formatPct((after / limit) * 100)} do limite`;
     return null;
   }
   const total = planTotal(limits);

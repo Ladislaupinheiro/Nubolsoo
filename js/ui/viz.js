@@ -5,6 +5,8 @@
    (o atual e os extremos); o resto aparece ao tocar (data-tip).
    ========================================================= */
 
+import { formatParts, formatPct } from '../core/format.js';
+
 /**
  * Largura útil de um gráfico dentro de um cartão: o ecrã menos as margens. Cada gráfico
  * desenha-se a esta medida, para as colunas baterem com os rótulos por baixo e a letra ficar do mesmo tamanho.
@@ -468,15 +470,16 @@ export function foldParts(parts, max = 6) {
 }
 
 /** Percentagem para mostrar: "<1%" em vez de "0%", e sem casas decimais. */
-export const pctLabel = (pct) => (pct > 0 && pct < 1 ? '<1%' : `${Math.round(pct)}%`);
+export const pctLabel = (pct) => formatPct(pct);
 
 /** Barra fina dividida pelas partes (2 px de intervalo entre elas). Toca numa parte para ver o valor. */
 export function segmentBarHtml(parts, fmt) {
-  const aria = parts.map((p) => `${p.label} ${pctLabel(p.pct)}`).join(', ');
+  const pcts = formatParts(parts.map((p) => p.pct)); // as partes somam 100%
+  const aria = parts.map((p, i) => `${p.label} ${pcts[i]}`).join(', ');
   return `
     <div class="viz segbar-wrap" data-viz>
       <div class="segbar" role="img" aria-label="${aria}">
-        ${parts.map((p) => `<span style="flex:${p.pct.toFixed(2)} 1 0;background:${p.color}" data-tip="${p.label}: ${fmt(p.value)} (${pctLabel(p.pct)})"></span>`).join('')}
+        ${parts.map((p) => `<span style="flex:${p.pct.toFixed(2)} 1 0;background:${p.color}" data-tip="${p.label}: ${fmt(p.value)} (${pcts[parts.indexOf(p)]})"></span>`).join('')}
       </div>
     </div>`;
 }

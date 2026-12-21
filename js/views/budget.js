@@ -12,7 +12,7 @@ import { budgetOverview, categoryHistory, limitsFor, monthPace, planFor, planHis
 import { ADJUST_CAT, SUPPORT_CAT } from '../core/constants.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { catList } from '../core/finance-selectors.js';
-import { currentMonthKey, formatKz, formatKzShort, formatNum, shiftMonth, todayISO } from '../core/format.js';
+import { currentMonthKey, formatKz, formatKzShort, formatNum, formatPct, shiftMonth, todayISO } from '../core/format.js';
 import { iconAlert, iconCheck, iconOver } from '../core/icons.js';
 import { recurringSplit } from '../core/rec-insights.js';
 import { UI, loadState } from '../core/state.js';
@@ -77,7 +77,7 @@ export function planCard(mKey, today = todayISO()) {
     <section class="card an-plan" aria-label="${past ? 'Cumpriste o plano' : 'Quanto podes gastar por dia'}">
       <div class="an-top"><p class="card__q">${past ? 'Cumpriste o plano?' : 'Podes gastar por dia'}</p>${statusBadge(status, past)}</div>
       <p class="an-plan__big">${big}</p>
-      <div class="an-pace" role="img" aria-label="Gastaste ${formatKz(o.spentAll)} de ${formatKz(o.total)} no dia a dia${mark ? `; o mês vai em ${Math.round(o.progress * 100)}%` : ''}">
+      <div class="an-pace" role="img" aria-label="Gastaste ${formatKz(o.spentAll)} de ${formatKz(o.total)} no dia a dia${mark ? `; o mês vai em ${formatPct(o.progress * 100)}` : ''}">
         <span class="an-pace__track"><i style="width:${pct(o.spentAll, o.total).toFixed(1)}%;background:${color}"></i></span>
         ${mark ? `<span class="an-pace__mark" style="left:${(o.progress * 100).toFixed(1)}%"></span>` : ''}
       </div>
@@ -98,7 +98,7 @@ function catsParts(o, mKey, today) {
   const fig = (r) => r.status === 'over' ? `<b class="bd-cat__fig bd-cat__fig--warn">${iconOver}<span class="v">${formatNum(-r.left)}</span> além</b>`
     : r.status === 'ahead' ? `<b class="bd-cat__fig bd-cat__fig--warn">${iconAlert}acima do ritmo</b>`
       : future ? `<b class="bd-cat__fig"><span class="v">${formatNum(r.limit)}</span></b>` : `<b class="bd-cat__fig"><span class="v">${formatNum(r.left)}</span> ${past ? 'sobraram' : 'livres'}</b>`;
-  const note = (r) => future ? (o.total ? `${Math.round((r.limit / o.total) * 100)}% do plano` : '') : `<span class="v">${formatNum(r.spent)}</span> de <span class="v">${formatNum(r.limit)}</span>`;
+  const note = (r) => future ? (o.total ? `${formatPct((r.limit / o.total) * 100)} do plano` : '') : `<span class="v">${formatNum(r.spent)}</span> de <span class="v">${formatNum(r.limit)}</span>`;
   const html = (r) => `
     <button type="button" class="bd-cat" data-action="budget-cat" data-cat="${escapeHtml(r.name)}" data-close-sheet>
       ${catDotHtml(r.name, 'expense', 'sm')}

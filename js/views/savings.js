@@ -14,7 +14,7 @@ import { CATEGORY_PALETTE } from '../core/constants.js';
 import { COLOR_NAMES, colorVar, nextColor, tintStyle } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { budgetOverview } from '../core/budget.js';
-import { currentMonthKey, formatKz, formatKzShort, formatNum, monthsBack, shiftMonth, shortDate, todayISO } from '../core/format.js';
+import { currentMonthKey, formatKz, formatKzShort, formatNum, formatParts, formatPct, monthsBack, shiftMonth, shortDate, todayISO } from '../core/format.js';
 import { iconAlert, iconArrowOut, iconCalendar, iconCheck, iconChevronRight, iconDownload, iconLock, iconMoreDots, iconOver, iconPlus, iconRepeat, iconShield, iconTrash, iconTrend } from '../core/icons.js';
 import { recurringSplit } from '../core/rec-insights.js';
 import {
@@ -261,7 +261,9 @@ function heroCard() {
   const t = pillarTotals();
   const saved = savedInMonth(currentMonthKey());
   const parts = PILLARS.filter(([k]) => t[k] > 0);
-  const pct = (v) => (t.total > 0 ? Math.round((v / t.total) * 100) : 0);
+  // As partes do Futuro lado a lado: somam 100% (cada uma arredondada à parte dava 101%).
+  const shares = formatParts(PILLARS.map(([k]) => t[k]));
+  const pct = (key) => shares[PILLARS.findIndex(([k]) => k === key)];
   const month = saved > 0 ? `<span class="sv-month is-pos"><span class="v">${formatKzShort(saved, true).replace('Kz ', '')}</span> este mês</span>`
     : saved < 0 ? `<span class="sv-month"><span class="v">${formatKzShort(saved).replace('Kz ', '')}</span> este mês</span>`
       : t.total > 0 ? '<span class="sv-month">nada novo este mês</span>' : '';
@@ -272,8 +274,8 @@ function heroCard() {
       <p class="sv-big"><span class="cur">Kz</span>${bigNum(t.total)}</p>
       ${empty ? `<p class="card__b">${empty}</p>` : ''}
       ${parts.length ? `
-      <div class="segbar sv-total__bar" role="img" aria-label="${parts.map(([k, n]) => `${n} ${pct(t[k])}%`).join(', ')}">${parts.map(([k, , c]) => `<span class="sv-c-${c}" style="flex:${t[k]} 1 0"></span>`).join('')}</div>
-      <div class="sv-legend3">${parts.map(([k, n, c]) => `<span><i class="sv-c-${c}"></i><em>${n}</em><b>${pct(t[k])}%</b></span>`).join('')}</div>` : ''}
+      <div class="segbar sv-total__bar" role="img" aria-label="${parts.map(([k, n]) => `${n} ${pct(k)}`).join(', ')}">${parts.map(([k, , c]) => `<span class="sv-c-${c}" style="flex:${t[k]} 1 0"></span>`).join('')}</div>
+      <div class="sv-legend3">${parts.map(([k, n, c]) => `<span><i class="sv-c-${c}"></i><em>${n}</em><b>${pct(k)}</b></span>`).join('')}</div>` : ''}
     </section>`);
 }
 
@@ -336,7 +338,7 @@ function reserveCard() {
     <section class="card sv-fill sv-fill--res" aria-label="Reserva">
       <p class="sv-fill__head">${iconShield}<span>${label}</span></p>
       <button type="button" class="sv-res" data-action="open-goal" data-id="${em.id}">
-        ${ringHtml(barPct(g.value, g.target), `${Math.round(barPct(g.value, g.target))}% da reserva`)}
+        ${ringHtml(barPct(g.value, g.target), `${formatPct(barPct(g.value, g.target))} da reserva`)}
         <span class="sv-res__t"><b>${big}${warn}</b><small>${sub}</small></span>
         ${iconChevronRight}
       </button>
@@ -461,7 +463,7 @@ function renderGoal(main, goal) {
   if (left) tiles.push(`<div><span>Tempo</span><b>${left} ${left === 1 ? 'mês' : 'meses'}</b></div>`);
   wrap.appendChild(el(`
     <section class="hero sv-hero sv-hero--${pk}" aria-label="Quanto já tens">
-      <div class="sv-hero__top"><span>${kicker}</span><span>${g.status === 'done' ? `${iconCheck} ${goal.emergency ? 'completo' : 'conseguiste'}` : `${Math.floor(g.pct)}%`}</span></div>
+      <div class="sv-hero__top"><span>${kicker}</span><span>${g.status === 'done' ? `${iconCheck} ${goal.emergency ? 'completo' : 'conseguiste'}` : formatPct(g.pct)}</span></div>
       <p class="sv-hero__val">${bigNum(g.value)}<small>de <span class="v">${short(g.target)}</span></small></p>
       ${goalBarHtml(goal, g, ' sv-bar--hero')}
       ${tiles.length ? `<div class="sv-mini">${tiles.slice(0, 3).join('')}</div>` : ''}
@@ -619,7 +621,7 @@ function renderPot(main, p) {
   if (goal || !due) wrap.appendChild(el(goal ? `
     <div class="menu-list">
       <button type="button" class="menu-row" data-action="open-goal" data-id="${goal.id}">
-        <span class="menu-row__label">Serve a meta<span>${escapeHtml(goal.name)} · ${Math.floor(goalInfo(goal).pct)}% de ${K(goal.target)}</span></span>${iconChevronRight}
+        <span class="menu-row__label">Serve a meta<span>${escapeHtml(goal.name)} · ${formatPct(goalInfo(goal).pct)} de ${K(goal.target)}</span></span>${iconChevronRight}
       </button>
       <button type="button" class="menu-row" data-action="pot-goal" data-id="${p.id}">
         <span class="menu-row__label">Mudar de meta</span>${iconChevronRight}
@@ -660,7 +662,7 @@ function maturityCard(p, s, days, goal) {
   let text = goal ? `Serve ${escapeHtml(goal.name)}. Se renovares (muda o vencimento), continua a contar para a meta.` : 'Este dinheiro não tem meta.';
   if (!goal && em) {
     const gi = goalInfo(em);
-    text += ` A tua reserva está a <b>${Math.floor(gi.pct)}%</b>: com este dinheiro ${s.value >= gi.remaining ? 'fica completa' : 'fica mais perto'}.`;
+    text += ` A tua reserva está a <b>${formatPct(gi.pct)}</b>: com este dinheiro ${s.value >= gi.remaining ? 'fica completa' : 'fica mais perto'}.`;
   }
   return el(`
     <section class="card sv-due-card" aria-label="${when}">
@@ -1139,7 +1141,7 @@ export function openGoalSaveSheet(goalId) {
     const v = parseFloat(form.amount.value) || 0;
     const nv = g0.value + v;
     afterEl.classList.toggle('hidden', !(v > 0));
-    afterEl.innerHTML = `${catIconSvg(itemIcon(goal))}<span>${goal.emergency ? 'A reserva' : 'A meta'} fica em <b class="v">${short(nv)}</b> · ${Math.floor(barPct(nv, g0.target))}%</span>`;
+    afterEl.innerHTML = `${catIconSvg(itemIcon(goal))}<span>${goal.emergency ? 'A reserva' : 'A meta'} fica em <b class="v">${short(nv)}</b> · ${formatPct(barPct(nv, g0.target))}</span>`;
   };
   form.amount.addEventListener('input', syncAfter);
   syncAfter();

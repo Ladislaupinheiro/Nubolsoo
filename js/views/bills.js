@@ -13,7 +13,7 @@ import { MONTH_NAMES, SUPPORT_CAT } from '../core/constants.js';
 import { catIconSvg } from '../core/cat-icons.js';
 import { el, escapeHtml } from '../core/dom.js';
 import { accountById } from '../core/finance-selectors.js';
-import { formatKz, formatKzShort, formatNum, shiftMonth, todayISO } from '../core/format.js';
+import { formatKz, formatKzShort, formatNum, formatPct, shiftMonth, todayISO } from '../core/format.js';
 import { iconCheck, iconChevronLeft, iconChevronRight, iconOver, iconPlus } from '../core/icons.js';
 import {
   isIncome, isLive, monthBalance, monthlyValue, nextMonths, openItems, recItems, recurringSplit, ruleHistory, ruleName, ruleYearTotal, suggestions, usualAmount, valueChanges
@@ -27,7 +27,9 @@ import { plural, listText, answer, ask, more, monthName, monthLow as low, mon3, 
 
 const day = (iso) => Number(iso.slice(8, 10));
 const dateText = (iso) => `${day(iso)} de ${low(iso.slice(0, 7))}`;
-const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
+/** A parte de a em b, em % (sem arredondar: para comparar); para mostrar, P(). */
+const pct = (a, b) => (b > 0 ? (a / b) * 100 : 0);
+const P = (a, b) => formatPct(pct(a, b));
 const signedKz = (v, income) => `${income ? '+' : '−'}${formatNum(v)}`;
 const nameHtml = (rule) => escapeHtml(ruleName(rule));
 /** Um número grande (cartão, herói): curto ou por extenso, conforme a preferência; sem o "Kz". */
@@ -298,8 +300,8 @@ export function openAllRulesSheet() {
   else if (sp.free < 0) text = `O que sai todos os meses é mais do que o que entra: <b>faltam <span class="v">${formatKz(-sp.free)}</span> por mês</b>.`;
   else {
     const top = sp.outs[0];
-    text = `Do que entra todos os meses, <b>${sp.share}% já tem destino</b>. Ficam livres <b class="v">${formatKz(sp.free)}</b>: é com isso que contas para o dia a dia e para guardar.`;
-    if (top && pct(top.value, sp.inTotal) >= 30) text += ` ${nameHtml(top.rule)} sozinha leva ${pct(top.value, sp.inTotal)}%.`;
+    text = `Do que entra todos os meses, <b>${P(sp.outTotal, sp.inTotal)} já tem destino</b>. Ficam livres <b class="v">${formatKz(sp.free)}</b>: é com isso que contas para o dia a dia e para guardar.`;
+    if (top && pct(top.value, sp.inTotal) >= 30) text += ` ${nameHtml(top.rule)} sozinha leva ${P(top.value, sp.inTotal)}.`;
   }
   openSheet('Um mês normal', el(`
     <div class="stack">
@@ -308,7 +310,7 @@ export function openAllRulesSheet() {
         <span class="rc-split__lab">Entra</span><span class="rc-bar" style="width:${((sp.inTotal / max) * 100).toFixed(1)}%">${inBar || ''}</span>
         <span class="rc-split__lab">Sai</span><span class="rc-bar" style="width:${(((sp.outTotal + Math.max(0, sp.free)) / max) * 100).toFixed(1)}%">${outBar}</span>
       </div>
-      ${sp.ins.length && sp.outs.length ? `<div class="rc-split__foot"><span>${sp.share}% já tem destino</span>${sp.free > 0 ? `<span class="rc-pos">livre <span class="v">${formatNum(sp.free)}</span></span>` : `<span>faltam <span class="v">${formatNum(-sp.free)}</span></span>`}</div>` : ''}
+      ${sp.ins.length && sp.outs.length ? `<div class="rc-split__foot"><span>${P(sp.outTotal, sp.inTotal)} já tem destino</span>${sp.free > 0 ? `<span class="rc-pos">livre <span class="v">${formatNum(sp.free)}</span></span>` : `<span>faltam <span class="v">${formatNum(-sp.free)}</span></span>`}</div>` : ''}
       <div class="rc-wlist">
         ${sp.ins.length ? `<p class="rc-group">Entra · <span class="v">${formatNum(sp.inTotal)}</span></p>${sp.ins.map((x) => row(x, true)).join('')}` : ''}
         ${sp.outs.length ? `<p class="rc-group">Sai · <span class="v">${formatNum(sp.outTotal)}</span></p>${sp.outs.map((x) => row(x, false)).join('')}` : ''}
@@ -544,8 +546,8 @@ function renderRule(main, rule, today) {
   const sp = recurringSplit(today);
   const mv = monthlyValue(rule);
   const tiles = [`<div class="tile tile--plain"><span class="tile__label">Em ${cur.slice(0, 4)}</span><span class="tile__value v">${short(ruleYearTotal(rule, cur.slice(0, 4)))}</span></div>`];
-  if (income && sp.outTotal > 0) tiles.push(`<div class="tile tile--plain"><span class="tile__label">Paga o que sai</span><span class="tile__value">${(Math.round((mv / sp.outTotal) * 10) / 10).toLocaleString('pt-PT')}×</span></div>`);
-  else if (!income && sp.inTotal > 0) tiles.push(`<div class="tile tile--plain"><span class="tile__label">Do que entra</span><span class="tile__value">${pct(mv, sp.inTotal)}%</span></div>`);
+  if (income && sp.outTotal > 0) tiles.push(`<div class="tile tile--plain"><span class="tile__label">Paga o que sai</span><span class="tile__value">${(Math.floor((mv / sp.outTotal) * 10) / 10).toLocaleString('pt-PT')}×</span></div>`);
+  else if (!income && sp.inTotal > 0) tiles.push(`<div class="tile tile--plain"><span class="tile__label">Do que entra</span><span class="tile__value">${P(mv, sp.inTotal)}</span></div>`);
   tiles.push(`<div class="tile tile--plain"><span class="tile__label">Desde</span><span class="tile__value">${mon3(rule.startDate.slice(0, 7))}${rule.startDate.slice(0, 4) !== cur.slice(0, 4) ? ` ${rule.startDate.slice(2, 4)}` : ''}</span></div>`);
 
   // O cartão cheio, na cor do pilar (entradas lima, saídas violeta): quanto, quando e o botão de marcar.
@@ -599,7 +601,7 @@ function renderRule(main, rule, today) {
     const lbl = (h) => (rule.frequency === 'weekly' ? `${day(h.date)}/${Number(h.date.slice(5, 7))}` : rule.frequency === 'yearly' ? h.date.slice(0, 4) : mon3(h.date.slice(0, 7)));
     const chart = divergingColumnsHtml(hist.map((h) => ({ label: lbl(h), value: h.amount || 0, current: h === paidH[paidH.length - 1], tip: `${lbl(h)}: ${h.tx ? formatKz(h.amount) : 'ainda não'}` })), short, income ? {} : { spend: true });
     let text;
-    if (ch && ch.kind === 'change') text = `${ch.to > ch.from ? 'Subiu' : 'Desceu'} de <b class="v">${formatKz(ch.from)} para ${formatKz(ch.to)}</b> em ${low(ch.since)}${ch.pct != null ? ` (${ch.pct > 0 ? '+' : '−'}${Math.abs(ch.pct)}%)` : ''}: ${ch.to > ch.from ? 'mais' : 'menos'} <span class="v">${formatKz(Math.abs(ch.perYear))}</span> por ano.`;
+    if (ch && ch.kind === 'change') text = `${ch.to > ch.from ? 'Subiu' : 'Desceu'} de <b class="v">${formatKz(ch.from)} para ${formatKz(ch.to)}</b> em ${low(ch.since)}${ch.pct != null ? ` (${ch.pct > 0 ? '+' : '−'}${formatPct(Math.abs(ch.pct))})` : ''}: ${ch.to > ch.from ? 'mais' : 'menos'} <span class="v">${formatKz(Math.abs(ch.perYear))}</span> por ano.`;
     else if (ch && ch.kind === 'range') text = `Varia entre <b class="v">${formatKz(ch.min)} e ${formatKz(ch.max)}</b>; em média <span class="v">${formatKz(ch.avg)}</span>.${rule.variable ? '' : ' Muda quase sempre: em Editar, liga “O valor varia” e as contas passam a usar a média.'}`;
     else text = `Sempre <b class="v">${formatKz(paidH[paidH.length - 1].amount)}</b>.`;
     const stale = ch && ch.stale;
@@ -628,7 +630,7 @@ function renderRule(main, rule, today) {
       + (free > 0 ? `<span><i class="rc-key rc-c-free"></i>livre</span>` : '');
     const others = sp.ins.filter((x) => x.rule.id !== rule.id).map((x) => ruleName(x.rule));
     const text = free >= 0
-      ? `As recorrentes que saem levam <b>${pct(sp.outTotal, mv)}% de ${nameHtml(rule)}</b>. Ficam <b class="v">${formatKz(free)}</b>${others.length ? `, mais o que entra de ${escapeHtml(listText(others))}` : ''}.`
+      ? `As recorrentes que saem levam <b>${P(sp.outTotal, mv)} de ${nameHtml(rule)}</b>. Ficam <b class="v">${formatKz(free)}</b>${others.length ? `, mais o que entra de ${escapeHtml(listText(others))}` : ''}.`
       : `As recorrentes que saem são mais do que ${nameHtml(rule)}: faltam <b class="v">${formatKz(-free)}</b>${others.length ? `, que vêm de ${escapeHtml(listText(others))}` : ''}.`;
     wrap.appendChild(el(`
       <section class="card" aria-label="Quanto já tem destino">

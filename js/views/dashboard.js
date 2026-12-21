@@ -21,7 +21,7 @@ import { balanceOn } from '../core/ledger.js';
 import {
   avgMonthlyExpense, emergencyCover, goalInfo, goalValue, goalWarnings, investSummary, maturityDays, pillarTotals, potValue, savedInMonth
 } from '../core/savings.js';
-import { currentMonthKey, daysInMonth, formatKz, formatKzShort, formatNum, localISO, shiftMonth } from '../core/format.js';
+import { currentMonthKey, daysInMonth, formatKz, formatKzShort, formatNum, formatPct, localISO, pctOf, shiftMonth } from '../core/format.js';
 import { iconAlert, iconCalendar, iconCheck, iconChevronRight, iconLock, iconOver, iconPlus, iconRepeat, iconShield } from '../core/icons.js';
 import { pastOn, pastSummary } from '../core/past.js';
 import { installCardHtml } from './install.js';
@@ -346,8 +346,10 @@ function monthTiles(mKey) {
   if (!l.count) return null;
   const from = l.names.inFixed.slice(0, 2).map(escapeHtml);
   const inSub = l.in.total ? (from.length ? listText(from) : 'este mês') : 'ainda nada';
-  const pct = l.in.total > 0 ? Math.round((l.out.total / l.in.total) * 100) : null;
-  const outSub = !l.out.total ? 'ainda nada' : pct === null ? 'sem entradas ainda' : pct > 100 ? 'mais do que entrou' : `${pct}% do que entrou`;
+  // "tudo" só quando é mesmo tudo: 99,7% mostra-se 99% (formatPct), nunca 100%.
+  const pct = pctOf(l.out.total, l.in.total);
+  const outSub = !l.out.total ? 'ainda nada' : pct === null ? 'sem entradas ainda'
+    : l.out.total > l.in.total ? 'mais do que entrou' : l.out.total === l.in.total ? 'tudo o que entrou' : `${formatPct(pct)} do que entrou`;
   const tile = (cls, icon, label, value, sub, tab, aria) => `
     <button type="button" class="tile ${cls} in-tile" data-action="nav" data-now="1" data-tab="${tab}" aria-label="${aria}">
       <span class="in-tile__label">${icon}${label}</span>
@@ -431,7 +433,7 @@ function futureCard() {
     pct: t.total > 0 ? (t.invest / t.total) * 100 : 0
   };
   const col = (color, name, x) => `
-    <span class="in-fut__col">${ringHtml(x.pct, color, `${name}: ${Math.round(x.pct)}%`)}<b>${x.value}</b><small>${name}</small></span>`;
+    <span class="in-fut__col">${ringHtml(x.pct, color, `${name}: ${formatPct(x.pct)}`)}<b>${x.value}</b><small>${name}</small></span>`;
   return el(`
     <section class="card in-card" data-action="nav" data-tab="futuro" role="button" tabindex="0" aria-label="No Futuro: ver reserva, metas e investimentos">
       <div class="in-head"><h2 class="in-head__q">No Futuro · ${v(big(t.total))}</h2>${saved ? `<span class="in-head__aside">${v(formatKzShort(saved, true).replace('Kz ', ''))} este mês</span>` : ''}</div>

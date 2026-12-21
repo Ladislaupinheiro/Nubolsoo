@@ -13,7 +13,7 @@ import { categoryProducts, itemsLabel, productStats, unnamedSpend } from '../cor
 import { colorVar } from '../core/colors.js';
 import { el, escapeHtml, qsa } from '../core/dom.js';
 import { accountById, catColor } from '../core/finance-selectors.js';
-import { daysInMonth, formatKz, formatKzCompact, formatKzShort, formatNum, shiftMonth, todayISO } from '../core/format.js';
+import { daysInMonth, formatKz, formatKzCompact, formatKzShort, formatNum, formatParts, formatPct, shiftMonth, todayISO } from '../core/format.js';
 import { icon, iconAlert, iconCalendar, iconCheck, iconChevronLeft, iconChevronRight, iconOver } from '../core/icons.js';
 import {
   categoryMonths, categorySubs, compareToNormal, costOfLiving, firstMonth, monthEntries, monthLine,
@@ -33,7 +33,9 @@ import { planCard } from './budget.js';
 /** "março" ou "março de 2025" (quando não é deste ano). */
 const lowY = (k) => `${low(k)}${k.slice(0, 4) !== todayISO().slice(0, 4) ? ` de ${k.slice(0, 4)}` : ''}`;
 const signed = (v) => formatKzCompact(v, true).replace('Kz ', '');
-const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
+/** A parte de a em b, em % (sem arredondar: para comparar); para mostrar, P() ou formatPct. */
+const pct = (a, b) => (b > 0 ? (a / b) * 100 : 0);
+const P = (a, b) => formatPct(pct(a, b));
 /** Valor de cartão sem "Kz": curto ("52,4 mil") ou por extenso, como a pessoa escolheu em Aparência. */
 const kzs = (v, sign) => formatKzShort(v, sign).replace('Kz ', '');
 /** Um montante que "Esconder valores" desfoca. */
@@ -143,7 +145,7 @@ function flowParts(mKey, f, partial) {
     toPillars.length ? `foram ${toPillars.join(', ')}` : '',
     f.kept > 0 ? `${partial ? 'ficam' : 'ficaram'} <b>${formatKz(f.kept)}</b> nas contas` : ''
   ].filter(Boolean);
-  const a = over ? `Saiu e guardaste mais ${formatKz(-f.kept)} do que entrou.` : outPct >= 100 ? 'Saiu tudo o que entrou.' : outPct >= 80 ? `Saiu quase tudo o que entrou (${outPct}%).` : `Saiu ${outPct}% do que entrou.`;
+  const a = over ? `Saiu e guardaste mais ${formatKz(-f.kept)} do que entrou.` : outPct >= 100 ? 'Saiu tudo o que entrou.' : outPct >= 80 ? `Saiu quase tudo o que entrou (${formatPct(outPct)}).` : `Saiu ${formatPct(outPct)} do que entrou.`;
   const long = over ? 'A diferença veio do que já tinhas.'
     : `Saíram <b>${formatKz(f.out.total)}</b>${f.out.people ? ` (${formatKz(f.out.people)} para pessoas)` : ''}.${rest.length ? ` Do resto, ${listText(rest)}.` : ''}`;
   return { segs, over, base, outPct, putAway, sub, a, long };
@@ -157,7 +159,7 @@ function flowCard(mKey, f, partial) {
   const kept = Math.max(0, f.kept);
   const parts = [['Saiu', f.out.total, 'var(--p-out)'], ['Futuro', x.putAway, 'var(--p-res)'], [partial ? 'Está nas contas' : 'Ficou nas contas', kept, 'var(--p-in)']].filter((p) => p[1] > 0);
   const total = parts.reduce((s, p) => s + p[1], 0) || 1;
-  const a = x.over || x.outPct >= 80 ? x.a : `Saiu ${x.outPct}%${x.putAway > 0 ? `, guardaste ${pct(x.putAway, x.base)}%` : ''}.`;
+  const a = x.over || x.outPct >= 80 ? x.a : `Saiu ${formatPct(x.outPct)}${x.putAway > 0 ? `, guardaste ${P(x.putAway, x.base)}` : ''}.`;
   return el(`
     <section class="card an-flow" aria-label="Para onde foi o que entrou">
       ${top('Para onde foi o que entrou', f.in.total ? `entrou ${V(kzs(f.in.total))}` : '')}
@@ -174,14 +176,15 @@ export function openFlowSheet(mKey) {
   const partial = mKey === today.slice(0, 7);
   const f = monthLine(mKey, today, ledger());
   const x = flowParts(mKey, f, partial);
+  const shares = formatParts(x.segs.map((s) => s.v)); // as partes somam 100%
   openSheet('Para onde foi o que entrou?', el(`
     <div class="stack">
       <div><p class="card__a">${x.a}</p><p class="card__b">${x.sub} ${x.long}</p></div>
       <div>
-        <div class="an-bar" role="img" aria-label="${x.segs.map((s) => `${s.name} ${pct(s.v, x.base)}%`).join(', ')}">
+        <div class="an-bar" role="img" aria-label="${x.segs.map((s, i) => `${s.name} ${shares[i]}`).join(', ')}">
           ${x.segs.map((s) => `<i class="an-seg ${s.k}" style="flex:${s.v} 1 0"></i>`).join('')}
         </div>
-        ${!x.over && x.base ? `<div class="an-bar__key"><span>saiu ${x.outPct}%</span><span>guardado e nas contas ${100 - x.outPct}%</span></div>` : ''}
+        ${!x.over && x.base ? `<div class="an-bar__key"><span>saiu ${formatParts([x.outPct, 100 - x.outPct])[0]}</span><span>guardado e nas contas ${formatParts([x.outPct, 100 - x.outPct])[1]}</span></div>` : ''}
       </div>
       <div class="an-lg">
         ${x.segs.map((s) => `
@@ -189,7 +192,7 @@ export function openFlowSheet(mKey) {
             <i class="an-seg ${s.k}"></i>
             <span class="an-lg__name"><b>${s.name}</b>${s.note ? `<small>${escapeHtml(s.note)}</small>` : ''}</span>
             <b class="an-lg__v">${V(formatKz(s.v))}</b>
-            <span class="an-lg__p">${pct(s.v, x.base)}%</span>
+            <span class="an-lg__p">${shares[x.segs.indexOf(s)]}</span>
           </div>`).join('')}
       </div>
     </div>`));
@@ -271,16 +274,17 @@ function sparkHtml(values, color) {
 
 /** Em palavras, o mês face ao normal. */
 function normalWords(r, share) {
-  if (!r) return `${share}% dos gastos`;
+  if (!r) return `${formatPct(share)} dos gastos`;
   if (!r.normal) return 'não costumas ter';
   if (nearNormal(r)) return 'como sempre';
   const k = r.now / r.normal;
   if (k >= 2.5) return 'mais do dobro do normal';
-  if (k >= 1.9) return 'o dobro do normal';
+  if (k >= 2) return 'o dobro do normal';
+  if (k >= 1.8) return 'quase o dobro do normal';
   if (k >= 1.25) return 'mais do que o normal';
   if (k > 1) return 'um pouco mais';
   if (k <= 0.3) return 'muito menos do que o normal';
-  if (k <= 0.6) return 'metade do normal, ou menos';
+  if (k <= 0.5) return 'metade do normal, ou menos';
   if (k <= 0.8) return 'menos do que o normal';
   return 'um pouco menos';
 }
@@ -316,7 +320,7 @@ function whereCard(mKey, cmp, today, all) {
       ${top(`Onde gastaste em ${low(mKey)}`, sorted.length ? V(kzs(total)) : '')}
       ${!sorted.length ? '<p class="card__a">Ainda sem gastos.</p>' : `
       <div class="an-cats">${keep.map(([c, v]) => catRowHtml(c, v, note(c, v), mKey, today, all)).join('')}</div>
-      ${messy ? `<p class="card-note">${pct(outros[1], total)}% ficou em Outros: toca em Outros e passa-os para a categoria certa.</p>` : ''}
+      ${messy ? `<p class="card-note">${P(outros[1], total)} ficou em Outros: toca em Outros e passa-os para a categoria certa.</p>` : ''}
       ${rest.length ? more(`Outras ${rest.length} categorias`, `data-action="bi-cats-more" data-month="${mKey}"`) : ''}`}
     </section>`);
 }
@@ -364,8 +368,8 @@ function renderYear(wrap) {
   wrap.appendChild(el(`
     <section class="tiles an-ytiles" aria-label="Resumo de ${year}">
       ${tile('tile--in', 'Entrou', inc, '')}
-      ${tile('tile--out', 'Saiu', out, inc > 0 ? `${pct(out, inc)}% do que entrou` : '')}
-      ${tile('tile--res', 'Futuro', saved, saved < 0 ? 'tiraste' : inc > 0 && saved ? `guardaste ${pct(saved, inc)}%` : '', true)}
+      ${tile('tile--out', 'Saiu', out, inc > 0 ? `${P(out, inc)} do que entrou` : '')}
+      ${tile('tile--res', 'Futuro', saved, saved < 0 ? 'tiraste' : inc > 0 && saved ? `guardaste ${P(saved, inc)}` : '', true)}
     </section>`));
 
   // 2. Quanto sobrou por mês?
@@ -472,7 +476,7 @@ function ringHtml(p, label) {
         <circle cx="${size / 2}" cy="${size / 2}" r="${r}" class="an-ring__track" stroke-width="${w}"/>
         <circle cx="${size / 2}" cy="${size / 2}" r="${r}" class="an-ring__fill" stroke-width="${w}" stroke-dasharray="${((c * shown) / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
       </svg>
-      <b>${Math.round(p)}%</b>
+      <b>${formatPct(p)}</b>
     </div>`;
 }
 
@@ -518,12 +522,13 @@ function rankHtml(rows, note) {
   const shown = rows.slice(0, 5);
   const tone = (i, r) => (r.muted ? 'var(--surface-3)' : `color-mix(in srgb, var(--cc) ${[100, 66, 42, 28, 18][Math.min(i, 4)]}%, var(--surface))`);
   const others = rows.length - shown.length;
+  const shares = formatParts(rows.map((r) => r.value)); // as partes somam 100%
   return `
     ${segmentBarHtml(rows.map((r, i) => ({ label: r.name, value: r.value, color: tone(i, r), pct: (r.value / total) * 100 })), (v) => formatKz(v))}
     <div class="an-ranks">
       ${shown.map((r, i) => `
         <${r.attrs ? `button type="button" ${r.attrs}` : 'div'} class="an-rank">
-          <span class="an-rank__top"><i class="an-rank__sw" style="background:${tone(i, r)}"></i><b class="an-rank__name${r.muted ? ' is-muted' : ''}">${escapeHtml(r.name)}</b><span class="an-rank__pct">${pct(r.value, total)}%</span><b class="an-rank__v">${V(kzs(r.value))}</b></span>
+          <span class="an-rank__top"><i class="an-rank__sw" style="background:${tone(i, r)}"></i><b class="an-rank__name${r.muted ? ' is-muted' : ''}">${escapeHtml(r.name)}</b><span class="an-rank__pct">${shares[i]}</span><b class="an-rank__v">${V(kzs(r.value))}</b></span>
           ${r.sub ? `<small class="an-rank__sub">${r.sub}</small>` : ''}
           <span class="bar an-rank__bar"><i style="--w:${((r.value / total) * 100).toFixed(1)}%;--tc:${r.muted ? 'var(--text-3)' : 'var(--cc)'}"></i></span>
         </${r.attrs ? 'button' : 'div'}>`).join('')}
@@ -575,7 +580,7 @@ function renderCategory(main) {
           <b class="an-hero__v">${V(kzs(now))}</b>
           ${limit ? `<span class="an-hero__sub">de ${V(kzs(limit))} · ${left >= 0 ? `${partial ? 'restam' : 'sobraram'} ${V(kzs(left))}` : `passou ${V(kzs(-left))}`}</span>` : ''}
         </div>
-        ${limit ? ringHtml((planned / limit) * 100, `${Math.round((planned / limit) * 100)}% do limite`) : `<span class="an-hero__ico" aria-hidden="true">${catDotHtml(cat, 'expense')}</span>`}
+        ${limit ? ringHtml((planned / limit) * 100, `${formatPct((planned / limit) * 100)} do limite`) : `<span class="an-hero__ico" aria-hidden="true">${catDotHtml(cat, 'expense')}</span>`}
       </div>
       ${chips.length ? `<div class="an-hero__chips">${chips.map((c) => `<span class="an-hero__chip">${c.replace(/^(<svg[\s\S]*?<\/svg>)?([\s\S]*)$/, (m, i = '', t) => `${i}<span>${t}</span>`)}</span>`).join('')}</div>` : ''}
     </section>`));
@@ -611,7 +616,7 @@ function renderCategory(main) {
     tabs.push({
       name: shop ? 'Lojas' : 'Partes', title: shop ? 'Onde compras' : `Em que parte`,
       html: rankHtml(parts.map((p) => ({ name: p.sub || 'Sem subcategoria', value: p.value, muted: !p.sub, attrs: `data-action="bi-cat-tx" data-cat="${escapeHtml(cat)}" data-month="${mKey}" data-sub="${escapeHtml(p.sub)}"` })),
-        loosePct >= 30 ? `${loosePct}% ainda não diz ${shop ? 'onde foi' : 'a subcategoria'}: escolhe-a ao registar.` : '')
+        loosePct >= 30 ? `${formatPct(loosePct)} ainda não diz ${shop ? 'onde foi' : 'a subcategoria'}: escolhe-a ao registar.` : '')
     });
   }
   const whom = cat === SUPPORT_CAT ? supportByPerson(mKey, today) : [];
