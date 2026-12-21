@@ -1134,3 +1134,100 @@ html[data-theme='light'] .lock-dots span.filled { background: var(--text); }
   *, *::before, *::after { animation-delay: 0ms !important; transition-property: opacity, color, background-color, border-color, box-shadow !important; }
   button:active, [role='button']:active, .bottomnav__item:active svg { transform: none !important; }
 }
+
+/* -------------------------- Instalar: o guia animado (views/install.js) -------------------------- */
+.ig-stage { display: flex; justify-content: center; padding: var(--s1) 0; cursor: pointer; }
+.ig-phone {
+  position: relative; width: 200px; height: 340px; border-radius: 32px; overflow: hidden; flex-shrink: 0;
+  background: var(--surface-3); font-size: 10.5px; line-height: 1.2; color: var(--text);
+  box-shadow: 0 0 0 1px var(--line), 0 18px 40px rgba(0, 0, 0, 0.28);
+}
+.ig-scene { position: absolute; inset: 6px; border-radius: 26px; overflow: hidden; opacity: 0; transition: opacity 0.35s ease; }
+.ig-browser { background: var(--bg); }
+.ig[data-s='0'] .ig-browser, .ig[data-s='1'] .ig-browser, .ig[data-s='2'] .ig-browser,
+.ig[data-s='1'] .ig-shares, .ig[data-s='2'] .ig-add, .ig[data-s='3'] .ig-home { opacity: 1; }
+.ig-page { position: absolute; inset: 16px 14px 92px; display: flex; flex-direction: column; gap: 8px; }
+.ig-phone--android .ig-page { inset: 52px 14px 16px; }
+.ig-page i { height: 14px; border-radius: 6px; background: var(--surface-2); }
+.ig-page i:first-child { height: 52px; border-radius: 12px; background: var(--accent-fill); opacity: 0.85; }
+.ig-page i:nth-child(3) { width: 70%; }
+.ig-url { height: 26px; border-radius: 13px; background: var(--surface-2); display: grid; place-items: center; font-weight: 700; color: var(--text-2); }
+.ig-phone--ios .ig-url { position: absolute; left: 14px; right: 14px; bottom: 46px; }
+.ig-bar { position: absolute; left: 0; right: 0; bottom: 8px; height: 32px; display: flex; justify-content: space-around; align-items: center; color: var(--text-3); font-size: 15px; font-style: normal; }
+.ig-bar i { font-style: normal; width: 18px; text-align: center; }
+.ig-share { display: grid; place-items: center; width: 18px; color: #0a84ff; }
+.ig-share svg { width: 18px; height: 18px; }
+.ig-shares, .ig-add { background: rgba(0, 0, 0, 0.38); }
+.ig-phone--android .ig-shares { background: transparent; }
+.ig-sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 10px 14px; background: var(--sheet); border-radius: 18px 18px 0 0; transform: translateY(100%); transition: transform 0.45s var(--ease-out); }
+.ig[data-s='1'] .ig-sheet { transform: none; }
+.ig-sheet__app { display: flex; align-items: center; gap: 8px; height: 40px; }
+.ig-sheet__app .ig-icon { width: 28px; height: 28px; }
+.ig-sheet__app span { display: flex; flex-direction: column; }
+.ig-sheet__app small { color: var(--text-3); font-size: 9px; }
+.ig-icon { display: block; border-radius: 22%; }
+.ig-row { display: flex; align-items: center; justify-content: space-between; height: 30px; margin-top: 6px; padding: 0 10px; border-radius: 8px; background: var(--sheet-field); font-weight: 600; white-space: nowrap; }
+.ig-row svg { width: 15px; height: 15px; flex-shrink: 0; }
+.ig-row.is-hit { font-weight: 800; box-shadow: inset 0 0 0 1.5px var(--text); }
+.ig-panel { position: absolute; inset: 22px 0 0; background: var(--sheet); border-radius: 18px 18px 0 0; transform: translateY(100%); transition: transform 0.45s var(--ease-out); }
+.ig[data-s='2'] .ig-panel { transform: none; }
+.ig-panel__head { display: flex; justify-content: space-between; padding: 12px; color: #0a84ff; font-weight: 600; }
+.ig-panel__head b { font-weight: 800; }
+.ig-panel__app { display: flex; align-items: center; gap: 10px; margin: 6px 12px; padding: 8px; border-radius: 12px; background: var(--sheet-field); font-weight: 700; }
+.ig-panel__app .ig-icon { width: 40px; height: 40px; }
+.ig-top { position: absolute; top: 0; left: 0; right: 0; height: 40px; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 12px; background: var(--surface); }
+.ig-top .ig-url { flex: 1; height: 24px; }
+.ig-kebab { width: 20px; text-align: center; font-size: 16px; color: var(--text-2); }
+.ig-menu { position: absolute; top: 6px; right: 6px; width: 120px; padding: 6px; background: var(--sheet); border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); transform-origin: top right; transform: scale(0.6); opacity: 0; transition: transform 0.3s var(--ease-out), opacity 0.3s; }
+.ig-menu .ig-row { margin-top: 0; height: 28px; background: none; }
+.ig-menu .ig-row.is-hit { background: var(--sheet-field); }
+.ig[data-s='1'] .ig-menu { transform: none; opacity: 1; }
+.ig-dialog { position: absolute; left: 14px; right: 14px; top: 96px; padding: 14px; background: var(--sheet); border-radius: 16px; transform: scale(0.9); transition: transform 0.3s var(--ease-out); }
+.ig[data-s='2'] .ig-dialog { transform: none; }
+.ig-dialog > b { font-size: 12px; }
+.ig-dialog .ig-panel__app { margin: 8px 0 10px; }
+.ig-dialog__acts { display: flex; justify-content: flex-end; gap: 16px; font-weight: 700; color: var(--text-2); }
+.ig-dialog__acts b { color: #1a73e8; }
+html[data-theme='dark'] .ig-dialog__acts b { color: #8ab4f8; }
+.ig-home { background: linear-gradient(160deg, #2f3f72, #6b3f7d 60%, #b0566a); }
+.ig-grid { position: absolute; inset: 26px 16px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 12px; align-content: start; }
+.ig-grid i { aspect-ratio: 1; border-radius: 22%; background: rgba(255, 255, 255, 0.26); }
+.ig-new { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; transform: scale(0); transition: transform 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) 0.25s; }
+.ig-new .ig-icon { width: 100%; height: auto; }
+.ig-new small { color: #fff; font-size: 8px; font-weight: 700; }
+.ig[data-s='3'] .ig-new { transform: none; }
+/* O dedo: um círculo que carrega onde se toca (com aro claro e escuro: vê-se nos dois temas). */
+.ig-tap {
+  position: absolute; left: var(--x, 100px); top: var(--y, 310px); width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14); box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(11, 12, 16, 0.5);
+  transition: left 0.5s var(--ease-out), top 0.5s var(--ease-out), opacity 0.3s; animation: ig-tap 2.4s ease-out both; pointer-events: none;
+}
+@keyframes ig-tap { 0%, 20% { transform: scale(1.5); opacity: 0; } 45% { transform: scale(1); opacity: 1; } 58% { transform: scale(0.78); } 72%, 100% { transform: scale(1); opacity: 1; } }
+.ig[data-s='0'] .ig-phone--ios .ig-tap { --x: 100px; --y: 310px; }
+.ig[data-s='1'] .ig-phone--ios .ig-tap { --x: 168px; --y: 305px; }
+.ig[data-s='2'] .ig-phone--ios .ig-tap { --x: 162px; --y: 47px; }
+.ig[data-s='0'] .ig-phone--android .ig-tap { --x: 176px; --y: 26px; }
+.ig[data-s='1'] .ig-phone--android .ig-tap { --x: 162px; --y: 116px; }
+.ig[data-s='2'] .ig-phone--android .ig-tap { --x: 148px; --y: 198px; }
+.ig[data-s='3'] .ig-tap { opacity: 0; animation: none; }
+.ig-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ig-step { width: 100%; display: flex; align-items: flex-start; gap: var(--s3); padding: 10px 12px; border-radius: var(--r-md); text-align: left; color: var(--text-2); transition: background 0.3s; }
+.ig-step.is-on { background: var(--sheet-field); color: var(--text); }
+.ig-step__n { width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; background: var(--surface-3); color: var(--text); font-weight: 800; transition: background 0.3s; }
+.ig-step__n svg { display: none; width: 16px; height: 16px; stroke-width: 3; }
+.ig-step.is-on .ig-step__n { background: var(--accent-fill); color: var(--ink); }
+.ig-step.is-done .ig-step__n { background: var(--surface-2); color: var(--pos); }
+.ig-step.is-done .ig-step__n span { display: none; }
+.ig-step.is-done .ig-step__n svg { display: block; }
+.ig-step__body { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; }
+.ig-step__t { font-size: var(--fs-body); font-weight: 600; }
+.ig-step__t b { font-weight: 800; color: var(--text); }
+.ig-step__s { font-size: var(--fs-small); color: var(--text-3); line-height: 1.4; }
+.ig-step__s b { color: var(--text-2); }
+.ig-carry { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; border-radius: var(--r-md); background: var(--sheet-field); }
+.ig-carry p { margin: 0; font-size: var(--fs-small); color: var(--text-2); line-height: 1.45; }
+.ig-carry b { color: var(--text); }
+@media (prefers-reduced-motion: reduce) {
+  .ig-scene, .ig-sheet, .ig-panel, .ig-menu, .ig-dialog, .ig-new, .ig-tap, .ig-step { transition: none; }
+  .ig-tap { animation: none; }
+}

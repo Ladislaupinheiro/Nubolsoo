@@ -16,6 +16,8 @@ import { holdOk } from './ui/hold.js';
 import { showToast } from './ui/toast.js';
 import { qs } from './core/dom.js';
 import { setThemePref } from './core/theme.js';
+import { endPastOps, pastSummary, startPastOps } from './core/past.js';
+import { installLater, openInstall } from './views/install.js';
 import { openThemeSheet } from './views/theme-sheet.js';
 import { openProfileSheet } from './views/profile.js';
 import { openCategoriesSheet, openCategorySheet } from './views/categories.js';
@@ -78,6 +80,7 @@ async function runAction(e, t) {
     const tx = t.dataset.id ? STATE.transactions.find((x) => x.id === t.dataset.id) : null;
     if (tx && tx.kind === 'adjust') openAdjustInfoSheet(tx);
     else if (tx && tx.forgiveId) openEntrySheet(tx.forgiveId); // apoio de um kilape perdoado: edita-se pelo perdão
+    else if (t.dataset.date) openTransactionSheet(null, null, { date: t.dataset.date }); // um movimento de antes (O que já passou)
     else openTransactionSheet(tx, null, t.dataset.account ? { accountId: t.dataset.account } : null);
     return;
   }
@@ -391,12 +394,24 @@ async function runAction(e, t) {
   if (action === 'export-data') { await exportData(); return; }
   if (action === 'trigger-import') { qs('#importInput').click(); return; }
   if (action === 'wipe-data') { await wipeAllData(); return; }
-  if (action === 'install-app') {
-    if (window.deferredInstallPrompt) {
-      window.deferredInstallPrompt.prompt();
-      window.deferredInstallPrompt = null;
-      closeSheet();
-    }
+  if (action === 'install-app') { closeSheet(); openInstall(); return; }
+  if (action === 'install-later') { installLater(); render(); return; }
+
+  // Registar o que já passou: liga (o saldo de ontem fica fixo) ou termina (a âncora passa a saldo inicial).
+  if (action === 'past-start') {
+    await DB.batch(startPastOps());
+    await loadState();
+    render();
+    showToast('Regista o que já passou: o saldo de hoje não muda');
+    return;
+  }
+  if (action === 'past-end') {
+    const { n } = pastSummary();
+    if (n && !(await askConfirm('Já registaste tudo o que passou?', 'Sim, terminar', false, 'Daqui para a frente, um movimento com data de antes muda o saldo de hoje, como em qualquer conta.'))) return;
+    await DB.batch(endPastOps());
+    await loadState();
+    render();
+    showToast(n ? 'Feito: o passado está registado' : 'Começas a partir de hoje');
     return;
   }
 

@@ -22,7 +22,9 @@ import {
   avgMonthlyExpense, emergencyCover, goalInfo, goalValue, goalWarnings, investSummary, maturityDays, pillarTotals, potValue, savedInMonth
 } from '../core/savings.js';
 import { currentMonthKey, daysInMonth, formatKz, formatKzShort, formatNum, localISO, shiftMonth } from '../core/format.js';
-import { iconAlert, iconCalendar, iconCheck, iconChevronRight, iconOver, iconPlus, iconRepeat, iconShield } from '../core/icons.js';
+import { iconAlert, iconCalendar, iconCheck, iconChevronRight, iconLock, iconOver, iconPlus, iconRepeat, iconShield } from '../core/icons.js';
+import { pastOn, pastSummary } from '../core/past.js';
+import { installCardHtml } from './install.js';
 import { addDays, daysBetween, dueText, kilapeTotals, personBalance, personDue } from '../core/kilapes.js';
 import { cashPlan, openItems, ruleName } from '../core/rec-insights.js';
 import { backupAgeDays, backupLabel, backupReminderDue } from '../data-io.js';
@@ -521,6 +523,28 @@ export function openCatNoticeSheet() {
     </div>`));
 }
 
+/* ----------------------- O que já passou ----------------------- */
+/** A registar os movimentos de antes de começar o app: o saldo do fim de ontem fica fixo (core/past.js). */
+function pastCard() {
+  if (!pastOn()) return null;
+  const until = STATE.past.until;
+  const { n, from } = pastSummary();
+  const dm = (iso) => `${dayOf(iso)}&nbsp;${monthShort(iso)}`;
+  const first = !STATE.transactions.length;
+  return el(`
+    <section class="card in-card in-past"${first ? ' data-first-use' : ''} aria-labelledby="inPastT">
+      <div class="in-head"><h2 class="in-head__q" id="inPastT">O que já passou</h2>${n ? `<span class="in-head__aside">${plural(n, 'registado', 'registados')}</span>` : ''}</div>
+      <div class="in-past__track" aria-hidden="true">
+        <span class="in-past__from">${from ? `desde ${dm(from)}` : 'antes'}</span>
+        <i class="in-past__rail${n ? ' has-some' : ''}"></i>
+        <span class="in-past__lock">${iconLock}${dm(until)}</span>
+      </div>
+      <p class="in-past__txt">Regista o que gastaste e recebeste antes de hoje. Entra nas análises, mas o saldo do fim de ${dm(until)} fica: <b class="v">${formatKz(totalBalanceOn(until))}</b>.</p>
+      <button type="button" class="btn btn-accent btn-block" data-action="open-tx-sheet" data-date="${until}">${iconPlus}Registar um movimento de antes</button>
+      <button type="button" class="btn btn-ghost btn-block in-past__end" data-action="past-end">${n ? 'Já registei tudo' : 'Afinal, começar só a partir de hoje'}</button>
+    </section>`);
+}
+
 /* ----------------------- Por onde começar ----------------------- */
 /** Guia discreto até o essencial estar feito: um passo de cada vez ("agora"), os outros esperam ("depois"). */
 function firstStepsCard() {
@@ -549,6 +573,7 @@ function firstStepsCard() {
       }).join('')}
       </div>
       <button type="button" class="btn btn-accent btn-block" ${now.attrs}>${iconPlus}${now.cta}</button>
+      ${!STATE.past && STATE.transactions.length ? more('Tens movimentos de antes de usares o app?', 'data-action="past-start"') : ''}
     </section>`);
 }
 
@@ -570,10 +595,17 @@ export function renderDashboard(main) {
   add(heroEl(mKey));
   // Avisos de passagem: logo a seguir ao saldo, até estarem resolvidos.
   add(catNoticeCard());
+  // A registar o que já passou, sem movimentos ainda: é essa a única ação (o resto aparece quando houver dados).
+  const past = pastCard();
+  add(past);
+  if (past && past.hasAttribute('data-first-use')) return;
   const steps = firstStepsCard();
   add(steps);
   // Na primeira utilização, só o passo de agora: os blocos aparecem quando houver o que mostrar.
   if (steps && steps.hasAttribute('data-first-use')) return;
+  // Instalar no ecrã principal (só no navegador, até instalares ou dizeres "Agora não").
+  const install = installCardHtml();
+  if (install) add(el(install));
   homeOrder().forEach((id) => { if (BLOCKS[id]) add(BLOCKS[id](mKey)); });
   qsa('[data-viz]', wrap).forEach(wireTips);
 }

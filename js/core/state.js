@@ -10,7 +10,7 @@ import { migrate } from './migrate.js';
 /** Filtros de Movimentos sem nada escolhido (período = o mês do ecrã). */
 export const emptyFilter = () => ({ period: 'month', from: '', to: '', types: [], cats: [], subs: [], min: 0, max: 0 });
 
-export let STATE = { transactions: [], budgetPlans: [], goals: [], savings: [], savingMoves: [], categories: [], security: null, kilapes: [], people: [], accounts: [], transfers: [], recurring: [], recDismissed: [], backup: null, catNotice: null, profile: { name: '', photo: null } };
+export let STATE = { transactions: [], budgetPlans: [], goals: [], savings: [], savingMoves: [], categories: [], security: null, kilapes: [], people: [], accounts: [], transfers: [], recurring: [], recDismissed: [], backup: null, catNotice: null, past: null, profile: { name: '', photo: null } };
 
 export let UI = {
   tab: 'dashboard',
@@ -100,6 +100,7 @@ export async function loadState() {
   STATE.recurring = all.recurring;
   STATE.backup = setting('backup');
   STATE.catNotice = setting('catNotice');
+  STATE.past = setting('past'); // registar o que já passou (core/past.js)
   // Sugestões de recorrentes dispensadas ("Não é").
   STATE.recDismissed = (setting('recDismissed') || {}).keys || [];
 

@@ -16,6 +16,7 @@
 
 import { MONTH_NAMES, SHOP_CAT, SUPPORT_CAT, UNRECORDED, adjustTx } from '../core/constants.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
+import { frozen } from '../core/past.js';
 import { accountBalance, accountById, catList, catSubs, dailyAccounts, holdingPot, lastUsedCategory, suggestCategory, suggestSub, txForMonth } from '../core/finance-selectors.js';
 import { formatKz, formatKzShort, formatNum, localISO, shiftMonth, todayISO } from '../core/format.js';
 import { iconAlert, iconCheck, iconChevronRight, iconCopy, iconHeart, iconPlus, iconRepeat, iconSearch, iconSwap, iconTrash } from '../core/icons.js';
@@ -906,7 +907,10 @@ export function openCheckSheet(accountId, opts = {}) {
       const type = diff > 0 ? 'income' : 'expense', category = catOf();
       ops.push(...catOps(category, type), ['put', 'transactions', { id: DB.uid(), type, amount: Math.abs(diff), category, description: UNRECORDED[type], date, accountId: acc.id }]);
     }
-    const fresh = accountById(acc.id) || acc;
+    // Conferir um dia que já estava no saldo fixo (a registar o que já passou): a âncora passa a saldo inicial,
+    // senão o acerto desse dia não mexia em nada.
+    const cur = accountById(acc.id) || acc;
+    const fresh = cur.anchor && date <= cur.anchor.date ? frozen(cur) : cur;
     const checkedAt = !diff && fresh.checkedAt && fresh.checkedAt > date ? fresh.checkedAt : date;
     await DB.batch([...ops, ['put', 'accounts', { ...fresh, checkedAt }]]);
     await loadState();

@@ -9,7 +9,8 @@ import { accountIconKey, catIconSvg } from '../core/cat-icons.js';
 import { CATEGORY_PALETTE, MONTH_NAMES, UNRECORDED, adjustTx } from '../core/constants.js';
 import { COLOR_NAMES, colorVar, tintStyle } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
-import { accountById, catList, holdingPot, isAdjust } from '../core/finance-selectors.js';
+import { accountById, catList, holdingPot, isAdjust, openingOf } from '../core/finance-selectors.js';
+import { newAnchor, pastOn } from '../core/past.js';
 import { BANKS, bankOf } from '../core/banks.js';
 import { totalBalanceOn } from '../core/analysis.js';
 import { balanceOn } from '../core/ledger.js';
@@ -199,9 +200,9 @@ export function openAccountSheet(existing) {
       </div>
       ${existing ? `
       <details class="acc-more">
-        <summary>Saldo inicial<span class="v">${formatKz(existing.openingBalance || 0)}</span></summary>
+        <summary>Saldo inicial<span class="v">${formatKz(openingOf(existing))}</span></summary>
         <div class="field">
-          <input class="input" type="number" inputmode="decimal" step="0.01" name="opening" placeholder="0,00" value="${existing.openingBalance || 0}" aria-label="Saldo inicial">
+          <input class="input" type="number" inputmode="decimal" step="0.01" name="opening" placeholder="0,00" value="${openingOf(existing)}" aria-label="Saldo inicial">
           <span>O que tinhas quando começaste a usar o app. Mudar isto muda o saldo de todos os dias para trás; para acertar o de hoje, usa <b>Conferir</b>.</span>
         </div>
       </details>` : `
@@ -246,7 +247,8 @@ export function openAccountSheet(existing) {
     const openingBalance = Number.isFinite(opening) ? opening : 0;
     // O saldo inicial mexe em todos os dias: se a conta estava conferida, deixa de bater.
     let checked = existing ? existing.checkedAt : undefined;
-    if (existing && openingBalance !== (existing.openingBalance || 0) && checked) {
+    const openingChanged = !!existing && Math.abs(openingBalance - openingOf(existing)) > 0.004;
+    if (openingChanged && checked) {
       const hit = reconciledHits([{ accountId: existing.id, date: checked }]);
       if (!(await askConfirm('Mudar o saldo inicial?', 'Mudar', false, `Muda o saldo de todos os dias para trás.${reconciledNote(hit)}`))) return;
       checked = undefined;
@@ -264,6 +266,10 @@ export function openAccountSheet(existing) {
     const guess = bankOf({ name });
     if (kind || guess) rec.bank = kind; else delete rec.bank;
     if (checked) rec.checkedAt = checked; else delete rec.checkedAt;
+    // A registar o que já passou: o saldo de uma conta nova é o de agora (o que registares de antes não o muda).
+    // Mudar à mão o saldo inicial tira a âncora: passa a valer o que escreveste.
+    if (!existing && pastOn()) rec.anchor = newAnchor(openingBalance);
+    if (openingChanged) delete rec.anchor;
     await DB.put('accounts', rec);
     await loadState();
     closeSheet();

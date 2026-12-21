@@ -101,21 +101,37 @@ export const isHolding = (accountId) => !!holdingPot(accountId);
 /** As contas do dia a dia (sem as que guardam uma aplicação); `keep` mantém uma (a do registo que editas). */
 export function dailyAccounts(keep) { return STATE.accounts.filter((a) => a.id === keep || !isHolding(a.id)); }
 
-/** O saldo de uma conta só pelo que lá se registou (sem a aplicação que lá vive), até uma data se dada. */
-export function ownBalance(id, untilISO) {
-  const acc = STATE.accounts.find((a) => a.id === id);
-  let bal = acc ? (acc.openingBalance || 0) : 0;
+/** O que entrou e saiu de uma conta (sem o saldo inicial nem a aplicação que lá vive), até uma data se dada. */
+function ownCash(id, untilISO) {
+  let bal = 0;
   const by = (d) => !untilISO || d <= untilISO;
   onBook().forEach((t) => { if (t.accountId === id && by(t.date)) bal += t.type === 'income' ? t.amount : -t.amount; });
   STATE.transfers.forEach((tr) => { if (!by(tr.date)) return; if (tr.toId === id) bal += tr.amount; if (tr.fromId === id) bal -= tr.amount; });
   return bal + movedCash(id, untilISO);
+}
+
+/**
+ * O saldo inicial de uma conta. Ao registar o que já passou, a conta tem uma âncora ({ date, balance }): o saldo que
+ * disseste ter no fim desse dia. O que registas até esse dia já lá estava: conta a história, mas não mexe no saldo de
+ * hoje (o saldo inicial é o que falta para lá chegar).
+ */
+export function openingOf(acc) {
+  if (!acc) return 0;
+  if (!acc.anchor) return acc.openingBalance || 0;
+  return Math.round((acc.anchor.balance - ownCash(acc.id, acc.anchor.date)) * 100) / 100;
+}
+const openingTotal = () => STATE.accounts.reduce((s, a) => s + openingOf(a), 0);
+
+/** O saldo de uma conta só pelo que lá se registou (sem a aplicação que lá vive), até uma data se dada. */
+export function ownBalance(id, untilISO) {
+  return openingOf(STATE.accounts.find((a) => a.id === id)) + ownCash(id, untilISO);
 }
 /** O que está nas contas que guardam aplicações (já conta no Futuro). */
 const heldCash = (untilISO) => STATE.accounts.reduce((s, a) => (isHolding(a.id) ? s + ownBalance(a.id, untilISO) : s), 0);
 
 /** Dinheiro disponível: saldo inicial das contas + lançamentos (transferências somam zero), sem as contas que guardam aplicações. */
 export function totalBalance() {
-  const opening = STATE.accounts.reduce((s, a) => s + (a.openingBalance || 0), 0);
+  const opening = openingTotal();
   return opening + onBook().reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0) + movedCash() - heldCash();
 }
 
@@ -146,7 +162,7 @@ export function accountBalance(id) {
 export function accountById(id) { return STATE.accounts.find((a) => a.id === id) || null; }
 
 function balanceUpToMonthEnd(key) {
-  const opening = STATE.accounts.reduce((s, a) => s + (a.openingBalance || 0), 0);
+  const opening = openingTotal();
   return opening + onBook()
     .filter((t) => t.date.slice(0, 7) <= key)
     .reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0) + movedCash(null, key + '-31') - heldCash(key + '-31');
@@ -157,7 +173,7 @@ export function netWorthAtMonthEnd(key) { return balanceUpToMonthEnd(key) + tota
 
 /** Saldo das contas no fim de um dia (YYYY-MM-DD). */
 function balanceAt(iso) {
-  const opening = STATE.accounts.reduce((s, a) => s + (a.openingBalance || 0), 0);
+  const opening = openingTotal();
   return opening + onBook()
     .filter((t) => t.date <= iso)
     .reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0) + movedCash(null, iso) - heldCash(iso);

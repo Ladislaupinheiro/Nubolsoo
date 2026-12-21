@@ -25,6 +25,7 @@ import { showToast } from '../ui/toast.js';
 import { avatarHtml } from '../ui/widgets.js';
 import { BACKUP_EVERY, backupAgeDays, backupLabel } from '../data-io.js';
 import { themeSegHtml } from './theme-sheet.js';
+import { canInstall, isIOS } from './install.js';
 
 /* O último nível visto em cada separador (ex.: Plano → Recorrentes): voltar lá é voltar onde estavas. */
 const lastSub = {};
@@ -163,17 +164,12 @@ function settingsRoot() {
       ${group('Segurança e dados', `
         ${menuRow(iconLock, 'Código e bloqueio', 'data-action="open-security-sheet"', metaHtml(locked ? 'Ligado' : 'Desligado'), 'var(--p-inv)')}
         ${menuRow(iconDownload, 'Os teus dados', 'data-action="set-page" data-page="dados"', copyMeta, 'var(--p-res)')}
-        <button type="button" class="menu-row hidden" id="installBtn" data-action="install-app">
-          <span class="menu-row__icon"${tile('var(--c0)')}>${iconPlus}</span>
-          <span class="menu-row__label">Instalar o app</span>
-          ${iconChevronRight}
-        </button>`)}
+        ${canInstall() ? menuRow(catIconSvg('phone'), 'Pôr no ecrã principal', 'data-action="install-app"', metaHtml(isIOS() ? 'iPhone' : 'Android'), 'var(--c0)') : ''}`)}
 
       <p class="settings__note aj-note">Os teus dados ficam só neste telemóvel. Uma cópia de segurança guarda-os num ficheiro.</p>
       ${importInput}
     </div>
   `);
-  if (window.deferredInstallPrompt) qs('#installBtn', wrap).classList.remove('hidden');
   return wrap;
 }
 

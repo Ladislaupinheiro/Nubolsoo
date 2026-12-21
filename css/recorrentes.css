@@ -125,7 +125,6 @@
 .rc-use:active, .rc-x:active { transform: scale(0.94); }
 
 /* Nova recorrente (no fim) */
-.rc-new { min-height: 56px; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-card); }
 
 /* Sem recorrentes: uma ação; as ideias atrás de um toque */
 .rc-intro .empty { padding: 12px 4px 4px; }

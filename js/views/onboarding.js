@@ -11,6 +11,7 @@ import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { iconAlert, iconCheck, iconChevronLeft, iconLock, iconRepeat, iconShield, iconUsers } from '../core/icons.js';
 import { ACCENTS, getLook, setLook } from '../core/look.js';
 import { STATE, loadState } from '../core/state.js';
+import { startPastOps } from '../core/past.js';
 import { render } from '../router.js';
 import { trapFocus } from '../ui/a11y.js';
 import { onSubmit } from '../ui/form.js';
@@ -24,6 +25,12 @@ const ACCOUNT_CHOICES = [
   { type: 'cash', label: 'Dinheiro', hint: 'Na carteira, em casa', name: 'Dinheiro', color: 'c6' },
   { type: 'bank', label: 'Banco', hint: 'BAI, BFA, BIC e outros', name: 'Banco', color: 'c1' },
   { type: 'wallet', label: 'Digital', hint: 'Multicaixa Express, outra', name: 'Carteira digital', color: 'c4' }
+];
+
+/** No fim: começar de hoje ou registar também o que já passou. */
+const START_CHOICES = [
+  { past: false, icon: 'sprout', color: 'c4', label: 'Começar a partir de hoje', hint: 'Registas o que gastas e recebes daqui para a frente.' },
+  { past: true, icon: 'receipt', color: 'c2', label: 'Registar também o que já passou', hint: 'Ex.: o que gastaste desde o início do mês. O saldo que indicaste não muda.' }
 ];
 
 /** Deve mostrar-se? Só numa app ainda vazia (com a conta por omissão, que as boas-vindas transformam na tua) e nunca concluída. */
@@ -100,7 +107,8 @@ export function startOnboarding() {
   const data = {
     name: STATE.profile.name || '',
     choice: ACCOUNT_CHOICES[0],
-    opening: firstAcc && firstAcc.openingBalance ? String(firstAcc.openingBalance) : ''
+    opening: firstAcc && firstAcc.openingBalance ? String(firstAcc.openingBalance) : '',
+    past: false
   };
   let page = 0; // qual dos 3 ecrãs do passo 0
   const root = el(`<div class="onb" id="onboarding" role="dialog" aria-modal="true" aria-label="Boas-vindas" tabindex="-1"></div>`);
@@ -186,12 +194,22 @@ export function startOnboarding() {
         </div>
         <div class="onb__foot"><button type="submit" class="btn btn-accent btn-block">Concluir</button></div>
       </form>`,
-    // 3 · Pronto
+    // 3 · Pronto: e o que já passou? A escolha é explícita (registar o passado ou começar de hoje).
     () => `
-      <section class="onb__step onb__step--hero">
-        <div class="onb__done">${iconCheck}</div>
+      <section class="onb__step">
+        <div class="onb__done onb__done--sm">${iconCheck}</div>
         <h1 class="display onb__title">Tudo pronto${firstName() ? `, ${firstName()}` : ''}!</h1>
-        <p class="onb__lead">Sempre que gastares ou receberes, toca no <b>+</b> em Movimentos. O resto, o app faz por ti.</p>
+        <p class="onb__lead">Já tinhas movimentos antes de hoje que queiras registar?</p>
+        <div class="onb__body">
+          <div class="onb__choices" role="group" aria-label="Por onde começas">
+            ${START_CHOICES.map((c) => `
+              <button type="button" class="onb__choice" data-past="${c.past ? 1 : 0}" aria-pressed="${c.past === data.past}">
+                <span class="cat-dot" style="${tintStyle(c.color)}">${catIconSvg(c.icon)}</span>
+                <span class="onb__choice-body"><b>${c.label}</b><span>${c.hint}</span></span>
+                <span class="onb__choice-check">${CHECK}</span>
+              </button>`).join('')}
+          </div>
+        </div>
         <div class="onb__foot"><button type="button" class="btn btn-accent btn-block" data-finish>Entrar</button></div>
       </section>`
   ];
@@ -239,7 +257,17 @@ export function startOnboarding() {
         show(3);
       });
     }
-    if (n === 3) qs('[data-finish]', root).addEventListener('click', close);
+    if (n === 3) {
+      qsa('.onb__choice', root).forEach((b) => b.addEventListener('click', () => {
+        qsa('.onb__choice', root).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        data.past = b.dataset.past === '1';
+      }));
+      qs('[data-finish]', root).addEventListener('click', async () => {
+        // Registar o que já passou: o saldo que indicaste fica fixo no fim de ontem (core/past.js).
+        if (data.past) { await DB.batch(startPastOps()); await loadState(); render(); }
+        close();
+      });
+    }
   }
 
   function close() {

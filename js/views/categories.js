@@ -9,13 +9,13 @@ import { CATEGORY_PALETTE, SUPPORT_CAT } from '../core/constants.js';
 import { COLOR_NAMES, colorVar } from '../core/colors.js';
 import { el, escapeHtml, qs, qsa } from '../core/dom.js';
 import { catList } from '../core/finance-selectors.js';
-import { icon, iconCheck, iconMoreDots, iconTrash } from '../core/icons.js';
+import { icon, iconCheck, iconChevronRight, iconMoreDots, iconPlus, iconTrash } from '../core/icons.js';
 import { STATE, UI, emptyFilter, loadState } from '../core/state.js';
 import { render } from '../router.js';
 import { onSubmit, onTap } from '../ui/form.js';
 import { askConfirm, closeSheet, openSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
-import { catDotHtml } from '../ui/widgets.js';
+import { catDotHtml, subIconHtml } from '../ui/widgets.js';
 
 const isSupport = (c) => c.type === 'expense' && c.name === SUPPORT_CAT;
 /** As 9 cores: as 8 de escolher e o cinzento neutro. */
@@ -25,30 +25,53 @@ const COLOR_LABEL = { ...COLOR_NAMES, c0: 'Cinzento' };
 const iconMerge = icon('<path d="M6 4v5a4 4 0 0 0 4 4h8M14 9l4 4-4 4"/><path d="M6 20v-4"/>');
 const COMMON_ICONS = ['cart', 'coffee', 'bread', 'basket', 'home', 'car', 'heart', 'pill', 'book', 'shirt', 'gift', 'briefcase', 'phone', 'bolt', 'users', 'dots'];
 
+/** Uma categoria: o nome e, por baixo, tudo o que tem dentro (subcategorias em etiquetas com o seu ícone, inteiras). */
 function categoryRow(c) {
   const subs = c.subs || [];
-  return el(`
-    <div class="list-item" role="button" tabindex="0" data-action="open-category-sheet" data-id="${c.id}">
+  return `
+    <div class="cats-row" role="button" tabindex="0" data-action="open-category-sheet" data-id="${c.id}" aria-label="${escapeHtml(c.name)}${subs.length ? `: ${escapeHtml(subs.join(', '))}` : ''}">
       ${catDotHtml(c.name, c.type)}
-      <div class="list-item__body"><div class="list-item__title">${escapeHtml(c.name)}</div>${subs.length ? `<div class="list-item__sub">${escapeHtml(subs.join(' · '))}</div>` : ''}</div>
-    </div>
-  `);
+      <div class="cats-row__body">
+        <b class="cats-row__name">${escapeHtml(c.name)}</b>
+        ${subs.length
+          ? `<div class="cats-row__subs" style="--tc:${colorVar(c.color || 'c0')}">${subs.map((n) => `<span class="cats-sub">${subIconHtml(c.name, c.type, n)}${escapeHtml(n)}</span>`).join('')}</div>`
+          : ''}
+      </div>
+      ${iconChevronRight}
+    </div>`;
 }
 
 /** Quantos movimentos usam esta subcategoria. */
 const subUse = (cat, type, sub) => STATE.transactions.filter((t) => t.type === type && t.category === cat && t.sub === sub).length;
 
-export function openCategoriesSheet() {
-  const section = (title, type, cats) => `
-    <section class="menu-group">
-      <div class="an-catlist__head"><h3 class="menu-group__title">${title}</h3><button type="button" class="btn btn-sm btn-ghost" data-action="open-category-sheet" data-type="${type}">+ Nova</button></div>
-      <div class="list" id="cat${type}List">${cats.length ? '' : `<p class="t-foot an-catlist__none">Nenhuma categoria de ${title.toLowerCase().replace(/s$/, '')}.</p>`}</div>
-    </section>`;
-  const expCats = catList('expense');
-  const incCats = catList('income');
-  const body = el(`<div class="stack">${section('Saídas', 'expense', expCats)}${section('Entradas', 'income', incCats)}</div>`);
-  expCats.forEach((c) => qs('#catexpenseList', body).appendChild(categoryRow(c)));
-  incCats.forEach((c) => qs('#catincomeList', body).appendChild(categoryRow(c)));
+/** O separador escolhido na lista (fica ao voltar de editar uma categoria). */
+let catTab = 'expense';
+const TABS = [['expense', 'Saídas'], ['income', 'Entradas']];
+
+/** As categorias, uma lista de cada vez: Saídas | Entradas no topo, para trocar sem descer a página. */
+export function openCategoriesSheet(type = catTab) {
+  catTab = type === 'income' ? 'income' : 'expense';
+  const body = el(`
+    <div class="stack cats">
+      <div class="segmented cats-seg" role="tablist" aria-label="Categorias de">
+        ${TABS.map(([t, label]) => `<button type="button" role="tab" data-type="${t}" aria-controls="catsList">${label}<span class="cats-seg__n">${catList(t).length}</span></button>`).join('')}
+      </div>
+      <div class="cats-bar">
+        <span class="cats-bar__txt" id="catsTxt"></span>
+        <button type="button" class="btn btn-sm cats-bar__new" id="catsNew" data-action="open-category-sheet">${iconPlus}Nova</button>
+      </div>
+      <div class="list cats-list" id="catsList" role="tabpanel"></div>
+    </div>`);
+  const draw = () => {
+    const cats = catList(catTab);
+    qsa('.cats-seg button', body).forEach((b) => { const on = b.dataset.type === catTab; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); });
+    qs('#catsNew', body).dataset.type = catTab;
+    qs('#catsTxt', body).textContent = catTab === 'income' ? 'De onde vem o teu dinheiro' : 'Para onde vai o teu dinheiro';
+    qs('#catsList', body).innerHTML = cats.length ? cats.map(categoryRow).join('')
+      : `<p class="t-foot cats-none">Ainda não há categorias de ${catTab === 'income' ? 'entrada' : 'saída'}.</p>`;
+  };
+  qsa('.cats-seg button', body).forEach((b) => b.addEventListener('click', () => { catTab = b.dataset.type; draw(); }));
+  draw();
   openSheet('Categorias', body);
 }
 
@@ -205,7 +228,7 @@ export function openCategorySheet(existing, forcedType, opts = {}) {
       await mergeCategories(existing, target);
       if (UI.biCat === existing.name) { UI.biCat = target.name; UI.biProduct = null; }
       closeSheet();
-      if (!fromPage) openCategoriesSheet();
+      if (!fromPage) openCategoriesSheet(type);
       render();
       showToast(`Movimentos passados para ${target.name}`);
     });
@@ -230,7 +253,7 @@ export function openCategorySheet(existing, forcedType, opts = {}) {
     if (existing && UI.biCat === existing.name) UI.biCat = name;
     await loadState();
     closeSheet();
-    if (!fromPage) openCategoriesSheet();
+    if (!fromPage) openCategoriesSheet(type);
     render();
     showToast(existing ? 'Categoria atualizada' : 'Categoria adicionada');
   });

@@ -262,8 +262,6 @@ button.an-rank:active { opacity: 0.6; }
 .an-tx .list-item__amount { font-size: var(--fs-body); font-weight: 800; }
 
 /* ----------------------------- Editar categoria (folha) ----------------------------- */
-.an-catlist__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
-.an-catlist__none { padding: var(--s4) 0; }
 .sheet .list { background: var(--sheet-field); box-shadow: none; }
 .an-catform { gap: var(--s4); }
 .an-catmenu[hidden], .an-merge[hidden], .an-subedit[hidden] { display: none; }

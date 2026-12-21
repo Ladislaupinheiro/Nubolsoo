@@ -240,3 +240,26 @@ html[data-theme='light'] .acc-pop { background: var(--surface); }
 .acc-pop .more-menu__item { color: var(--text-2); font-weight: 600; }
 /* Uma conta abaixo de zero pede atenção (âmbar, com o aviso por cima), não é um atraso */
 .acc-list .list-item__amount.is-bad { color: var(--warn); }
+
+/* Categorias (views/categories.js): Saídas | Entradas no topo; cada categoria com tudo o que tem dentro, inteiro */
+.cats-seg > button { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.cats-seg__n { min-width: 22px; padding: 1px 6px; border-radius: 999px; background: var(--surface-3); font-size: 12px; font-weight: 800; color: var(--text-2); }
+.cats-seg > button.active .cats-seg__n { background: var(--accent-fill); color: var(--ink); }
+.cats-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.cats-bar__txt { font-size: var(--fs-small); font-weight: 700; color: var(--text-2); }
+.cats-bar__new svg { width: 16px; height: 16px; }
+.cats-row { display: flex; align-items: flex-start; gap: var(--s3); padding: 10px 0; cursor: pointer; }
+.cats-row + .cats-row { border-top: 1px solid var(--line); }
+.cats-row:active { opacity: 0.6; }
+.cats-row > svg { width: 18px; height: 18px; margin-top: 12px; flex-shrink: 0; color: var(--text-3); }
+.cats-row__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding-top: 10px; }
+.cats-row__name { font-size: var(--fs-body); font-weight: 800; line-height: 1.25; }
+.cats-row__subs { display: flex; flex-wrap: wrap; gap: 4px; }
+.cats-sub {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 24px; padding: 2px 8px 2px 6px; border-radius: 999px;
+  background: color-mix(in srgb, var(--tc) 16%, transparent); font-size: 12.5px; font-weight: 600; line-height: 1.2; color: var(--text);
+}
+.cats-sub svg { width: 13px; height: 13px; flex-shrink: 0; stroke-width: 2.2; color: var(--tc); }
+html[data-theme='light'] .cats-sub { background: color-mix(in srgb, var(--tc) 26%, transparent); }
+html[data-theme='light'] .cats-sub svg { color: var(--text-2); }
+.cats-none { padding: var(--s4) 0; }

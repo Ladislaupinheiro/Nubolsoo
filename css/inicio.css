@@ -195,11 +195,10 @@ body.onb-open { overflow: hidden; }
 .onb__amount input:focus { outline: none; }
 
 /* Pronto */
-.onb__step--hero { align-items: center; text-align: center; }
-.onb__step--hero::before { content: ''; margin-top: auto; }
 .onb__done { width: 92px; height: 92px; margin: 0 auto 10px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-fill); color: var(--ink); animation: pop 0.4s var(--ease-out) both; }
 .onb__done svg { width: 46px; height: 46px; stroke-width: 2.4; }
-.onb__step--hero .onb__lead { max-width: 32ch; margin-inline: auto; }
+.onb__done--sm { width: 64px; height: 64px; margin: 0 0 4px; }
+.onb__done--sm svg { width: 32px; height: 32px; }
 
 /* ----------------------------- Bloqueio ----------------------------- */
 .lock-screen .brand-mark { --bm: 56px; }
@@ -211,3 +210,21 @@ html[data-theme='light'] .lock-dots span.filled { background: var(--accent-fill)
 .keypad button { background: var(--surface); }
 html[data-theme='light'] .keypad button:not([data-key='back']) { box-shadow: var(--shadow-card); }
 .keypad button[data-key='back'] { color: var(--text); }
+
+/* Instalar no ecrã principal (views/install.js) */
+.in-install__top { display: flex; align-items: center; gap: var(--s3); }
+.in-install__mark { --bm: 52px; }
+.in-install__body { min-width: 0; }
+.in-install__txt { margin: 4px 0 0; color: var(--text-2); font-size: var(--fs-small); line-height: 1.4; }
+.in-install__acts { display: grid; grid-template-columns: 1fr auto; gap: var(--s2); }
+
+/* O que já passou (core/past.js): a linha do "antes" até ao saldo fixo do fim de ontem */
+.in-past__track { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-small); font-weight: 700; color: var(--text-2); }
+.in-past__from { white-space: nowrap; }
+.in-past__rail { flex: 1; height: 8px; border-radius: 4px; background: repeating-linear-gradient(90deg, var(--surface-3) 0 6px, transparent 6px 11px); }
+.in-past__rail.has-some { background: linear-gradient(90deg, var(--p-out), var(--p-in)); }
+.in-past__lock { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; background: var(--surface-2); color: var(--text); white-space: nowrap; }
+.in-past__lock svg { width: 14px; height: 14px; }
+.in-past__txt { margin: 0; color: var(--text-2); line-height: 1.45; }
+.in-past__txt b { color: var(--text); }
+.in-past__end { margin-top: calc(var(--s2) * -1); }

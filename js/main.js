@@ -25,14 +25,22 @@ import { autoFormatAmounts } from './ui/widgets.js';
 import { onTap } from './ui/form.js';
 import { requestPersistentStorage, rescueCopy } from './data-io.js';
 import { shouldOnboard, startOnboarding } from './views/onboarding.js';
+import { installLater } from './views/install.js';
 
 // Liga a delegação de eventos (data-action) assim que a app arranca, e o manter premido (apagar com atrito).
 import './actions.js';
 import './ui/hold.js';
 
+// Android: o pedido de instalação do sistema fica guardado para o botão "Pôr no ecrã principal" (views/install.js).
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   window.deferredInstallPrompt = e;
+});
+window.addEventListener('appinstalled', () => {
+  window.deferredInstallPrompt = null;
+  installLater(); // o convite do Início sai
+  render();
+  showToast('Pronto: o Nubolso está no ecrã principal');
 });
 
 window.addEventListener('hashchange', () => {

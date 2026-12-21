@@ -511,7 +511,6 @@ export function renderBills(main) {
   }
   const paused = pausedSection(today);
   if (paused) wrap.appendChild(paused);
-  wrap.appendChild(el(`<button type="button" class="btn btn-block rc-new" data-action="open-recurring-form">${iconPlus} Nova recorrente</button>`));
 }
 
 /* ======================= Uma recorrente ======================= */
