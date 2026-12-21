@@ -176,6 +176,7 @@ export async function importDataFromFile(file) {
     await reloadAll();
     showToast('Voltou tudo ao que era');
   }), 15000);
+  return true;
 }
 
 /* ----------------------- Apagar tudo ----------------------- */

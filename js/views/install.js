@@ -59,7 +59,8 @@ export async function openInstall() {
 
 /* ----------------------------- O guia ----------------------------- */
 
-const STEPS = {
+/** Os passos de cada sistema (também nas boas-vindas, sem o desenho). */
+export const INSTALL_STEPS = {
   ios: [
     { t: 'Toca em <b>Partilhar</b>', s: 'Em baixo, no Safari. Se não o vires, toca primeiro em <b>⋯</b>.' },
     { t: 'Escolhe <b>Adicionar ao ecrã principal</b>', s: 'Se não aparecer logo, desliza a lista para cima.' },
@@ -137,14 +138,15 @@ function phoneHtml(os) {
 }
 
 function openGuide(os = isIOS() ? 'ios' : 'android') {
-  const steps = STEPS[os];
-  // iPhone com dados no Safari: o app instalado começa vazio. Primeiro a cópia, depois restaurá-la lá.
-  const carry = os === 'ios' && STATE.transactions.length > 0;
+  const steps = INSTALL_STEPS[os];
+  // iPhone com dados no Safari (movimentos ou contas já com saldo): o app instalado começa vazio.
+  // Primeiro a cópia, depois restaurá-la lá (as boas-vindas do app instalado oferecem isso logo).
+  const carry = os === 'ios' && (STATE.transactions.length > 0 || STATE.accounts.some((a) => a.openingBalance));
   const body = el(`
     <div class="stack ig" data-s="0">
       ${carry ? `
       <div class="ig-carry">
-        <p><b>Antes, faz uma cópia dos teus dados.</b> No iPhone, o app do ecrã principal começa vazio: lá, restaura a cópia em <b>Ajustes › Os teus dados</b>.</p>
+        <p><b>Antes, faz uma cópia dos teus dados.</b> No iPhone, o app do ecrã principal começa vazio: lá, toca em <b>Restaura a cópia</b> logo nas boas-vindas.</p>
         <button type="button" class="btn btn-sm" data-action="export-data">Fazer a cópia agora</button>
       </div>` : ''}
       <div class="ig-stage" aria-hidden="true">${phoneHtml(os)}</div>
