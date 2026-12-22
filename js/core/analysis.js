@@ -10,7 +10,7 @@
 import { netWorthAtMonthEnd, totalBalance, totalSavings } from './balances.js';
 import { dayOf, daysBetween, daysInMonth, pad, shiftMonth, todayISO } from './dates.js';
 import { kilapeTotals } from './kilapes.js';
-import { ledger, totals } from './ledger.js';
+import { cashAfter, inMonth, ledger, totals } from './ledger.js';
 import { r2, sumOf } from './num.js';
 import { openItems } from './recurring.js';
 
@@ -20,7 +20,8 @@ import { openItems } from './recurring.js';
 export function monthEntries(mKey, today = todayISO(), all = ledger()) {
   const cur = today.slice(0, 7);
   if (mKey > cur) return [];
-  return all.filter((e) => e.date.slice(0, 7) === mKey && (mKey < cur || e.date <= today));
+  const month = inMonth(all, mKey);
+  return mKey < cur ? month : month.filter((e) => e.date <= today);
 }
 
 /** O que entrou e o que saiu num mês, até hoje (a linha financeira, com pessoas). left = entrou − saiu. */
@@ -31,7 +32,7 @@ export function monthTotals(mKey, today = todayISO(), all = ledger()) {
 
 /** Dinheiro nas contas no fim do dia `iso`, sem o que está registado para depois. */
 export function totalBalanceOn(iso = todayISO(), all = ledger()) {
-  return r2(totalBalance() - all.reduce((s, e) => (e.date > iso ? s + e.cash : s), 0));
+  return r2(totalBalance() - cashAfter(all, iso));
 }
 
 /** Contas + Futuro, hoje. */
@@ -144,7 +145,7 @@ export function monthForecast(today = todayISO(), all = ledger()) {
   const day = dayOf(today);
   const remaining = Math.max(0, daysInMonth(mKey) - day);
   const balance = totalBalanceOn(today, all);
-  const later = sumOf(all.filter((e) => e.date > today && e.date.slice(0, 7) === mKey), (e) => e.cash);
+  const later = sumOf(inMonth(all, mKey).filter((e) => e.date > today), (e) => e.cash);
   const items = openItems(today);
   const pendingOut = sumOf(items.filter((i) => !i.income), (i) => i.amount);
   const pendingIn = sumOf(items.filter((i) => i.income), (i) => i.amount);
@@ -158,8 +159,8 @@ export function monthForecast(today = todayISO(), all = ledger()) {
 /** Gasto por categoria num mês até ao dia `day` (e nunca depois de hoje). Os acertos ficam de fora. */
 function spendByCat(all, mKey, day, today) {
   const out = {};
-  all.forEach((e) => {
-    if (e.src !== 'tx' || !e.spend || e.rec.kind === 'adjust' || e.date > today || e.date.slice(0, 7) !== mKey || dayOf(e.date) > day) return;
+  inMonth(all, mKey).forEach((e) => {
+    if (e.src !== 'tx' || !e.spend || e.rec.kind === 'adjust' || e.date > today || dayOf(e.date) > day) return;
     out[e.rec.category] = (out[e.rec.category] || 0) + e.spend;
   });
   return out;

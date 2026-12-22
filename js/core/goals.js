@@ -9,7 +9,7 @@ import { currentMonthKey, daysBetween, shiftMonth, shortDate, todayISO } from '.
 import { r2 } from './num.js';
 import { byRecent, goalOfPot, investType, maturityDays, MOVE_SIGN, potPillar, potsOfGoal, potsOfPillar, potYields } from './savings.js';
 import { STATE } from './state.js';
-import { isSpend } from './tx.js';
+import { isSpend, txForMonth } from './tx.js';
 
 /** Quanto há hoje em cada pilar e no total. */
 export function pillarTotals() {
@@ -108,7 +108,7 @@ export function goalReachedMoveId(goal) {
 export function avgMonthlyExpense() {
   const cur = currentMonthKey();
   // O consumo do mês pela regra única (isSpend): sem acertos, sem kilapes e sem o apoio de um kilape perdoado.
-  const spentIn = (k) => STATE.transactions.filter((t) => isSpend(t) && t.date.slice(0, 7) === k).reduce((s, t) => s + t.amount, 0);
+  const spentIn = (k) => txForMonth(k).filter(isSpend).reduce((s, t) => s + t.amount, 0);
   const totals = fullMonthsBefore(cur, 3).map(spentIn).filter((v) => v > 0);
   if (totals.length) return Math.round(totals.reduce((s, v) => s + v, 0) / totals.length);
   // Ainda sem um mês inteiro: o mais alto dos dois meses incompletos (nos primeiros dias, o atual quase não tem gastos).

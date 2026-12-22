@@ -2,6 +2,7 @@
    core/tx.js — Receitas e despesas (store 'transactions'): o que conta como gasto ou receita, e a ordem em que nasceram.
    ========================================================= */
 
+import { fromState, groupBy } from './memo.js';
 import { STATE } from './state.js';
 
 /**
@@ -20,6 +21,7 @@ export const isSpend = (t) => t.type === 'expense' && t.kind !== 'adjust' && !t.
 /** Uma receita que conta (sem acertos). */
 export const isEarning = (t) => t.type === 'income' && t.kind !== 'adjust';
 
-export function txForMonth(key) { return STATE.transactions.filter((t) => t.date.slice(0, 7) === key); }
+const byMonth = fromState(['transactions'], () => groupBy(STATE.transactions, (t) => t.date.slice(0, 7)));
+export const txForMonth = (key) => (byMonth().get(key) || []).slice();
 /** Acertos de saldo (kind 'adjust'): mexem no saldo, mas não são receita nem despesa. */
 export const isAdjust = (t) => t.kind === 'adjust';

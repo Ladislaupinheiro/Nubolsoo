@@ -11,6 +11,7 @@ import { uid } from './ids.js';
 import {
   entriesFor, isLoan, kilapeTotals, KIND_SIGN, loanPunctuality, loansFor, paymentInstallmentText, personBalance, personDue
 } from './kilapes.js';
+import { fromState } from './memo.js';
 import { r2 } from './num.js';
 import { STATE } from './state.js';
 import { bornAt, isSpend } from './tx.js';
@@ -70,9 +71,10 @@ export const dayMonth = (iso) => `${Number(iso.slice(8, 10))} de ${monthLow(iso)
 const isSupport = (t) => t.type === 'expense' && t.category === SUPPORT_CAT;
 export const currentYear = () => todayISO().slice(0, 4);
 
+const allSupport = fromState(['transactions'], () => STATE.transactions.filter(isSupport));
 /** Movimentos de apoio (de uma pessoa, se indicada), do mais recente para o mais antigo. */
 export function supportTx(personId) {
-  return STATE.transactions.filter((t) => isSupport(t) && (personId === undefined || t.personId === personId));
+  return allSupport().filter((t) => personId === undefined || t.personId === personId);
 }
 
 /** O apoio que conta nos totais: sem o de um kilape perdoado (esse dinheiro já saiu quando emprestaste). */

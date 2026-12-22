@@ -40,15 +40,6 @@ export function kilapeTotals() {
   return { toMe: r2(toMe), byMe: r2(byMe) };
 }
 
-/** Efeito dos kilapes no saldo das contas: emprestar/pagar tira dinheiro, pedir/receber põe.
- *  Perdoar põe na conta o que o movimento de apoio ligado tira: o saldo fica igual. */
-export function kilapeCash(accountId, untilISO) {
-  return STATE.kilapes.reduce((s, k) => {
-    if (!k.accountId || (accountId && k.accountId !== accountId) || (untilISO && k.date > untilISO)) return s;
-    return s - KIND_SIGN[k.kind] * k.amount;
-  }, 0);
-}
-
 /* ----------------------- Datas ----------------------- */
 
 /** Datas das prestações de um empréstimo (a última pode ser mais pequena). */

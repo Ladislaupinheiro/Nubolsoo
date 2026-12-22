@@ -13,7 +13,7 @@ import { accountById } from '../../core/balances.js';
 import { dayOf, mon3, monthLow, shiftMonth, todayISO } from '../../core/dates.js';
 import { formatKz, formatNum, pctText, shareOf } from '../../core/format.js';
 import { recurringSplit, suggestions } from '../../core/rec-insights.js';
-import { isIncome, isLive, openItems, recItems } from '../../core/recurring.js';
+import { isIncome, isLive, openItems, paidTx, recItems } from '../../core/recurring.js';
 import { STATE, UI } from '../../core/state.js';
 import { el, escapeHtml } from '../../shared/dom.js';
 import { iconCheck, iconChevronRight, iconOver, iconPlus } from '../../shared/icons.js';
@@ -28,7 +28,7 @@ import { renderRule } from './rule-page.js';
 /* ======================= Uma linha para marcar ======================= */
 
 /** O dia em que o movimento ligado a uma ocorrência marcada foi registado (pode ser depois de hoje: ainda não aconteceu). */
-const settledOn = (i) => { const t = STATE.transactions.find((x) => x.recurringId === i.rule.id && x.recurringDate === i.date); return t ? t.date : i.date; };
+const settledOn = (i) => { const t = paidTx(i.rule.id, i.date); return t ? t.date : i.date; };
 const notYet = (i) => i.paid && settledOn(i) > todayISO();
 
 function itemRow(i) {

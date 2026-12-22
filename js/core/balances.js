@@ -3,15 +3,48 @@
    ========================================================= */
 
 import { localISO, pad, shiftMonth } from './dates.js';
-import { kilapeCash } from './kilapes.js';
+import { KIND_SIGN } from './kilapes.js';
+import { fromState } from './memo.js';
 import { r2 } from './num.js';
-import { potById, potMovesValue, savingsCash } from './savings.js';
+import { potById, potMovesValue } from './savings.js';
 import { STATE } from './state.js';
 
 /* ----------------------- Consultas derivadas do estado ----------------------- */
 
-/** Movimentos que mexem no saldo das contas: todos menos o apoio de antes de usar a app (offBook). */
-const onBook = () => STATE.transactions.filter((t) => !t.offBook);
+/**
+ * O dinheiro que entrou e saiu, somado dia a dia: por conta, e em ALL no conjunto (sem as transferências, que lá somam
+ * zero). Conta receitas e despesas (menos o apoio de antes de usar a app, offBook), guardar e retirar das aplicações
+ * (Futuro) e kilapes (emprestar ou pedir emprestado, e os acertos; perdoar repõe o que o apoio ligado tira).
+ * Cada linha: { days: [as datas com movimento, por ordem], sums: [o total até ao fim de cada uma] }.
+ */
+const cashLines = fromState(['transactions', 'transfers', 'savingMoves', 'kilapes'], () => {
+  const byDay = new Map([[ALL, new Map()]]);
+  const add = (id, date, cash) => {
+    if (!byDay.has(id)) byDay.set(id, new Map());
+    const days = byDay.get(id);
+    days.set(date, (days.get(date) || 0) + cash);
+  };
+  const both = (id, date, cash) => { add(ALL, date, cash); if (id) add(id, date, cash); };
+  STATE.transactions.forEach((t) => { if (!t.offBook) both(t.accountId, t.date, t.type === 'income' ? t.amount : -t.amount); });
+  STATE.savingMoves.forEach((m) => { if (m.accountId && m.kind !== 'value') both(m.accountId, m.date, m.kind === 'in' ? -m.amount : m.amount); });
+  STATE.kilapes.forEach((k) => { if (k.accountId) both(k.accountId, k.date, -KIND_SIGN[k.kind] * k.amount); });
+  STATE.transfers.forEach((tr) => { add(tr.toId, tr.date, tr.amount); add(tr.fromId, tr.date, -tr.amount); });
+  return new Map([...byDay].map(([id, map]) => {
+    const days = [...map.keys()].sort();
+    let sum = 0;
+    return [id, { days, sums: days.map((d) => { sum += map.get(d); return sum; }) }];
+  }));
+});
+const ALL = Symbol('todas');
+
+/** O que entrou e saiu de uma conta (ou de ALL), sem o saldo inicial nem a aplicação que lá vive, até uma data se dada. */
+function cashOf(id, untilISO) {
+  const line = cashLines().get(id);
+  if (!line) return 0;
+  let lo = 0, hi = line.days.length; // quantos dias até à data (procura a meio, a lista está por ordem)
+  if (untilISO) while (lo < hi) { const mid = (lo + hi) >> 1; if (line.days[mid] <= untilISO) lo = mid + 1; else hi = mid; }
+  return hi ? r2(line.sums[hi - 1]) : 0;
+}
 
 /* ----------------------- Contas onde vive uma aplicação ----------------------- */
 /* Uma aplicação do Futuro pode estar numa conta tua (holdIn: ex.: a Reserva no Bic). Essa conta deixa de contar no
@@ -24,15 +57,6 @@ export const isHolding = (accountId) => !!holdingPot(accountId);
 /** As contas do dia a dia (sem as que guardam uma aplicação); `keep` mantém uma (a do registo que editas). */
 export function dailyAccounts(keep) { return STATE.accounts.filter((a) => a.id === keep || !isHolding(a.id)); }
 
-/** O que entrou e saiu de uma conta (sem o saldo inicial nem a aplicação que lá vive), até uma data se dada. */
-function ownCash(id, untilISO) {
-  let bal = 0;
-  const by = (d) => !untilISO || d <= untilISO;
-  onBook().forEach((t) => { if (t.accountId === id && by(t.date)) bal += t.type === 'income' ? t.amount : -t.amount; });
-  STATE.transfers.forEach((tr) => { if (!by(tr.date)) return; if (tr.toId === id) bal += tr.amount; if (tr.fromId === id) bal -= tr.amount; });
-  return bal + movedCash(id, untilISO);
-}
-
 /**
  * O saldo inicial de uma conta. Ao registar o que já passou, a conta tem uma âncora ({ date, balance }): o saldo que
  * disseste ter no fim desse dia. O que registas até esse dia já lá estava: conta a história, mas não mexe no saldo de
@@ -41,28 +65,19 @@ function ownCash(id, untilISO) {
 export function openingOf(acc) {
   if (!acc) return 0;
   if (!acc.anchor) return acc.openingBalance || 0;
-  return r2(acc.anchor.balance - ownCash(acc.id, acc.anchor.date));
+  return r2(acc.anchor.balance - cashOf(acc.id, acc.anchor.date));
 }
 const openingTotal = () => STATE.accounts.reduce((s, a) => s + openingOf(a), 0);
 
 /** O saldo de uma conta só pelo que lá se registou (sem a aplicação que lá vive), até uma data se dada. */
 export function ownBalance(id, untilISO) {
-  return openingOf(STATE.accounts.find((a) => a.id === id)) + ownCash(id, untilISO);
+  return openingOf(STATE.accounts.find((a) => a.id === id)) + cashOf(id, untilISO);
 }
 /** O que está nas contas que guardam aplicações (já conta no Futuro). */
 const heldCash = (untilISO) => STATE.accounts.reduce((s, a) => (isHolding(a.id) ? s + ownBalance(a.id, untilISO) : s), 0);
 
-/** Dinheiro disponível: saldo inicial das contas + lançamentos (transferências somam zero), sem as contas que guardam aplicações. */
-export function totalBalance() {
-  const opening = openingTotal();
-  return opening + onBook().reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0) + movedCash() - heldCash();
-}
-
-/** Dinheiro que entrou/saiu das contas sem ser receita nem despesa: guardar/retirar das aplicações (Futuro) e kilapes
- *  (emprestar ou pedir emprestado, e os acertos). Opcionalmente só de uma conta e/ou até uma data. */
-function movedCash(accountId, untilISO) {
-  return savingsCash(accountId, untilISO) + kilapeCash(accountId, untilISO);
-}
+/** Dinheiro disponível (até uma data, se dada): saldo inicial das contas + tudo o que entrou e saiu, sem as contas que guardam aplicações. */
+export const totalBalance = (untilISO) => openingTotal() + cashOf(ALL, untilISO) - heldCash(untilISO);
 
 /** Saldo de uma conta: saldo inicial + lançamentos + transferências recebidas − enviadas (+ a aplicação que lá vive). */
 export function accountBalance(id) {
@@ -72,30 +87,15 @@ export function accountBalance(id) {
 
 export function accountById(id) { return STATE.accounts.find((a) => a.id === id) || null; }
 
-function balanceUpToMonthEnd(key) {
-  const opening = openingTotal();
-  return opening + onBook()
-    .filter((t) => t.date.slice(0, 7) <= key)
-    .reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0) + movedCash(null, key + '-31') - heldCash(key + '-31');
-}
-
 /** Património (contas + guardado) no fim de um mês. */
-export function netWorthAtMonthEnd(key) { return balanceUpToMonthEnd(key) + totalSavings(key + '-31'); }
-
-/** Saldo das contas no fim de um dia (YYYY-MM-DD). */
-function balanceAt(iso) {
-  const opening = openingTotal();
-  return opening + onBook()
-    .filter((t) => t.date <= iso)
-    .reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0) + movedCash(null, iso) - heldCash(iso);
-}
+export function netWorthAtMonthEnd(key) { return totalBalance(key + '-31') + totalSavings(key + '-31'); }
 
 /** Saldo no fim de cada dia do mês até hoje: [fim do mês anterior, dia 1, …, hoje]. */
 export function monthBalanceSeries(mKey) {
   const today = Number(localISO().slice(8, 10));
   const prevEnd = `${shiftMonth(mKey, -1)}-31`;
-  const out = [balanceAt(prevEnd)];
-  for (let d = 1; d <= today; d++) out.push(balanceAt(`${mKey}-${pad(d)}`));
+  const out = [totalBalance(prevEnd)];
+  for (let d = 1; d <= today; d++) out.push(totalBalance(`${mKey}-${pad(d)}`));
   return out;
 }
 

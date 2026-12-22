@@ -16,11 +16,12 @@
    `spend`/`income`: o gasto e a receita do consumo (sem pessoas), para categorias, orçamento e pesquisa.
    ========================================================= */
 
-import { accountBalance, accountById, holdingPot, isHolding } from './balances.js';
+import { accountBalance, accountById, holdingPot, isHolding, ownBalance } from './balances.js';
 import { SUPPORT_CAT } from './constants.js';
 import { addDays, daysInMonth, pad, shiftMonth, todayISO } from './dates.js';
 import { norm } from './format.js';
 import { KIND_SIGN } from './kilapes.js';
+import { fromList, fromRecord, fromState, groupBy } from './memo.js';
 import { r2, sumOf } from './num.js';
 import { personById } from './people.js';
 import { potById, potPillar } from './savings.js';
@@ -38,7 +39,7 @@ function txLine(t) {
  * Uma receita ou despesa como entrada do extrato. O apoio de antes da app e o kilape perdoado não mexem no saldo.
  * Um acerto mexe no saldo mas não é gasto nem receita.
  */
-function txEntry(t) {
+const txEntry = fromRecord((t) => {
   const sign = t.type === 'income' ? 1 : -1;
   const line = txLine(t);
   return {
@@ -49,7 +50,7 @@ function txEntry(t) {
     spend: line.pillar === 'out' ? t.amount : 0,
     income: line.pillar === 'in' ? t.amount : 0
   };
-}
+});
 
 const plain = (src, rec, kind, cash, line = { pillar: null, group: '' }, value = 0) => ({
   src, id: rec.id, date: rec.date, order: bornAt(rec), rec, amount: rec.amount, kind, cash, ...line, value, spend: 0, income: 0
@@ -63,13 +64,11 @@ const KILAPE_PILLAR = { lend: 'out', pay: 'out', borrow: 'in', receive: 'in' };
  * O resultado fica guardado até os dados mudarem (cada ecrã pede-o dezenas de vezes): é só para ler.
  */
 export function ledger(accountId = null) {
-  const from = ['transactions', 'transfers', 'savingMoves', 'kilapes', 'savings', 'goals'].map((k) => STATE[k]);
-  const size = from.map((l) => l.length).join();
-  if (size !== memo.size || from.some((l, i) => l !== memo.from[i])) memo = { from, size, by: new Map() };
-  if (!memo.by.has(accountId)) memo.by.set(accountId, Object.freeze(buildLedger(accountId)));
-  return memo.by.get(accountId);
+  const by = built();
+  if (!by.has(accountId)) by.set(accountId, Object.freeze(buildLedger(accountId)));
+  return by.get(accountId);
 }
-let memo = { from: [], size: '', by: new Map() };
+const built = fromState(['transactions', 'transfers', 'savingMoves', 'kilapes', 'savings', 'goals'], () => new Map());
 
 function buildLedger(accountId) {
   const out = [];
@@ -79,8 +78,7 @@ function buildLedger(accountId) {
   STATE.transactions.forEach((t) => {
     if (accountId && t.accountId !== accountId) return;
     const e = txEntry(t);
-    if (!accountId && e.cash && isHolding(t.accountId)) e.cash = 0;
-    out.push(e);
+    out.push(!accountId && e.cash && isHolding(t.accountId) ? { ...e, cash: 0 } : e);
   });
   STATE.transfers.forEach((tr) => {
     if (accountId && tr.fromId !== accountId && tr.toId !== accountId) return;
@@ -110,7 +108,7 @@ function buildLedger(accountId) {
     if (!k.accountId || k.kind === 'forgive' || !inScope(k.accountId)) return;
     out.push(plain('kilape', k, k.kind, avail(k.accountId, -KIND_SIGN[k.kind] * k.amount), { pillar: KILAPE_PILLAR[k.kind], group: 'people' }, k.amount));
   });
-  return out.sort((a, b) => (b.date + b.order).localeCompare(a.date + a.order));
+  return out.sort((a, b) => (a.date === b.date ? b.order.localeCompare(a.order) : a.date < b.date ? 1 : -1));
 }
 /** Efeito de um movimento da aplicação no saldo da conta onde ela vive. */
 const MOVE_CASH = { in: 1, out: -1, value: 1 };
@@ -121,19 +119,30 @@ export function withBalance(entries, accountId) {
   return entries.map((e) => { const after = r2(bal); bal -= e.cash; return { ...e, after }; });
 }
 
+/** O que mexeu no saldo depois de um dia. O extrato vem do mais recente para o mais antigo: basta ler até lá. */
+export function cashAfter(entries, iso) {
+  let sum = 0;
+  for (const e of entries) { if (e.date <= iso) break; sum += e.cash; }
+  return sum;
+}
+
 /** Saldo de uma conta no fim de um dia: sem os movimentos já registados para depois (ex.: um pagamento agendado). */
-export function balanceOn(accountId, iso = todayISO(), entries = ledger(accountId)) {
-  return r2(accountBalance(accountId) - entries.reduce((s, e) => (e.date > iso ? s + e.cash : s), 0));
+export function balanceOn(accountId, iso = todayISO()) {
+  // Só na conta de uma aplicação é preciso o extrato (com o que lá guardaste).
+  if (!isHolding(accountId)) return r2(ownBalance(accountId, iso));
+  return r2(accountBalance(accountId) - cashAfter(ledger(accountId), iso));
 }
 
 /** Saldo de uma conta no fim de cada dia do mês: [fim do mês anterior, dia 1, …, até hoje ou ao fim do mês]. */
 export function accountSeries(accountId, mKey, today = todayISO()) {
   const last = mKey === today.slice(0, 7) ? Number(today.slice(8, 10)) : daysInMonth(mKey);
-  const entries = ledger(accountId);
-  const at = (iso) => balanceOn(accountId, iso, entries);
-  const out = [at(`${shiftMonth(mKey, -1)}-31`)];
-  for (let d = 1; d <= last; d++) out.push(at(`${mKey}-${pad(d)}`));
-  return out;
+  const entries = ledger(accountId), total = accountBalance(accountId);
+  // Do último dia para trás, a ler o extrato uma só vez.
+  let i = 0, after = 0;
+  const at = (iso) => { for (; i < entries.length && entries[i].date > iso; i++) after += entries[i].cash; return r2(total - after); };
+  const out = [];
+  for (let d = last; d >= 1; d--) out.unshift(at(`${mKey}-${pad(d)}`));
+  return [at(`${shiftMonth(mKey, -1)}-31`), ...out];
 }
 
 /* ----------------------- Filtros ----------------------- */
@@ -201,7 +210,9 @@ export function totals(entries) {
   };
 }
 
-export const inMonth = (entries, mKey) => entries.filter((e) => e.date.slice(0, 7) === mKey);
+/** As entradas de um mês. */
+export const inMonth = (entries, mKey) => (byMonth(entries).get(mKey) || []).slice();
+const byMonth = fromList((entries) => groupBy(entries, (e) => e.date.slice(0, 7)));
 
 /** Gasto de cada dia do mês (índice 0 = dia 1). */
 export function dailySpend(entries, mKey) {
@@ -239,7 +250,10 @@ export function barScale(values) {
 }
 
 /* ----------------------- Pesquisa ----------------------- */
-function hay(e) {
+/** O texto onde se procura cada entrada, guardado: a cada letra escrita, a pesquisa passa por todas. */
+const hays = fromState(['people', 'savings', 'accounts'], () => fromRecord(hayOf));
+const hay = (e) => hays()(e);
+function hayOf(e) {
   const r = e.rec;
   const accs = e.src === 'transfer' ? [r.fromId, r.toId] : [r.accountId];
   const person = r.personId ? personById(r.personId) : null;
@@ -272,9 +286,10 @@ export function searchSummary(entries, today = todayISO()) {
   const first = hits.reduce((m, e) => (e.date < m ? e.date : m), hits[0].date);
   const months = [];
   for (let k = first.slice(0, 7); k <= cur && months.length < 600; k = shiftMonth(k, 1)) months.push(k);
-  const byMonth = months.map((key) => ({ key, value: sumOf(hits.filter((e) => e.date.slice(0, 7) === key), (e) => e[measure]) }));
-  const top = byMonth.reduce((m, x) => (x.value > m.value ? x : m), byMonth[0]);
-  return { measure, total: t[measure], count: hits.length, first, months: months.length, perMonth: r2(t[measure] / months.length), bars: byMonth.slice(-12), top };
+  const by = groupBy(hits, (e) => e.date.slice(0, 7));
+  const values = months.map((key) => ({ key, value: sumOf(by.get(key) || [], (e) => e[measure]) }));
+  const top = values.reduce((m, x) => (x.value > m.value ? x : m), values[0]);
+  return { measure, total: t[measure], count: hits.length, first, months: months.length, perMonth: r2(t[measure] / months.length), bars: values.slice(-12), top };
 }
 
 /* ----------------------- Os teus habituais ----------------------- */

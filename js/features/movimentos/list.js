@@ -97,7 +97,7 @@ const CHECK_LABEL = { bank: 'Conferir com o banco', wallet: 'Conferir com a cart
 /** A conta escolhida: o saldo de hoje em grande, como andou no mês (linha), e "Conferir". */
 function accountCard(acc, entries, mKey, showMonth) {
   const today = todayISO();
-  const bal = balanceOn(acc.id, today, entries);
+  const bal = balanceOn(acc.id, today);
   const ahead = entries.filter((e) => e.date > today);
   let month = '';
   if (showMonth) {

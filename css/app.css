@@ -331,6 +331,8 @@ html[data-keys] .amount-field input:focus-visible { outline: none; box-shadow: 0
   transition: opacity var(--t-base) var(--ease-out), transform var(--t-base) var(--ease-out);
 }
 body.is-scrolled .navcompact { opacity: 1; transform: none; }
+/* Desfocar o que passa por baixo refaz-se a cada passo do dedo: num telemóvel com pouca memória, fundo liso. */
+html[data-lite] .navcompact { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--bg); }
 
 /* Barra inferior: cápsula flutuante com 4 separadores */
 .bottomnav {

@@ -82,14 +82,6 @@ export function potMovesValue(potId, untilISO) {
   return r2(STATE.savingMoves.reduce((s, m) => (m.potId === potId && (!untilISO || m.date <= untilISO) ? s + MOVE_SIGN[m.kind] * m.amount : s), 0));
 }
 
-/** Efeito no saldo das contas: guardar tira dinheiro da conta, retirar põe. */
-export function savingsCash(accountId, untilISO) {
-  return STATE.savingMoves.reduce((s, m) => {
-    if (!m.accountId || m.kind === 'value' || (accountId && m.accountId !== accountId) || (untilISO && m.date > untilISO)) return s;
-    return s + (m.kind === 'in' ? -m.amount : m.amount);
-  }, 0);
-}
-
 /** Dias até ao vencimento da aplicação (negativo = já venceu), ou null. */
 export function maturityDays(pot) {
   return potYields(pot) && pot.maturity ? daysBetween(todayISO(), pot.maturity) : null;

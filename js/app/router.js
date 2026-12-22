@@ -50,11 +50,17 @@ function fromPlan() {
   history.replaceState(history.state, '', '#/analises');
 }
 
+/** Desenha uma parte do ecrã; devolve false se falhou. */
+function drew(fn) {
+  try { fn(); return true; } catch (err) { reportProblem(err); return false; }
+}
+
 function draw() {
   fromPlan();
   const screen = SCREENS[UI.tab] || SCREENS.dashboard;
   const detail = detailOf(screen);
-  renderTopbar();
+  const head = drew(renderTopbar);
+  if (!head) qs('#topbar').innerHTML = '';
   renderBottomNav();
   const main = qs('#main');
   main.innerHTML = subTabsHtml(detail);
@@ -67,8 +73,8 @@ function draw() {
   lastView = view;
   lastDepth = depth;
   drawn.hash = location.hash;
-  try { screen.render(main); } catch (err) { reportProblem(err); main.innerHTML = subTabsHtml(detail) + BROKEN; }
-  renderFab(screen.fab ? screen.fab() : null);
+  if (!head || !drew(() => screen.render(main))) main.innerHTML = subTabsHtml(detail) + BROKEN;
+  drew(() => renderFab(screen.fab ? screen.fab() : null));
   return changed && !first;
 }
 

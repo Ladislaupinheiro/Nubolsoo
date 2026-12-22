@@ -11,6 +11,7 @@
 import { addDays, daysBetween, daysInMonth, localISO, MONTH_NAMES, pad, shiftMonth, todayISO } from './dates.js';
 import { formatKz } from './format.js';
 import { uid } from './ids.js';
+import { fromState, groupBy } from './memo.js';
 import { r2, sumOf } from './num.js';
 import { STATE } from './state.js';
 
@@ -76,8 +77,12 @@ export const txOf = (rule, occurrence, { date, accountId, amount }) => ({
   ...(rule.sub ? { sub: rule.sub } : {})
 });
 
+/** Os movimentos de cada recorrente. */
+const byRule = fromState(['transactions'], () => groupBy(STATE.transactions.filter((t) => t.recurringId), (t) => t.recurringId));
+const txsOf = (ruleId) => byRule().get(ruleId) || [];
+
 /** O movimento de uma ocorrência, se já estiver marcada. */
-export const paidTx = (ruleId, date) => STATE.transactions.find((t) => t.recurringId === ruleId && t.recurringDate === date) || null;
+export const paidTx = (ruleId, date) => txsOf(ruleId).find((t) => t.recurringDate === date) || null;
 
 /** O mesmo movimento, sem recorrente. */
 export function unlinked(tx) {
@@ -131,7 +136,7 @@ function sameTurn(rule, date, sameFreq) {
 export function movedDates(old, rule) {
   const same = old.frequency === rule.frequency;
   const taken = new Set(), ops = [];
-  STATE.transactions.filter((t) => t.recurringId === old.id).sort((a, b) => b.recurringDate.localeCompare(a.recurringDate)).forEach((t) => {
+  [...txsOf(old.id)].sort((a, b) => b.recurringDate.localeCompare(a.recurringDate)).forEach((t) => {
     const to = sameTurn(rule, t.recurringDate, same);
     const date = to && !taken.has(to) ? to : t.recurringDate;
     taken.add(date);
@@ -177,7 +182,7 @@ export const isLive = (rule, today = todayISO()) => rule.active !== false && (!r
 
 /** Movimentos ligados a uma regra, do mais antigo para o mais recente (pela data da ocorrência). */
 export function linkedTx(rule) {
-  return STATE.transactions.filter((t) => t.recurringId === rule.id).sort((a, b) => a.recurringDate.localeCompare(b.recurringDate));
+  return [...txsOf(rule.id)].sort((a, b) => a.recurringDate.localeCompare(b.recurringDate));
 }
 
 /** Valor de cada vez: o da regra; se o valor varia, a média das 3 últimas vezes marcadas. */
@@ -198,9 +203,8 @@ export function monthlyValue(rule) {
  * late = por marcar e a data já passou (também uma automática, se apagaste o movimento que ela criou).
  */
 export function recItems(mKey, today = todayISO()) {
-  const txs = new Map(STATE.transactions.filter((t) => t.recurringId).map((t) => [`${t.recurringId}|${t.recurringDate}`, t]));
   return monthItems(mKey).map((i) => {
-    const tx = txs.get(`${i.rule.id}|${i.date}`) || null;
+    const tx = txsOf(i.rule.id).filter((t) => t.recurringDate === i.date).pop() || null;
     return {
       ...i, tx,
       amount: tx ? tx.amount : usualAmount(i.rule),

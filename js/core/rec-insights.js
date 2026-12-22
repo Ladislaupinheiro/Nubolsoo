@@ -10,7 +10,7 @@ import { totalBalanceOn } from './analysis.js';
 import { ADJUST_CAT } from './constants.js';
 import { dayOf, daysBetween, daysInMonth, pad, shiftMonth, todayISO } from './dates.js';
 import { norm } from './format.js';
-import { balanceOn, ledger } from './ledger.js';
+import { balanceOn, cashAfter, inMonth, ledger } from './ledger.js';
 import { r2, sumOf } from './num.js';
 import {
   isIncome, isLive, isSkipped, linkedTx, monthItems, monthlyValue, occurrenceDate, openItems, recItems, ruleName, usualAmount
@@ -75,15 +75,16 @@ export function cashPlan(today = todayISO()) {
     accountId: i.rule.accountId || fallback, item: i
   }));
   const all = ledger();
-  all.forEach((e) => { if (e.date > today && e.date.slice(0, 7) === mKey && e.cash) events.push({ day: dayOf(e.date), cash: e.cash, accountId: e.rec.accountId }); });
+  const month = inMonth(all, mKey);
+  month.forEach((e) => { if (e.date > today && e.cash) events.push({ day: dayOf(e.date), cash: e.cash, accountId: e.rec.accountId }); });
 
   // Total por dia: até hoje, o real; depois, hoje + o que vem.
-  const base = totalBalanceOn(today, all);
+  const base = totalBalanceOn(today, all), upToday = month.filter((e) => e.date <= today);
   const days = [];
   for (let d = 1; d <= dim; d++) {
     const iso = `${mKey}-${pad(d)}`;
     const value = d <= tDay
-      ? base - all.reduce((s, e) => (e.date > iso && e.date <= today ? s + e.cash : s), 0)
+      ? base - cashAfter(upToday, iso)
       : base + events.reduce((s, e) => (e.day <= d ? s + e.cash : s), 0);
     days.push({ day: d, value: r2(value) });
   }

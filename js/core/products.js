@@ -9,7 +9,8 @@
 
 import { MONTH_NAMES, shiftMonth, todayISO } from './dates.js';
 import { norm } from './format.js';
-import { ledger } from './ledger.js';
+import { inMonth, ledger } from './ledger.js';
+import { fromRecord } from './memo.js';
 import { r2 } from './num.js';
 import { STATE } from './state.js';
 import { isSpend } from './tx.js';
@@ -65,6 +66,9 @@ function addName(g, name) {
   if (!g.name || g.spell[name] > g.spell[g.name]) g.name = name;
 }
 
+/** Os produtos de um gasto, cada um com a sua chave. */
+const keyed = fromRecord((t) => txProducts(t).map((p) => ({ p, key: productKey(p.name) })));
+
 /**
  * Os produtos que costumas comprar (numa categoria, se dada), dos mais comprados para os menos, com o último preço
  * de uma unidade: [{ key, name, unit, count, last }]. Para os atalhos ao registar e para sugerir o nome.
@@ -73,8 +77,7 @@ export function knownProducts(category = '', limit = 8, today = todayISO()) {
   const map = new Map();
   STATE.transactions.forEach((t) => {
     if (!isSpend(t) || t.date > today || (category && t.category !== category)) return;
-    txProducts(t).forEach((p) => {
-      const key = productKey(p.name);
+    keyed(t).forEach(({ p, key }) => {
       if (!key) return;
       const g = map.get(key) || { key, name: '', spell: {}, unit: 0, count: 0, last: '' };
       addName(g, p.name);
@@ -87,8 +90,8 @@ export function knownProducts(category = '', limit = 8, today = todayISO()) {
     .map(({ key, name, unit, count, last }) => ({ key, name, unit, count, last: last.slice(0, 10) }));
 }
 
-/** Os gastos que contam (até hoje), de uma categoria se dada. */
-const spends = (today, category) => ledger().filter((e) => e.src === 'tx' && e.spend && e.date <= today && (!category || e.rec.category === category));
+/** Os gastos que contam (até hoje), de uma categoria e de um mês se dados. */
+const spends = (today, category, mKey) => (mKey ? inMonth(ledger(), mKey) : ledger()).filter((e) => e.src === 'tx' && e.spend && e.date <= today && (!category || e.rec.category === category));
 
 /**
  * O que compras numa categoria num mês: [{ key, name, value, count, qty, channel }], do maior para o menor.
@@ -96,8 +99,7 @@ const spends = (today, category) => ledger().filter((e) => e.src === 'tx' && e.s
  */
 export function categoryProducts(cat, mKey, today = todayISO()) {
   const map = new Map();
-  spends(today, cat).forEach((e) => {
-    if (e.date.slice(0, 7) !== mKey) return;
+  spends(today, cat, mKey).forEach((e) => {
     txProducts(e.rec).forEach((p) => {
       const key = productKey(p.name);
       const g = map.get(key) || { key, name: '', spell: {}, value: 0, count: 0, qty: 0, subs: {} };
@@ -116,7 +118,7 @@ export function categoryProducts(cat, mKey, today = todayISO()) {
 
 /** O que, numa categoria e num mês, não tem produto (sem itens e sem descrição). */
 export function unnamedSpend(cat, mKey, today = todayISO()) {
-  return r2(spends(today, cat).filter((e) => e.date.slice(0, 7) === mKey && !txProducts(e.rec).length).reduce((s, e) => s + e.spend, 0));
+  return r2(spends(today, cat, mKey).filter((e) => !txProducts(e.rec).length).reduce((s, e) => s + e.spend, 0));
 }
 
 /**

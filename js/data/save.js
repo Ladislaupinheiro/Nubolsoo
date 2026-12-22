@@ -1,17 +1,17 @@
 /* =========================================================
    data/save.js — Gravar: tudo o que pertence ao mesmo gesto vai numa só gravação (ou fica tudo, ou nada), e o STATE
-   relê-se logo a seguir. Fora de data/, ninguém fala com a base de dados.
+   fica logo com o que se gravou. Fora de data/, ninguém fala com a base de dados.
    ========================================================= */
 
 import { uncheckOps } from '../core/reconciled.js';
 import { STATE } from '../core/state.js';
 import { DB } from './db.js';
-import { loadState } from './load.js';
+import { applyOps, loadState } from './load.js';
 
 /** `ops` = [['put', tabela, registo], ['delete', tabela, chave], …]. */
 export async function save(ops) {
   await DB.batch(ops);
-  await loadState();
+  if (!applyOps(ops)) await loadState();
 }
 
 /**

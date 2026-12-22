@@ -130,7 +130,11 @@ export function formatKzCompact(v, sign) {
 }
 
 /** Minúsculas e sem acentos, para a pesquisa não depender de "ç", "ã", etc. */
-export const norm = (v) => String(v == null ? '' : v).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+export function norm(v) {
+  const s = String(v == null ? '' : v).toLowerCase();
+  // Só com letras simples não há nada a tirar (é a maior parte, e as pesquisas passam por milhares de textos).
+  return /^[\x20-\x7e]*$/.test(s) ? s : s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
 
 /** O mesmo valor de cartão (formatKzShort) sem o "Kz": "52,4 mil" ou "52.400". */
 export const kzShort = (v, sign) => formatKzShort(v, sign).replace('Kz ', '');
