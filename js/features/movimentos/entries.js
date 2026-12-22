@@ -148,7 +148,7 @@ const dayNet = (items) => {
 };
 
 /** Na pesquisa (por mês): quantas vezes, o que entrou e o que saiu. */
-export const monthTotals = (items) => {
+export const monthTotalsHtml = (items) => {
   const t = totals(items);
   return [String(items.length), t.in ? `+${money(formatNum(t.in))}` : '', t.out ? `saiu ${money(formatNum(t.out))}` : ''].filter(Boolean).join(' · ');
 };
@@ -162,9 +162,9 @@ export function groupsHtml(entries, accountId, byMonth = false, q = '') {
     if (g && g.k === k) g.items.push(e); else groups.push({ k, items: [e] });
   });
   return groups.map((g) => {
-    const right = accountId ? `fim do dia ${money(formatNum(g.items[0].after))}` : byMonth ? monthTotals(g.items) : dayNet(g.items);
+    const right = accountId ? `fim do dia ${money(formatNum(g.items[0].after))}` : byMonth ? monthTotalsHtml(g.items) : dayNet(g.items);
     const later = !byMonth && g.k > todayISO() ? ' · agendado' : '';
-    return `<section class="mv-day"${byMonth ? '' : ` data-day="${g.k}"`}><div class="day-head"><span>${byMonth ? monthHead(g.k) : dayLabel(g.k)}${later}</span><span>${right}</span></div>
+    return `<section class="mv-day" style="--n:${g.items.length}"${byMonth ? '' : ` data-day="${g.k}"`}><div class="day-head"><span>${byMonth ? monthHead(g.k) : dayLabel(g.k)}${later}</span><span>${right}</span></div>
       <div class="card day-group">${g.items.map((e) => entryRow(e, accountId, byMonth, q)).join('')}</div></section>`;
   }).join('');
 }

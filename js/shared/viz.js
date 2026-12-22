@@ -472,7 +472,7 @@ export function foldParts(parts, max = 6) {
 /** Percentagem para mostrar: "<1%" em vez de "0%", e sem casas decimais. */
 export const pctLabel = (pct) => formatPct(pct);
 
-/** Barra fina dividida pelas partes (2 px de intervalo entre elas). Toca numa parte para ver o valor. */
+/** Barra fina dividida pelas partes (2 px de intervalo entre elas). Toca numa parte para ver o valor. `label` já vem com escapeHtml. */
 export function segmentBarHtml(parts, fmt) {
   const pcts = formatParts(parts.map((p) => p.pct)); // as partes somam 100%
   const aria = parts.map((p, i) => `${p.label} ${pcts[i]}`).join(', ');

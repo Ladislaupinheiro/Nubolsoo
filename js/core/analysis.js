@@ -10,7 +10,7 @@
 import { netWorthAtMonthEnd, totalBalance, totalSavings } from './balances.js';
 import { dayOf, daysBetween, daysInMonth, pad, shiftMonth, todayISO } from './dates.js';
 import { kilapeTotals } from './kilapes.js';
-import { cashAfter, inMonth, ledger, totals } from './ledger.js';
+import { cashAfter, inMonth, ledger } from './ledger.js';
 import { r2, sumOf } from './num.js';
 import { openItems } from './recurring.js';
 
@@ -22,12 +22,6 @@ export function monthEntries(mKey, today = todayISO(), all = ledger()) {
   if (mKey > cur) return [];
   const month = inMonth(all, mKey);
   return mKey < cur ? month : month.filter((e) => e.date <= today);
-}
-
-/** O que entrou e o que saiu num mês, até hoje (a linha financeira, com pessoas). left = entrou − saiu. */
-export function monthTotals(mKey, today = todayISO(), all = ledger()) {
-  const t = totals(monthEntries(mKey, today, all));
-  return { in: t.in, out: t.out, left: r2(t.in - t.out) };
 }
 
 /** Dinheiro nas contas no fim do dia `iso`, sem o que está registado para depois. */

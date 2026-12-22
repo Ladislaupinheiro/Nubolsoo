@@ -14,7 +14,13 @@
 .mv mark { background: var(--accent-soft); color: inherit; border-radius: 3px; padding: 0 1px; }
 
 /* Um dia: o cabeçalho ("Hoje   −6.300") e o cartão com as linhas */
-.mv-day { display: flex; flex-direction: column; gap: 6px; }
+.mv-day {
+  display: flex; flex-direction: column; gap: 6px;
+  /* Os dias fora do ecrã só se desenham ao chegar lá: num telemóvel modesto, medir a lista toda era o que mais prendia
+     ao abrir Movimentos, ao abrir uma folha e ao gravar. Até lá, guarda-se a altura que terão (--n = nº de linhas). */
+  content-visibility: auto; contain-intrinsic-size: auto calc(32px + var(--n, 1) * 72px);
+  padding: 4px; margin: -4px; overflow-clip-margin: 24px; /* espaço para a sombra e o contorno, que se cortavam pela borda */
+}
 .day-head {
   display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2);
   padding: var(--s1) var(--s1) 0;

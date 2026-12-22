@@ -90,7 +90,7 @@ function rankHtml(rows, note) {
   const others = rows.length - shown.length;
   const shares = formatParts(rows.map((r) => r.value)); // as partes somam 100%
   return `
-    ${segmentBarHtml(rows.map((r, i) => ({ label: r.name, value: r.value, color: tone(i, r), pct: (r.value / total) * 100 })), (v) => formatKz(v))}
+    ${segmentBarHtml(rows.map((r, i) => ({ label: escapeHtml(r.name), value: r.value, color: tone(i, r), pct: (r.value / total) * 100 })), (v) => formatKz(v))}
     <div class="an-ranks">
       ${shown.map((r, i) => `
         <${r.attrs ? `button type="button" ${r.attrs}` : 'div'} class="an-rank">
