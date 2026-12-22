@@ -1,0 +1,123 @@
+<!DOCTYPE html><meta charset="utf-8"><script type="module">
+import { DB } from "/js/data/db.js";
+
+(async () => {
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const q = new URLSearchParams(location.search);
+  const has = (await DB.getAll('transactions')).length;
+  if (!has) {
+    const now = new Date(); const pad = n => String(n).padStart(2,'0');
+    const iso = (mOff, d) => { const x = new Date(now.getFullYear(), now.getMonth()+mOff, d); return x.getFullYear()+'-'+pad(x.getMonth()+1)+'-'+pad(x.getDate()); };
+    const cats = [['Alimentação','expense','c4'],['Transporte','expense','c3'],['Moradia','expense','c1'],['Saúde','expense','c8'],['Lazer','expense','c2'],['Roupas','expense','c5'],['Apoio a pessoas','expense','c7'],['Salário','income','c6'],['Freelance','income','c3']];
+    const existing = (await DB.getAll('categories')).map((c) => c.type + '|' + c.name);
+    for (const [n,t,c] of cats) if (!existing.includes(t + '|' + n)) await DB.put('categories', {id: uid(), name:n, type:t, color:c});
+    const a1 = {id:'acc1', name:'Dinheiro', type:'cash', openingBalance:35000, color:'c6'};
+    const a2 = {id:'acc2', name:'Banco BAI', type:'bank', openingBalance:820000, color:'c1'};
+    const a3 = {id:'acc3', name:'Multicaixa Express', type:'wallet', openingBalance:60000, color:'c4'};
+    for (const a of [a1,a2,a3]) await DB.put('accounts', a);
+    const tx = [];
+    const add = (m,d,type,category,amount,description,acc) => tx.push({id: uid(), type, category, amount, description, date: iso(m,d), accountId: acc});
+    for (let m=-5; m<=0; m++) {
+      add(m,1,'income','Salário',650000,'Salário','acc2');
+      if (m <= -2) add(m,3,'expense','Moradia',180000,'Renda','acc2');
+      add(m,6,'expense','Alimentação',48000+m*2000,'Supermercado','acc2');
+      add(m,9,'expense','Transporte',22000,'Combustível','acc1');
+      add(m,12,'expense','Lazer',15000,'Cinema e jantar','acc3');
+      if (m%2===0) add(m,14,'income','Freelance',120000,'Projeto site','acc2');
+    }
+    add(0,2,'expense','Saúde',18500,'Farmácia','acc3');
+    add(0,4,'expense','Roupas',32000,'Camisa e ténis','acc3');
+    add(0,5,'expense','Alimentação',7800,'Almoço','acc1');
+    add(-1,18,'expense','Lazer',9000,'Praia','acc1');
+    for (const t of tx) if (t.description==='Salário') { t.recurringId='rSal'; t.recurringDate=t.date; }
+    for (const t of tx) await DB.put('transactions', t);
+    // Plano antigo (há 2 meses) e plano novo (este mês): os meses passados contam com o antigo.
+    await DB.put('budgetPlans',{month:iso(-2,1).slice(0,7),limits:{'Alimentação':50000,'Transporte':25000,'Lazer':20000}});
+    await DB.put('budgetPlans',{month:iso(0,1).slice(0,7),limits:{'Alimentação':150000,'Transporte':70000,'Lazer':50000,'Saúde':30000,'Roupas':25000}});
+    await DB.put('recurring',{id:'rRenda',type:'expense',category:'Moradia',amount:180000,description:'Renda',frequency:'monthly',accountId:'acc2',startDate:iso(-1,5),endDate:null,active:true,autoPost:false,nextIndex:0});
+    for (const m of [-1,0]) await DB.put('transactions',{id:uid(),type:'expense',category:'Moradia',amount:180000,description:'Renda',date:iso(m,5),accountId:'acc2',recurringId:'rRenda',recurringDate:iso(m,5)});
+    await DB.put('recurring',{id:uid(),type:'expense',category:'Moradia',amount:25000,description:'Internet',frequency:'monthly',accountId:'acc2',startDate:iso(-1,12),endDate:null,active:true,autoPost:false,nextIndex:0});
+    await DB.put('recurring',{id:uid(),type:'expense',category:'Moradia',amount:14000,description:'Água e luz',frequency:'monthly',accountId:'acc2',startDate:iso(-1,25),endDate:null,active:true,autoPost:false,nextIndex:0});
+    const goal = (id,name,color,extra) => DB.put('goals',{id,name,color,icon:null,target:0,deadline:null,emergency:false,...extra});
+    const pot = (id,name,color,extra) => DB.put('savings',{id,name,color,icon:null,invest:'cash',rate:null,maturity:null,goalId:null,...extra});
+    let sm = 0;
+    const mv = (potId,kind,amount,date,accountId=null,note='') => DB.put('savingMoves',{id:uid(),potId,kind,amount,date,accountId,note,createdAt:new Date(Date.now()+(sm++)*1000).toISOString()});
+    await goal('g1','Reserva','c6',{target:1500000,emergency:true,createdAt:iso(-6,1)});
+    await goal('g2','Viagem a Lisboa','c1',{target:900000,deadline:iso(8,1),createdAt:iso(-3,1)});
+    await goal('g3','Carro novo','c8',{target:3000000,deadline:iso(18,1),createdAt:iso(-2,1)});
+    await goal('g4','Telemóvel novo','c7',{target:250000,deadline:iso(1,1),createdAt:iso(-3,1)});
+    await pot('s1','Cofre de emergência','c6',{goalId:'g1',createdAt:iso(-6,1)});
+    await mv('s1','in',400000,iso(-6,2),null,'Valor inicial');
+    for (let m=-5;m<=0;m++) await mv('s1','in',40000,iso(m,2),'acc2');
+    await pot('s7','Depósito BAI 1 ano','c1',{invest:'dp',rate:14,maturity:iso(10,1),goalId:'g1',createdAt:iso(-2,1)});
+    await mv('s7','in',300000,iso(-2,2),'acc2');
+    await pot('s2','Poupança viagem','c3',{invest:'poupanca',rate:3,goalId:'g2',createdAt:iso(-3,1)});
+    await mv('s2','in',150000,iso(-3,2),'acc2'); await mv('s2','in',60000,iso(-1,2),'acc2');
+    await pot('s8','Ações BODIVA','c2',{invest:'acoes',goalId:'g2',createdAt:iso(-1,1)});
+    await mv('s8','in',100000,iso(-1,3),'acc2'); await mv('s8','value',-6000,iso(0,2));
+    await pot('s3','Depósito a prazo BAI','c4',{invest:'dp',rate:12,maturity:iso(0,14),createdAt:iso(-6,10)});
+    await mv('s3','in',1200000,iso(-6,10),null,'Valor inicial'); await mv('s3','value',36000,iso(-3,10),null,'Juros do trimestre'); await mv('s3','value',36000,iso(0,1),null,'Juros do trimestre');
+    await pot('s4','Fundo Kwanza','c3',{invest:'fundo',createdAt:iso(-4,1)});
+    await mv('s4','in',300000,iso(-4,1)); await mv('s4','in',50000,iso(0,3),'acc2'); await mv('s4','value',8400,iso(0,5));
+    await pot('s5','OT 2028','c8',{invest:'ot',rate:16.5,maturity:iso(20,1),goalId:'g3',createdAt:iso(-2,1)});
+    await mv('s5','in',800000,iso(-2,3),'acc2','Primeira tranche'); await mv('s5','value',22000,iso(0,1),null,'Cupão');
+    await pot('s6','Telemóvel novo','c7',{goalId:'g4',createdAt:iso(-3,1)});
+    await mv('s6','in',150000,iso(-3,5),'acc1'); await mv('s6','in',100000,iso(-1,5),'acc1'); await mv('s6','out',20000,iso(0,6),'acc1','Capa e película');
+    const day = (off) => { const x = new Date(now.getFullYear(), now.getMonth(), now.getDate()+off); return x.getFullYear()+'-'+pad(x.getMonth()+1)+'-'+pad(x.getDate()); };
+    const person = (id,name,phone,relation,extra={}) => DB.put('people',{id,name,phone,note:'',photo:null,relation,reminders:[],createdAt:iso(-6,1),...extra});
+    await person('p1','Tio Manuel','923000000','Tio');
+    await person('p2','Ana Paula','923111111','Amiga',{reminders:[day(-2)]});
+    await person('p3','Sr. Kiala','','Vizinho',{reminders:[day(-5)]});
+    await person('p4','Joana Neto','923222222','Colega');
+    await person('p5','Mãe','923333333','Família');
+    await person('p6','Paulo (mano)','','Irmão');
+    await person('p7','Rui Costa','','');
+    let n = 0;
+    const kp = (personId,kind,amount,date,accountId,note='',extra={}) => DB.put('kilapes',{id:uid(),personId,kind,amount,date,accountId,note,createdAt:new Date(Date.now()+(n++)*1000).toISOString(),...extra});
+    await kp('p1','borrow',80000,iso(-1,1),'acc2','Reparação do carro',{due:iso(0,28)});
+    await kp('p1','pay',30000,iso(0,3),'acc2');
+    await kp('p2','lend',15000,iso(-3,5),'acc1','',{due:iso(-3,20)});
+    await kp('p2','receive',15000,iso(-3,18),'acc1');
+    await kp('p2','lend',60000,day(-34),'acc2','Para a renda',{plan:{amount:5000,every:'week',first:day(-27)}});
+    for (const d of [-27,-20,-13]) await kp('p2','receive',5000,day(d),'acc2');
+    await kp('p2','receive',10000,day(-8),'acc2');
+    await kp('p3','lend',12000,iso(-1,10),'acc1','sapatos',{due:day(-7)});
+    await kp('p4','lend',5000,iso(-3,2),'acc1','',{due:iso(-3,25)});
+    await kp('p4','receive',5000,iso(-2,1),'acc1');
+    await kp('p7','lend',8000,iso(-2,3),'acc1','',{due:iso(-1,30)});
+    await kp('p7','receive',8000,iso(-1,20),'acc1');
+    const ap = (personId,amount,date,description,extra={}) => DB.put('transactions',{id:uid(),type:'expense',category:'Apoio a pessoas',amount,description,date,accountId:extra.offBook?null:'acc2',personId,...extra});
+    await ap('p2',25000,day(-16),'Saúde');
+    await ap('p4',35000,iso(-2,14),'Saúde');
+    await ap('p6',45000,iso(-7,10),'Propinas');
+    await ap('p6',45000,day(-3),'Propinas');
+    await ap('p6',30000,iso(-11,10),'Propinas',{offBook:true});
+    await DB.put('recurring',{id:'rMae',type:'expense',category:'Apoio a pessoas',amount:20000,description:'Apoio à mãe',frequency:'monthly',accountId:'acc2',startDate:iso(-5,5),endDate:null,active:true,autoPost:false,variable:false,nextIndex:0,personId:'p5'});
+    for (const m of [-5,-4,-3,-2,-1,0]) await DB.put('transactions',{id:uid(),type:'expense',category:'Apoio a pessoas',amount:20000,description:'Apoio à mãe',date:iso(m,5),accountId:'acc2',recurringId:'rMae',recurringDate:iso(m,5),personId:'p5'});
+    // Recorrentes: salário, avença, anual, mudança de preço, uma em atraso e sugestões
+    const rr = (id,type,category,amount,description,startDate,extra={}) => DB.put('recurring',{id,type,category,amount,description,frequency:'monthly',accountId:'acc2',startDate,endDate:null,active:true,autoPost:false,variable:false,nextIndex:0,...extra});
+    const lt = (rid,type,category,amount,description,date,acc='acc2',occ=date) => DB.put('transactions',{id:uid(),type,category,amount,description,date,accountId:acc,recurringId:rid,recurringDate:occ});
+    await rr('rSal','income','Salário',650000,'Salário',iso(-5,1));
+    await rr('rAv','income','Freelance',90000,'Avença do cliente',iso(-4,20));
+    for (const m of [-4,-3,-2,-1]) await lt('rAv','income','Freelance',90000,'Avença do cliente',iso(m,m===-2?23:20),'acc2',iso(m,20));
+    await DB.put('recurring',{id:'rSeg',type:'expense',category:'Transporte',amount:120000,description:'Seguro do carro',frequency:'yearly',accountId:'acc2',startDate:iso(-10,15),endDate:null,active:true,autoPost:false,variable:false,nextIndex:0});
+    await lt('rSeg','expense','Transporte',120000,'Seguro do carro',iso(-10,15));
+    await rr('rGin','expense','Saúde',15000,'Ginásio',iso(-4,8),{accountId:'acc3'});
+    for (const m of [-4,-3]) await lt('rGin','expense','Saúde',15000,'Ginásio',iso(m,8),'acc3');
+    for (const m of [-2,-1,0]) await lt('rGin','expense','Saúde',18000,'Ginásio',iso(m,8),'acc3');
+    await rr('rCond','expense','Moradia',10000,'Condomínio',iso(-3,10));
+    for (const m of [-3,-2,-1]) await lt('rCond','expense','Moradia',10000,'Condomínio',iso(m,m===-1?14:10),'acc2',iso(m,10));
+    for (const m of [-3,-2,-1,0]) await DB.put('transactions',{id:uid(),type:'expense',category:'Lazer',amount:5500,description:'Netflix',date:iso(m,8),accountId:'acc3'});
+    for (const m of [-3,-2,-1]) await DB.put('transactions',{id:uid(),type:'income',category:'Freelance',amount:30000,description:'Explicações',date:iso(m,16),accountId:'acc1'});
+    // Movimentos: habituais (táxi, pão), transferências, um acerto e uma conta conferida
+    for (const off of [-41,-34,-27,-20,-13,-8,-6,-1,0]) await DB.put('transactions',{id:uid(),type:'expense',category:'Transporte',amount:1500,description:'Táxi',date:day(off),accountId:'acc1'});
+    for (const off of [-9,-4,-1]) await DB.put('transactions',{id:uid(),type:'expense',category:'Alimentação',amount:800,description:'Pão',date:day(off),accountId:'acc1'});
+    await DB.put('transactions',{id:uid(),type:'expense',category:'Alimentação',amount:4500,description:'Almoço',date:day(0),accountId:'acc3'});
+    await DB.put('transfers',{id:'trf1',fromId:'acc2',toId:'acc1',amount:20000,date:day(0),note:'Levantamento no ATM',createdAt:new Date().toISOString()});
+    await DB.put('transfers',{id:'trf2',fromId:'acc2',toId:'acc3',amount:30000,date:iso(0,4),note:'',createdAt:new Date().toISOString()});
+    await DB.put('transactions',{id:uid(),type:'expense',amount:2000,category:'Acerto de saldo',description:'',date:day(-2),accountId:'acc1',kind:'adjust'});
+    await DB.put('accounts',{...a2,checkedAt:iso(-1,28)});
+  }
+  location.replace('/index.html' + (q.get('action') ? '?action=' + q.get('action') : '') + '#/' + (q.get('to') || 'dashboard'));
+})();
+</script>

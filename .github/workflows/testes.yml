@@ -1,0 +1,21 @@
+# Em cada push e pull request: regras do código, contas, gravações, migração e ecrãs iguais aos aceites.
+# Os testes no Chrome (npm test) correm na tua máquina.
+name: Testes
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run test:rapido

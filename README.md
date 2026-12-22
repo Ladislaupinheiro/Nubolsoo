@@ -1,0 +1,68 @@
+# Nubolso
+
+App de finanças pessoais em kwanzas, feito para o telemóvel: o que entra, o que sai, o que guardas e o dinheiro com as pessoas. Instala-se no ecrã principal e funciona sem internet.
+
+**Os dados ficam só no telemóvel** (IndexedDB). Não há servidor, conta nem estatísticas, e por isso também não há chaves nem variáveis de ambiente. A única proteção contra perda é a cópia de segurança (Ajustes › Os teus dados).
+
+É JavaScript puro, sem framework nem compilação: o que está no repo é o que o telemóvel recebe. O `npm` só serve para testar.
+
+## Correr
+
+Precisa de Node 26 ou mais recente.
+
+```
+npm install
+npm start        # abre o endereço que aparece, com a janela à largura de um telemóvel
+```
+
+## Estrutura
+
+```
+js/
+  core/       contas e regras; não mexe no ecrã nem grava
+  data/       a única parte que lê e grava (IndexedDB), cópia de segurança incluída
+  shared/     peças comuns: folhas, formulários, gráficos, textos, ícones
+  features/   uma pasta por área: inicio, movimentos, analises, recorrentes, futuro,
+              pessoas, ajustes, copia, boas-vindas, bloqueio
+  app/        arranque, moradas, cabeçalho, barra de baixo, toques e atualização
+css/          app.css (cores e peças comuns) e um ficheiro por área
+tests/        static, unit, integration e browser
+tools/        servidor local e lista do sw.js
+```
+
+Regras, que `tests/static/estrutura.mjs` faz cumprir:
+
+- Cada camada só importa para baixo: `app → features → data → core`; `shared` só usa `core`.
+- Uma área só usa outra pelo `index.js` dela.
+- Só `data/` fala com a base de dados. Tudo o que pertence ao mesmo gesto vai numa só gravação (`save(ops)`): ou fica tudo, ou nada.
+- Sem importações em círculo, sem código nem estilos sem uso, sem ficheiros com mais de 600 linhas.
+
+## Acrescentar uma área
+
+1. Cria `js/features/<area>/` com um `index.js` que exporta `{ screens, actions }` (o formato está explicado em `js/app/features.js`).
+2. Junta-a à lista em `js/app/features.js`. Um botão com `data-action="nome"` corre a ação `nome` da área.
+3. As contas vão para `core/` e as gravações para `data/`, com testes.
+4. `npm run sw`, para o novo ficheiro também abrir sem internet.
+
+## Mudar a forma dos dados
+
+Há dados reais em uso. Uma mudança ao que se guarda precisa de um passo novo em `js/core/migrate.js`, com teste em `tests/integration/migrar.mjs`, e nunca pode perder nada. Para o experimentar com uma cópia tua, só na tua máquina: `COPIA=<ficheiro> node tests/integration/migrar.mjs`.
+
+**O repo é público:** cópias de segurança e dados reais nunca entram aqui. Os testes usam dados inventados.
+
+## Testar
+
+| Comando | O que faz |
+|---|---|
+| `npm run lint` | regras do código |
+| `npm run test:rapido` | estrutura, textos, contas, gravações, migração e ecrãs, sem browser (é o que corre no GitHub) |
+| `npm test` | tudo, incluindo o app num Chrome a sério |
+| `npm run retrato` | aceita os ecrãs como estão agora, depois de uma mudança de propósito |
+
+Um teste sozinho: `node tests/run.mjs <parte do nome>`.
+
+## Publicar
+
+O GitHub Pages publica o ramo `main`. Antes: `npm run sw` (atualiza a lista e a versão; os telemóveis atualizam-se sozinhos por ela), `npm run lint` e `npm test`.
+
+Para voltar atrás, `git revert` do commit e novo push: a versão muda e os telemóveis recebem a anterior. Se a versão a retirar mudou a forma dos dados, não basta voltar atrás: corrige-se para a frente.

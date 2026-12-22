@@ -1,2 +1,9 @@
 NUBOLSO app de finanças.txt
 NUBOLSO-new features.md
+
+# Desenvolvimento
+node_modules/
+tests/.saida/
+
+# Cópias de segurança com dados reais: nunca entram no repo (é público)
+nubolso-copia-*.json

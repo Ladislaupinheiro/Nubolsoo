@@ -1,0 +1,21 @@
+{
+  "name": "nubolso",
+  "private": true,
+  "type": "module",
+  "description": "Só para desenvolver e testar: nada daqui vai para o telemóvel.",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "lint": "eslint .",
+    "sw": "node tools/sw.mjs",
+    "test": "node tests/run.mjs",
+    "test:rapido": "node tests/run.mjs rapido",
+    "retrato": "node tests/integration/retrato.mjs ecras --aceitar && node tests/integration/retrato.mjs folhas --aceitar && node tests/integration/retrato.mjs gravar --aceitar && node tests/integration/retrato.mjs novo --aceitar"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "fake-indexeddb": "^6.2.9",
+    "globals": "^17.15.1",
+    "jsdom": "^31.3.0"
+  }
+}
