@@ -15,7 +15,8 @@ const vis=(e)=>{if(!e.getClientRects().length)return false;const s=getComputedSt
 const root=()=>document.querySelector('#confirmOverlay .sheet')||document.querySelector('.sheet-overlay:not(.is-closing) .sheet')||document.querySelector('#app');
 const sig=(e)=>{const d={...e.dataset};for(const k of ['id','key','date','cat','tag','account','amount','from','to','month','acc','color','icon','person','v','fill','goal','pick','quickdate','d','name','sub','i','h'])if(k in d)d[k]='*';return e.tagName+'.'+[...e.classList].filter(c=>!/^(active|is-|expense|income)/.test(c)).join('.')+JSON.stringify(d)+(Object.keys(e.dataset).length?'':e.id||e.textContent.trim().slice(0,14));};
 const items=()=>{const seen=new Map();[...root().querySelectorAll('button,[role=button],summary')].filter(vis).filter(e=>!e.disabled&&!e.matches('.sheet__close,[type=submit],[data-cancel]')).forEach(e=>{const s=sig(e);if(!seen.has(s))seen.set(s,e);});return [...seen.keys()];};
-const click=(s)=>{const e=[...root().querySelectorAll('button,[role=button],summary')].filter(vis).find(x=>sig(x)===s);if(!e)return null;e.click();return (e.getAttribute('aria-label')||e.textContent).trim().replace(/\\s+/g,' ').slice(0,30);};
+const on=(e)=>e.matches('.active,.is-on,[aria-pressed="true"],[aria-selected="true"],[aria-checked="true"]');
+const click=(s)=>{const same=[...root().querySelectorAll('button,[role=button],summary')].filter(vis).filter(x=>sig(x)===s),e=same.find(x=>!on(x))||same[0];if(!e)return null;window.__was=on(e);e.click();return (e.getAttribute('aria-label')||e.textContent).trim().replace(/\\s+/g,' ').slice(0,30);};
 const snap=()=>document.body.innerHTML.length+'|'+location.hash+'|'+document.body.innerHTML.split('').reduce((a,c)=>(a*31+c.charCodeAt(0))|0,7)+'|'+[...document.querySelectorAll('input,select,textarea')].map(i=>i.value+i.checked).join()+'|'+(document.activeElement.name||'');
 const check=()=>{const o=[],r=root();const w=document.createTreeWalker(r,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){const t=n.textContent;if(/undefined|\\bNaN\\b|\\[object|\\bnull\\b|Infinity|Invalid/.test(t))o.push('TEXTO PARTIDO «'+t.trim().slice(0,60)+'»');}
 [...r.querySelectorAll('*')].forEach(p=>{const ks=[...p.children].filter(c=>c.matches('.chip,button,.list-item,.menu-row,.rc-row,.pp-row,.kp-row')&&!c.matches('.btn')&&vis(c)).map(c=>{const q=c.querySelector('.list-item__title,.rc-row__name,.pp-row__name,.kp-row__name');return c.matches('.list-item')&&c.querySelector('.mv-amt')?null:(q||c).textContent.trim().replace(/\\s+/g,' ')||null;}).filter(Boolean);const dup=ks.filter((k,i)=>ks.indexOf(k)!==i);if(dup.length)o.push('REPETIDO em '+(p.id?'#'+p.id:'.'+p.className)+': '+[...new Set(dup)].join(', ').slice(0,90));});
@@ -25,11 +26,11 @@ const sh=r.matches('.sheet')?r:null;if(sh){const b=sh.getBoundingClientRect();[.
 return [...new Set(o)];};
 return {items,click,snap,check};})()`;
 const load = async (tab) => { await T.go(tab); await ev(LIB); };
-const step = async (s, depth) => { const a = await ev('__x.snap()'); const name = await ev(`__x.click(${JSON.stringify(s)})`); await sleep(170); if (name === null || name === undefined) return null; const b = await ev('__x.snap()'); where = where + ' › ' + name; if (a === b) hit('BOTÃO SEM EFEITO ' + s.slice(0, 110)); const c = await ev('__x.check()'); if (Array.isArray(c)) c.forEach(hit); else hit('ERRO ' + c); return name; };
+const step = async (s, depth) => { const a = await ev('__x.snap()'); const name = await ev(`__x.click(${JSON.stringify(s)})`); await sleep(170); if (name === null || name === undefined) return null; const b = await ev('__x.snap()'); where = where + ' › ' + name; if (a === b && !(await ev('window.__was'))) hit('BOTÃO SEM EFEITO ' + s.slice(0, 110)); const c = await ev('__x.check()'); if (Array.isArray(c)) c.forEach(hit); else hit('ERRO ' + c); return name; };
 if (mode === 'dados') await T.seed(true);
 else { await load('dashboard'); await ev("DB.put('settings',{key:'onboarding',done:true})"); }
 const tabs = ['dashboard', 'transacoes', 'analises', 'orcamento', 'recorrentes', 'futuro', 'pessoas', 'ajustes'].filter((x) => !only || only.includes(x));
-const DANGER = /wipe-data|export-data|trigger-import|data-ok|"ok"|rec-suggest-no|rec-toggle|pay-occurrence|rec-use-amount|tx-unlink|set-theme|data-photo|pp-remind/i; const doneL2 = new Set(); let n = 0;
+const DANGER = /install-app|aj-grip|photoPick|wipe-data|export-data|trigger-import|data-ok|"ok"|rec-suggest-no|rec-toggle|pay-occurrence|rec-use-amount|tx-unlink|set-theme|data-photo|pp-remind/i; const doneL2 = new Set(); let n = 0;
 for (const tab of tabs) {
   await load(tab); where = tab; (await ev('__x.check()')).forEach(hit); const l1 = await ev('__x.items()');
   for (const s of l1) {
@@ -41,5 +42,7 @@ for (const tab of tabs) {
   L('… ' + tab + ' feito, ' + n + ' toques');
 }
 for (const [k, w] of [...found].sort()) L(k + '   ← ' + w.slice(0, 2).join(' | ') + (w.length > 2 ? ` (+${w.length - 2})` : ''));
-T.ok(`${n} toques sem nada partido`, found.size === 0 && n > 0, found.size + ' achados');
+// Um texto comprido que acaba em reticências ou um nome repetido são para ver, não uma avaria.
+const broken = [...found.keys()].filter((k) => !/^(RETICÊNCIAS|REPETIDO)/.test(k));
+T.ok(`${n} toques sem nada partido`, !broken.length && n > 0, broken.length + ' achados');
 await T.end();

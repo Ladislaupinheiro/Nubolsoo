@@ -4,6 +4,7 @@ NUBOLSO-new features.md
 # Desenvolvimento
 node_modules/
 tests/.saida/
+site/
 
 # Cópias de segurança com dados reais: nunca entram no repo (é público)
 nubolso-copia-*.json

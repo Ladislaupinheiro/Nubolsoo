@@ -20,7 +20,7 @@ jobs:
       - run: npm run lint
       - run: npm run test:rapido
 
-  # Publica o app só depois de tudo certo, e só os ficheiros que o telemóvel usa.
+  # Publica o app só depois de tudo certo: a versão com o JS e o CSS juntos (tools/site.mjs), que abre mais depressa.
   # Precisa, uma vez, de: Settings › Pages › Source › GitHub Actions.
   publicar:
     needs: testes
@@ -36,7 +36,12 @@ jobs:
     concurrency: pages
     steps:
       - uses: actions/checkout@v4
-      - run: mkdir site && cp -r index.html sw.js manifest.json css js fonts icons site/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run site
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

@@ -4,12 +4,12 @@ import path from 'node:path';
 import { ROOT } from './chrome.mjs';
 
 export { ROOT };
-export const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+export const read = (rel, root = ROOT) => fs.readFileSync(path.join(root, rel), 'utf8');
 /** Todos os ficheiros de uma pasta (caminhos desde a raiz, com "/"). */
-export function files(dir, ext = '') {
-  return fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true, recursive: true })
+export function files(dir, ext = '', root = ROOT) {
+  return fs.readdirSync(path.join(root, dir), { withFileTypes: true, recursive: true })
     .filter((f) => f.isFile() && f.name.endsWith(ext))
-    .map((f) => path.relative(ROOT, path.join(f.parentPath, f.name)).split(path.sep).join('/')).sort();
+    .map((f) => path.relative(root, path.join(f.parentPath, f.name)).split(path.sep).join('/')).sort();
 }
 /** O que cada módulo importa: Map(ficheiro → [ficheiros]). */
 export function imports() {

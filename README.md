@@ -4,7 +4,7 @@ App de finanças pessoais em kwanzas, feito para o telemóvel: o que entra, o qu
 
 **Os dados ficam só no telemóvel** (IndexedDB). Não há servidor, conta nem estatísticas, e por isso também não há chaves nem variáveis de ambiente. A única proteção contra perda é a cópia de segurança (Ajustes › Os teus dados).
 
-É JavaScript puro, sem framework nem compilação: o que está no repo é o que o telemóvel recebe. O `npm` só serve para testar.
+É JavaScript puro, sem framework: o código corre tal como está no repo. Ao publicar, `npm run site` junta o JS num ficheiro e o CSS noutro, para abrir mais depressa num telemóvel modesto.
 
 ## Correr
 
@@ -27,7 +27,7 @@ js/
   app/        arranque, moradas, cabeçalho, barra de baixo, toques e atualização
 css/          app.css (cores e peças comuns) e um ficheiro por área
 tests/        static, unit, integration, perf e browser
-tools/        servidor local e lista do sw.js
+tools/        servidor local, lista do sw.js e versão para publicar
 ```
 
 Regras, que `tests/static/estrutura.mjs` faz cumprir:
@@ -68,6 +68,8 @@ O app tem de correr bem em telemóveis modestos, cerca de 10 vezes mais lentos d
 - Nunca percorras todos os movimentos por cada dia, conta ou linha: usa os índices que já existem (`txForMonth`, `inMonth`, `balanceOn`) ou guarda a conta com `core/memo.js`.
 - Quem grava troca a lista no `STATE`; nunca muda um registo que já lá está. É disso que as contas guardadas dependem.
 - `node tests/perf/medir.mjs 20000 --funcoes` mostra onde o tempo se gasta, ecrã a ecrã.
+- `node tests/browser/fluidez.mjs 3000 6` mede num Chrome 6 vezes mais lento: abrir, mudar de ecrã, gravar e deslizar.
+- Numa lista comprida, o que está fora do ecrã não se desenha (`content-visibility`, ver `.mv-day`).
 
 ## Publicar
 

@@ -14,7 +14,7 @@ const rules = {
 };
 
 export default [
-  { ignores: ['node_modules/', 'tests/.saida/'] },
+  { ignores: ['node_modules/', 'tests/.saida/', 'site/'] },
   { files: ['js/**/*.js'], languageOptions: { globals: { ...globals.browser } }, rules },
   { files: ['sw.js'], languageOptions: { sourceType: 'script', globals: globals.serviceworker }, rules },
   { files: ['tests/**/*.mjs', 'tools/**/*.mjs', 'eslint.config.js'], languageOptions: { globals: { ...globals.node, document: 'readonly', window: 'readonly', location: 'readonly' } }, rules: { ...rules, 'no-unused-vars': 'off', 'prefer-const': 'off', eqeqeq: 'off' } }

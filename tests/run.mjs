@@ -11,7 +11,7 @@ const args = process.argv.slice(2), quick = args.includes('rapido'), names = arg
 
 /* Os testes que correm mais do que uma vez, com argumentos diferentes. */
 const VARIANTS = {
-  'browser/explorar.mjs': [['vazio'], ['dados', 'dashboard,transacoes'], ['dados', 'analises,orcamento'], ['dados', 'recorrentes,futuro'], ['dados', 'pessoas,ajustes']],
+  'browser/explorar.mjs': [['vazio'], ...['dashboard', 'transacoes', 'analises', 'recorrentes', 'futuro', 'pessoas', 'ajustes'].map((x) => ['dados', x])],
   'browser/acaso.mjs': [['1'], ['2']],
   'perf/medir.mjs': [['5000', '--limite=80']],
   'integration/falhas.mjs': [['pagina'], ['abrir'], ['usar']],

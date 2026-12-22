@@ -59,9 +59,9 @@ await N.saveTransfer({ from: 'a1', to: 'a2', amount: 1000, date: today, note: ''
 ok('mudar uma transferência não cria outra', STATE.transfers.length === 1 && bal('a1') === 99000);
 const a2 = () => STATE.accounts.find((a) => a.id === 'a2');
 await N.checkAccount(a2(), today, -500);
-ok('acertar o saldo: a conta fica certa e o acerto não conta como gasto', bal('a2') === 5500 && a2().checkedAt === today && N.monthTotals(N.currentMonthKey()).out === 0);
+ok('acertar o saldo: a conta fica certa e o acerto não conta como gasto', bal('a2') === 5500 && a2().checkedAt === today && N.monthLine(N.currentMonthKey()).out.total === 0);
 await N.checkAccount(a2(), today, -500, 'Outros');
-ok('registar o que faltava conta como gasto', bal('a2') === 5000 && N.monthTotals(N.currentMonthKey()).out === 500);
+ok('registar o que faltava conta como gasto', bal('a2') === 5000 && N.monthLine(N.currentMonthKey()).out.total === 500);
 
 /* ---------- Kilapes ---------- */
 await start();

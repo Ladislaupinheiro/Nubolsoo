@@ -15,13 +15,13 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 
 /**
  * Serve o app (e os ficheiros de teste em /__nome). `ctl.patch(url, conteúdo)` pode mudar um ficheiro ao servir e
- * `ctl.down = true` simula ficar sem rede. Devolve { base, close }.
+ * `ctl.down = true` simula ficar sem rede; `ctl.root` passa a servir outra versão do app. Devolve { base, close }.
  */
 export async function serve(ctl = {}, port = 0, root = ROOT) {
   const server = http.createServer((req, res) => {
     if (ctl.down) { req.socket.destroy(); return; }
     const url = decodeURIComponent(req.url.split('?')[0]);
-    const [dir, rel] = url.startsWith('/__') ? [FIXTURES, url.slice(3)] : [root, url === '/' ? 'index.html' : url];
+    const [dir, rel] = url.startsWith('/__') ? [FIXTURES, url.slice(3)] : [ctl.root || root, url === '/' ? 'index.html' : url];
     // Para os testes: tudo o que o app exporta, num só módulo (sem saberem em que ficheiro está cada coisa).
     if (url === '/__app.js') {
       const js = fs.readdirSync(path.join(root, 'js'), { recursive: true }).map((f) => f.split(path.sep).join('/')).filter((f) => f.endsWith('.js') && !f.startsWith('app/'));

@@ -241,7 +241,7 @@ t('acerto positivo = receita', CT.adjustTx('q','a1',3000,today).type === 'income
 t('acerto entra no saldo da conta', F.accountBalance('a1') === 100000-10000-20000-5000, F.accountBalance('a1'));
 t('acerto não mexe na outra conta', F.accountBalance('a2') === 20000, F.accountBalance('a2'));
 t('total = soma das contas com acerto', F.totalBalance() === F.accountBalance('a1') + F.accountBalance('a2'), F.totalBalance());
-t('acerto NÃO conta como saída do mês (só mexe no saldo)', A.monthTotals(mk).out === 10000, A.monthTotals(mk).out);
+t('acerto NÃO conta como saída do mês (só mexe no saldo)', A.monthLine(mk).out.total === 10000, A.monthLine(mk).out.total);
 t('acerto não conta no orçamento (é uma correção, não um gasto)', B.variableSpend(mk)['Acerto de saldo'] === undefined, JSON.stringify(B.variableSpend(mk)));
 { const keepR = STATE.recurring, keepT = STATE.transactions;
   STATE.recurring = [{id:'rr',type:'expense',category:'Moradia',amount:180000,description:'Renda',frequency:'monthly',startDate:today,endDate:null,active:true}];
@@ -552,7 +552,7 @@ const ln = A.monthLine(M, T4);
 t('linha do mês: entrou/saiu/sobrou', ln.in.total === 358000 && ln.in.people === 8000 && ln.out.total === 147500 && ln.out.people === 10000 && ln.out.spend === 137500 && ln.left === 210500, JSON.stringify({ i: ln.in, o: ln.out, l: ln.left }));
 t('linha do mês: guardado por pilar e o que ficou', ln.saved.reserve === 30000 && ln.saved.saving === 34000 && ln.saved.invest === 25000 && ln.saved.total === 89000 && ln.kept === 121500, JSON.stringify(ln.saved));
 // A mesma conta em todos os ecrãs
-const tm = A.monthTotals(M, T4), yb = A.yearByMonth('2026', T4).find((m) => m.key === M), tt4 = L4.totals(A.monthEntries(M, T4));
+const { in: { total: tmIn }, out: { total: tmOut }, left: tmLeft } = A.monthLine(M, T4), tm = { in: tmIn, out: tmOut, left: tmLeft }, yb = A.yearByMonth('2026', T4).find((m) => m.key === M), tt4 = L4.totals(A.monthEntries(M, T4));
 t('mesmos números: Início, Movimentos, Análises (mês e ano)', tm.in === ln.in.total && tm.out === ln.out.total && tt4.in === ln.in.total && tt4.out === ln.out.total && yb.in === ln.in.total && yb.out === ln.out.total && yb.left === ln.left && yb.saved === ln.saved.total, JSON.stringify({ tm, yb }));
 const vs4 = B4.variableSpend(M);
 t('mesmos números: Orçamento (dia a dia + apoio, sem contas fixas, sem kilapes)', Object.values(vs4).reduce((a, v) => a + v, 0) === ln.out.daily + ln.out.support && !vs4.Moradia, JSON.stringify(vs4));
