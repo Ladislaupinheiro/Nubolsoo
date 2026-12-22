@@ -130,6 +130,8 @@
   --t-fast: 120ms;
   --t-base: 200ms;
   --t-slow: 320ms;
+  --t-sheet: 300ms;
+  --ease-sheet: cubic-bezier(0.3, 0.6, 0.3, 1); /* a folha: chega sem se arrastar no fim */
 
   /* Estrutura */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -860,11 +862,11 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
 .sheet-overlay {
   position: fixed; inset: 0; z-index: 60;
   display: flex; align-items: flex-end; justify-content: center;
-  background: var(--overlay);
-  animation: fade-in var(--t-base) var(--ease-out) both;
 }
+/* O fundo escurece à parte: esbater a camada inteira obrigava a redesenhar a folha a cada passo da animação. */
+.sheet-overlay::before { content: ''; position: absolute; inset: 0; background: var(--overlay); animation: fade-in var(--t-sheet) linear both; }
 .sheet {
-  width: 100%; max-width: var(--app-max);
+  position: relative; width: 100%; max-width: var(--app-max);
   max-height: calc(100dvh - var(--safe-top) - 12px);
   overflow-y: auto; overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
@@ -873,7 +875,8 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
   padding: 0 var(--gutter) calc(var(--safe-bottom) + 24px);
   box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.3);
   transition: transform var(--t-base) var(--ease-out);
-  animation: sheet-in var(--t-slow) var(--ease-out) backwards;
+  /* Espera dois quadros: a folha acabada de criar pinta-se primeiro, e só depois sobe, sem saltar o início. */
+  will-change: transform; animation: sheet-in var(--t-sheet) var(--ease-sheet) 32ms backwards;
 }
 .sheet__grab {
   position: sticky; top: 0; z-index: 2;
@@ -901,8 +904,9 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
   display: flex; flex-direction: column; gap: var(--s2);
 }
 .sheet-overlay--top { z-index: 80; }
-.sheet-overlay.is-swap, .sheet-overlay.is-swap .sheet { animation: none; }
-.sheet-overlay.is-closing { pointer-events: none; animation: fade-out var(--t-base) var(--ease-in) both; }
+.sheet-overlay.is-swap::before, .sheet-overlay.is-swap .sheet { animation: none; }
+.sheet-overlay.is-closing { pointer-events: none; }
+.sheet-overlay.is-closing::before { animation: fade-out var(--t-base) linear both; }
 .sheet-overlay.is-closing .sheet { animation: sheet-out var(--t-base) var(--ease-in) both; }
 
 /* Confirmação: a pergunta grande, o detalhe, e "Manter" como ação principal quando se apaga. */

@@ -2,7 +2,7 @@
    sw.js — Service Worker (cache-first, app shell offline)
    ========================================================= */
 const PREFIX = 'nubolso-';
-const CACHE_NAME = PREFIX + 'v-a9ea4ee05e22';
+const CACHE_NAME = PREFIX + 'v-19d7f7379659';
 const APP_SHELL = [
   './',
   './index.html',

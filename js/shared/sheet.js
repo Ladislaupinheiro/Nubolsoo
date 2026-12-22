@@ -18,7 +18,7 @@ function mount(overlay, sheet, { onDismiss, opener, target }) {
     if (instant) { overlay.remove(); release(); return; }
     overlay.classList.add('is-closing');
     release();
-    overlay.addEventListener('animationend', (e) => { if (e.target === overlay) overlay.remove(); });
+    overlay.addEventListener('animationend', (e) => { if (e.target === sheet) overlay.remove(); });
     setTimeout(() => overlay.remove(), 400); // se a animação não chegar a correr
   };
 }
@@ -50,7 +50,11 @@ export function openSheet(titleHtml, bodyEl, opts = {}) {
   if (previous) { overlay.classList.add('is-swap'); closeCurrent(true); }
   closeCurrent = mount(overlay, sheet, { onDismiss: closeSheet, opener });
   const firstField = qs('[autofocus]', sheet);
-  if (firstField) setTimeout(() => firstField.focus({ preventScroll: true }), previous ? 0 : 320);
+  if (!firstField) return;
+  // Só com a folha parada: o teclado a abrir a meio da subida fazia-a prender.
+  const focus = () => { clearTimeout(late); if (!sheet.contains(document.activeElement) || document.activeElement === sheet) firstField.focus({ preventScroll: true }); };
+  const late = setTimeout(focus, previous ? 0 : 700);
+  sheet.addEventListener('animationend', (e) => { if (e.target === sheet) focus(); }, { once: true });
 }
 
 /** Fecha a folha com animação de saída (desce e esmaece). */

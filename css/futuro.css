@@ -5,7 +5,7 @@
    ========================================================= */
 
 /* A cor do pilar */
-.sv-hero--res, .sv-cols--res, .sv-path--res, .sv-phead--res { --pc: var(--p-res); }
+.sv-hero--res, .sv-fill--res, .sv-cols--res, .sv-path--res, .sv-phead--res { --pc: var(--p-res); }
 .sv-hero--pou, .sv-cols--pou, .sv-path--pou, .sv-phead--pou { --pc: var(--p-pou); }
 .sv-hero--inv, .sv-cols--inv, .sv-path--inv, .sv-phead--inv { --pc: var(--p-inv); }
 .sv-c-res { background: var(--p-res); }
