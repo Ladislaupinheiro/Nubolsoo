@@ -8,14 +8,11 @@
    Ligar = o movimento fica com recurringId + recurringDate (a ocorrência passa a paga). Desligar volta a pô-la por marcar.
    ========================================================= */
 
-import { shiftMonth } from './format.js';
-import { addDays } from './kilapes.js';
-import { norm } from './ledger.js';
-import { monthItems, unlinked } from './recurring.js';
-import { usualAmount } from './rec-insights.js';
-import { STATE, loadState } from './state.js';
+import { addDays, daysBetween, shiftMonth } from './dates.js';
+import { norm } from './format.js';
+import { monthItems, usualAmount } from './recurring.js';
+import { STATE } from './state.js';
 
-const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 const words = (s) => norm(s).trim().split(/\s+/).filter(Boolean);
 /** Até quantos dias antes ou depois da data prevista ainda é a mesma ocorrência. */
 const windowDays = (rule) => (rule.frequency === 'weekly' ? 3 : 10);
@@ -78,18 +75,6 @@ export function candidateTx(rule, date) {
   return best ? best.t : null;
 }
 
-/** Liga um movimento a uma ocorrência (fica paga/recebida). */
-export async function linkTx(tx, rule, date) {
-  await DB.put('transactions', { ...tx, recurringId: rule.id, recurringDate: date });
-  await loadState();
-}
-
-/** Desliga um movimento da recorrente: a ocorrência volta a ficar por marcar; o movimento fica. */
-export async function unlinkTx(tx) {
-  await DB.put('transactions', unlinked(tx));
-  await loadState();
-}
-
 /* ----------------------- Parece repetir-se? ----------------------- */
 /** Subcategorias e palavras que quase sempre se repetem todos os meses. */
 // Já em minúsculas e sem acentos (comparam-se com norm); sem chamar norm aqui: os módulos carregam em ciclo.
@@ -117,4 +102,3 @@ export function looksRecurring(t) {
   }
   return null;
 }
-

@@ -287,5 +287,5 @@ button.an-rank:active { opacity: 0.6; }
 .an-subedit .btn-ghost { color: var(--text-2); }
 
 /* ----------------------------- Partilhado com outras áreas ----------------------------- */
-/* Usado pelo Novo movimento (tx-form.js) e pela procura (transactions.js). */
+/* Usado pelo Novo movimento (tx-form.js) e pela procura (movimentos/search.js). */
 .chip.chip--sub { min-height: 36px; padding: 0 12px; font-size: var(--fs-small); }

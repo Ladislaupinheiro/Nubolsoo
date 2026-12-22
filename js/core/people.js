@@ -4,14 +4,16 @@
    `offBook` marca o apoio de antes de usar a app: conta no histórico e nos totais, não no saldo das contas.
    ========================================================= */
 
-import { MONTH_NAMES, SUPPORT_CAT } from './constants.js';
-import { formatKz, shortDate, todayISO } from './format.js';
+import { SUPPORT_CAT } from './constants.js';
+import { daysBetween, monthLow, shortDate, todayISO } from './dates.js';
+import { formatKz } from './format.js';
+import { uid } from './ids.js';
 import {
-  KIND_SIGN, daysBetween, entriesFor, isLoan, kilapeTotals, loanPunctuality, loansFor, paymentInstallmentText,
-  personBalance, personDue
+  entriesFor, isLoan, kilapeTotals, KIND_SIGN, loanPunctuality, loansFor, paymentInstallmentText, personBalance, personDue
 } from './kilapes.js';
+import { r2 } from './num.js';
 import { STATE } from './state.js';
-import { bornAt, isSpend } from './ledger.js';
+import { bornAt, isSpend } from './tx.js';
 
 const TITLES = /^(sr|sra|srª|dr|dra|drª|eng|prof|dona|dom|tio|tia|mano|mana|mamã|mama|papá|papa|avó|avô|kota|madrinha|padrinho)\.?$/i;
 
@@ -39,7 +41,6 @@ export function personById(id) { return STATE.people.find((p) => p.id === id) ||
 /* ----------------------- Datas em palavras ----------------------- */
 const WEEKDAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const weekday = (iso) => WEEKDAYS[new Date(iso + 'T00:00:00').getDay()];
-const monthName = (iso) => MONTH_NAMES[Number(iso.slice(5, 7)) - 1].toLowerCase();
 
 /** "hoje", "amanhã", "na sexta", "no sábado", "a 18 dez". */
 export function whenText(iso, today = todayISO()) {
@@ -57,15 +58,13 @@ export function agoText(iso, today = todayISO()) {
   if (d === 1) return 'ontem';
   if (d < 7) return `há ${d} dias`;
   if (d <= 30) return 'a ' + shortDate(iso);
-  return `em ${monthName(iso)}${iso.slice(0, 4) !== today.slice(0, 4) ? ' de ' + iso.slice(0, 4) : ''}`;
+  return `em ${monthLow(iso)}${iso.slice(0, 4) !== today.slice(0, 4) ? ' de ' + iso.slice(0, 4) : ''}`;
 }
 
 /** "sexta, 18 dez". */
 export const longDate = (iso) => `${weekday(iso)}, ${shortDate(iso)}`;
-/** "março de 2025". */
-export const monthYear = (iso) => `${monthName(iso)} de ${iso.slice(0, 4)}`;
 /** "10 de novembro". */
-export const dayMonth = (iso) => `${Number(iso.slice(8, 10))} de ${monthName(iso)}`;
+export const dayMonth = (iso) => `${Number(iso.slice(8, 10))} de ${monthLow(iso)}`;
 
 /* ----------------------- Apoio ----------------------- */
 const isSupport = (t) => t.type === 'expense' && t.category === SUPPORT_CAT;
@@ -202,7 +201,7 @@ export function peopleSummary() {
 export function settledSince(personId) {
   let run = 0, when = null;
   entriesFor(personId).forEach((k) => {
-    run = Math.round((run + KIND_SIGN[k.kind] * k.amount) * 100) / 100;
+    run = r2(run + KIND_SIGN[k.kind] * k.amount);
     if (run === 0) when = k.date;
   });
   return run === 0 ? when : null;
@@ -248,7 +247,7 @@ export function personTimeline(personId) {
   const items = [];
   let run = 0;
   entriesFor(personId).forEach((k) => {
-    run = Math.round((run + KIND_SIGN[k.kind] * k.amount) * 100) / 100;
+    run = r2(run + KIND_SIGN[k.kind] * k.amount);
     const lines = [];
     if (k.note) lines.push(k.note + (/[.!?]$/.test(k.note) ? '' : '.'));
     if (isLoan(k)) { const t = termsText(k); if (t) lines.push(t); }
@@ -297,7 +296,7 @@ export function personStats(personId) {
 function openEntries(personId) {
   const all = entriesFor(personId);
   let run = 0, start = 0;
-  all.forEach((k, i) => { run = Math.round((run + KIND_SIGN[k.kind] * k.amount) * 100) / 100; if (run === 0) start = i + 1; });
+  all.forEach((k, i) => { run = r2(run + KIND_SIGN[k.kind] * k.amount); if (run === 0) start = i + 1; });
   return all.slice(start);
 }
 
@@ -350,3 +349,12 @@ export function lastReminder(person) {
   return { date: r, days: daysBetween(r, todayISO()), paidSince };
 }
 
+/** Pessoas pela atividade mais recente (kilapes ou apoio). */
+export function peopleByRecent() {
+  const last = new Map();
+  STATE.kilapes.forEach((k) => { if ((last.get(k.personId) || '') < k.date) last.set(k.personId, k.date); });
+  supportTx().forEach((t) => { if (t.personId && (last.get(t.personId) || '') < t.date) last.set(t.personId, t.date); });
+  return [...STATE.people].sort((a, b) => (last.get(b.id) || '').localeCompare(last.get(a.id) || '') || a.name.localeCompare(b.name, 'pt'));
+}
+
+export const newPersonRecord = (name) => ({ id: uid(), name, phone: '', note: '', photo: null, relation: '', reminders: [], createdAt: todayISO() });

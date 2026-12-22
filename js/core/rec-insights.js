@@ -6,78 +6,23 @@
      Uma recorrente: o histórico de cada vez (a tempo ou dias depois) e os valores.
    ========================================================= */
 
-import { ADJUST_CAT } from './constants.js';
 import { totalBalanceOn } from './analysis.js';
-import { daysInMonth, shiftMonth, todayISO } from './format.js';
-import { addDays } from './kilapes.js';
-import { balanceOn, ledger, norm } from './ledger.js';
-import { isSkipped, monthItems, occurrenceDate } from './recurring.js';
+import { ADJUST_CAT } from './constants.js';
+import { dayOf, daysBetween, daysInMonth, pad, shiftMonth, todayISO } from './dates.js';
+import { norm } from './format.js';
+import { balanceOn, ledger } from './ledger.js';
+import { r2, sumOf } from './num.js';
+import {
+  isIncome, isLive, isSkipped, linkedTx, monthItems, monthlyValue, occurrenceDate, openItems, recItems, ruleName, usualAmount
+} from './recurring.js';
 import { STATE } from './state.js';
 
-const r2 = (v) => Math.round(v * 100) / 100;
-const sumOf = (list, f) => r2(list.reduce((s, x) => s + f(x), 0));
-const dayOf = (iso) => Number(iso.slice(8, 10));
-const pad = (n) => String(n).padStart(2, '0');
-const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 const median = (list) => {
   const s = [...list].sort((a, b) => a - b);
   return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 };
 
-export const ruleName = (rule) => rule.description || rule.category;
-export const isIncome = (rule) => rule.type === 'income';
-
-/** A regra ainda conta: ativa e sem ter terminado. */
-export const isLive = (rule, today = todayISO()) => rule.active !== false && (!rule.endDate || rule.endDate >= today);
-
-/** Movimentos ligados a uma regra, do mais antigo para o mais recente (pela data da ocorrência). */
-export function linkedTx(rule) {
-  return STATE.transactions.filter((t) => t.recurringId === rule.id).sort((a, b) => a.recurringDate.localeCompare(b.recurringDate));
-}
-
-/** Valor de cada vez: o da regra; se o valor varia, a média das 3 últimas vezes marcadas. */
-export function usualAmount(rule) {
-  if (!rule.variable) return rule.amount;
-  const last = linkedTx(rule).slice(-3);
-  return last.length ? r2(last.reduce((s, t) => s + t.amount, 0) / last.length) : rule.amount;
-}
-
-/** Quanto pesa num mês normal: semanais × 52/12, anuais ÷ 12. */
-export function monthlyValue(rule) {
-  const v = usualAmount(rule);
-  return r2(rule.frequency === 'weekly' ? (v * 52) / 12 : rule.frequency === 'yearly' ? v / 12 : v);
-}
-
 /* ----------------------- O mês ----------------------- */
-
-/**
- * Ocorrências de um mês com o valor real (o do movimento, se já foi marcado) e o estado:
- * late = por marcar e a data já passou (também uma automática, se apagaste o movimento que ela criou).
- */
-export function recItems(mKey, today = todayISO()) {
-  const txs = new Map(STATE.transactions.filter((t) => t.recurringId).map((t) => [`${t.recurringId}|${t.recurringDate}`, t]));
-  return monthItems(mKey).map((i) => {
-    const tx = txs.get(`${i.rule.id}|${i.date}`) || null;
-    return {
-      ...i, tx,
-      amount: tx ? tx.amount : usualAmount(i.rule),
-      income: isIncome(i.rule),
-      late: !i.paid && i.date < today,
-      isToday: i.date === today
-    };
-  });
-}
-
-/**
- * Tudo o que está por marcar agora: o que ficou em atraso do mês passado, o deste mês e, com `ahead`, o que cai
- * nos próximos dias mesmo que já seja no mês seguinte. O que é de antes de criares a recorrente não conta.
- */
-export function openItems(today = todayISO(), ahead = 0) {
-  const cur = today.slice(0, 7);
-  const before = recItems(shiftMonth(cur, -1), today).filter((i) => i.date.slice(0, 7) >= (i.rule.createdAt || '').slice(0, 7));
-  const after = ahead ? recItems(shiftMonth(cur, 1), today).filter((i) => i.date <= addDays(today, ahead)) : [];
-  return [...before, ...recItems(cur, today), ...after].filter((i) => !i.paid);
-}
 
 /** O que entra e sai num mês: totais, o já feito e o atrasado. net = entra − sai. */
 export function monthBalance(items) {
@@ -277,7 +222,7 @@ export function suggestions(today = todayISO(), limit = 3) {
     g.list.forEach((t) => { (perMonth[t.date.slice(0, 7)] = perMonth[t.date.slice(0, 7)] || []).push(t); });
     if (Object.values(perMonth).some((l) => l.length > 2)) return;
     // Meses seguidos até este mês ou o anterior.
-    let end = perMonth[cur] ? cur : perMonth[shiftMonth(cur, -1)] ? shiftMonth(cur, -1) : null;
+    const end = perMonth[cur] ? cur : perMonth[shiftMonth(cur, -1)] ? shiftMonth(cur, -1) : null;
     if (!end) return;
     const months = [];
     for (let k = end; perMonth[k]; k = shiftMonth(k, -1)) months.unshift(k);

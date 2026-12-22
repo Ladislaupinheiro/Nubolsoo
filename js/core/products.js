@@ -7,12 +7,13 @@
    O canal é a subcategoria (em Alimentação: Praça, Supermercado, Mercado…).
    ========================================================= */
 
-import { MONTH_NAMES } from './constants.js';
-import { shiftMonth, todayISO } from './format.js';
-import { isSpend, ledger, norm } from './ledger.js';
+import { MONTH_NAMES, shiftMonth, todayISO } from './dates.js';
+import { norm } from './format.js';
+import { ledger } from './ledger.js';
+import { r2 } from './num.js';
 import { STATE } from './state.js';
+import { isSpend } from './tx.js';
 
-const r2 = (v) => Math.round(v * 100) / 100;
 /** A chave de um produto: minúsculas, sem acentos e sem espaços a mais. */
 export const productKey = (name) => norm(name).replace(/\s+/g, ' ').trim();
 
@@ -32,6 +33,27 @@ export function itemsLabel(items) {
   if (names.length <= 1) return names[0] || '';
   if (names.length <= 3) return `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
   return `${names.slice(0, 2).join(', ')} e mais ${names.length - 2}`;
+}
+
+/**
+ * Põe os produtos no movimento: o valor é a soma (nunca conta a dobrar) e, sem descrição, a descrição é a lista dos nomes.
+ * Devolve o que falta (texto para mostrar), ou '' se ficou certo.
+ */
+export function putItems(tx, items) {
+  if (items.some((i) => !i.name)) return 'Falta o nome de um produto';
+  const priceless = items.find((i) => !(i.amount > 0));
+  if (priceless) return `Falta o valor de ${priceless.name}`;
+  delete tx.items;
+  if (items.length === 1 && !items[0].qty && (!tx.description || norm(tx.description) === norm(items[0].name))) {
+    // Um só produto, sem quantidade: é uma despesa simples ("Pão", 500).
+    tx.amount = items[0].amount;
+    tx.description = items[0].name;
+  } else if (items.length) {
+    tx.items = items.map((i) => (i.qty ? { name: i.name, qty: i.qty, amount: i.amount } : { name: i.name, amount: i.amount }));
+    tx.amount = itemsTotal(items);
+    if (!tx.description) tx.description = itemsLabel(items);
+  }
+  return '';
 }
 
 /** Preço de uma unidade numa linha (sem quantidade, a linha é uma unidade). */

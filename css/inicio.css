@@ -306,7 +306,7 @@ html[data-theme='light'] .lock-dots span.filled { background: var(--accent-fill)
 html[data-theme='light'] .keypad button:not([data-key='back']) { box-shadow: var(--shadow-card); }
 .keypad button[data-key='back'] { color: var(--text); }
 
-/* Instalar no ecrã principal (views/install.js) */
+/* Instalar no ecrã principal (boas-vindas/install.js) */
 .in-install__top { display: flex; align-items: center; gap: var(--s3); }
 .in-install__mark { --bm: 52px; }
 .in-install__body { min-width: 0; }

@@ -5,6 +5,8 @@
    Os logótipos seguem uma só regra: quadrado na cor do banco, símbolo ao centro com o mesmo peso (o CSS arredonda).
    ========================================================= */
 
+import { norm } from './format.js';
+
 export const BANKS = [
   { key: 'bai', name: 'BAI', logo: 'icons/banks/bai.svg', match: /\bbai\b/ },
   { key: 'bfa', name: 'BFA', logo: 'icons/banks/bfa.svg', match: /\bbfa\b|fomento/ },
@@ -12,8 +14,6 @@ export const BANKS = [
   { key: 'atlantico', name: 'Atlântico', logo: 'icons/banks/atlantico.svg', match: /atlantico|\bbma\b/ },
   { key: 'sol', name: 'Banco Sol', logo: 'icons/banks/sol.svg', match: /\bbanco ?sol\b|\bbancosol\b/ }
 ];
-
-const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 /** O banco de uma conta (ou null). */
 export function bankOf(acc) {

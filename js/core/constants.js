@@ -2,9 +2,7 @@
    core/constants.js — Constantes estáticas de configuração (categorias por omissão, paleta de cores, navegação, textos fixos). Sem lógica.
    ========================================================= */
 
-import { catIconSvg } from './cat-icons.js';
 import { COLOR_KEYS } from './colors.js';
-import { iconHome, iconSwap, iconUsers } from './icons.js';
 
 /* ----------------------- Constantes ----------------------- */
 /* A lista aprovada (Visão e requisitos, 19 dez 2026): categorias de despesa com as suas subcategorias, opcionais e
@@ -53,40 +51,3 @@ export const UNRECORDED = { expense: 'Gasto que faltava', income: 'Entrada que f
 
 /** Categoria do apoio a pessoas (dinheiro dado, não emprestado): despesa como as outras, ligada à pessoa (personId). */
 export const SUPPORT_CAT = 'Apoio a pessoas';
-
-export const MONTH_NAMES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
-
-/* ----------------------- Tema (claro / escuro / automático) ----------------------- */
-export const THEME_STORAGE_KEY = 'nubolso-theme';
-
-export const THEME_LABELS = { light: 'Claro', dark: 'Escuro', system: 'Automático' };
-
-/*
- * A barra inferior: quatro separadores (redesenho de 20 dez 2026). Movimentos, o que mais se usa, tem três
- * níveis escolhidos no topo do ecrã (`subs` dá o nome de cada nível, pela ordem de `tabs`). O antigo Plano
- * saiu: o orçamento é o limite de cada categoria e as recorrentes são o 3.º nível de Movimentos.
- */
-export const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Início', icon: iconHome, tabs: ['dashboard'] },
-  { id: 'movimentos', label: 'Movimentos', icon: iconSwap, tabs: ['transacoes', 'analises', 'recorrentes'], subs: ['Lista', 'Análises', 'Recorrentes'] },
-  { id: 'futuro', label: 'Futuro', icon: catIconSvg('sprout'), tabs: ['futuro'] },
-  { id: 'pessoas', label: 'Pessoas', icon: iconUsers, tabs: ['pessoas'] }
-];
-
-/* Ecrãs fora da barra (os Ajustes, pelo avatar do Início): têm ‹ voltar ao Início. */
-export const MENU_TABS = ['ajustes'];
-
-/* As páginas dentro dos Ajustes (#/ajustes/<página>), com ‹ voltar aos Ajustes. */
-export const SET_PAGES = { aparencia: 'Aparência', inicio: 'O teu Início', dados: 'Os teus dados' };
-
-/* Título de cada ecrã. Os três níveis de Movimentos partilham o título. */
-export const PAGE_META = {
-  dashboard: { title: 'Início' },
-  transacoes: { title: 'Movimentos' },
-  analises: { title: 'Movimentos' },
-  orcamento: { title: 'Movimentos' },
-  recorrentes: { title: 'Movimentos' },
-  pessoas: { title: 'Pessoas' },
-  futuro: { title: 'Futuro' },
-  ajustes: { title: 'Ajustes' }
-};

@@ -13,6 +13,7 @@
    ========================================================= */
 
 import { DEFAULT_EXPENSE_CATS, DEFAULT_INCOME_CATS } from './constants.js';
+import { pad } from './dates.js';
 
 const SCHEMA = 3;
 
@@ -151,7 +152,7 @@ function toV2(data, ops) {
       }));
       (usedSubs.get(def.name) || new Set()).forEach((s) => { if (!def.subs.includes(s) && !extra.includes(s)) extra.push(s); });
       const look = same && same.icon && same.icon !== 'tag' ? { color: same.color || def.color, icon: same.icon } : { color: same ? same.color || def.color : def.color, icon: def.icon };
-      const id = `nb2${type[0]}${String(i).padStart(2, '0')}`;
+      const id = `nb2${type[0]}${pad(i)}`;
       const rec = { ...(same || {}), id, name: def.name, type, ...look };
       if (type === 'expense') rec.subs = [...def.subs, ...extra]; else delete rec.subs;
       next.push(rec);

@@ -12,7 +12,8 @@
    Saldo > 0: a pessoa deve-me.  Saldo < 0: eu devo à pessoa.  0: quites.
    ========================================================= */
 
-import { localISO, shortDate, todayISO } from './format.js';
+import { addDays, addMonths, daysBetween, shortDate, todayISO } from './dates.js';
+import { r2 } from './num.js';
 import { STATE } from './state.js';
 
 export const KIND_SIGN = { lend: 1, pay: 1, borrow: -1, receive: -1, forgive: -1 };
@@ -20,7 +21,6 @@ export const KIND_SIGN = { lend: 1, pay: 1, borrow: -1, receive: -1, forgive: -1
 const SETTLES = { receive: 'lend', forgive: 'lend', pay: 'borrow' };
 export const isLoan = (k) => k.kind === 'lend' || k.kind === 'borrow';
 
-const r2 = (v) => Math.round(v * 100) / 100;
 const byDate = (a, b) => (a.date + (a.createdAt || '')).localeCompare(b.date + (b.createdAt || ''));
 
 /** Lançamentos de uma pessoa, do mais antigo para o mais recente (`extra`: lançamentos ainda por gravar, para pré-visualizar). */
@@ -50,13 +50,6 @@ export function kilapeCash(accountId, untilISO) {
 }
 
 /* ----------------------- Datas ----------------------- */
-export const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5);
-export const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return localISO(d); };
-export function addMonths(iso, n) {
-  const [y, m, d] = iso.split('-').map(Number);
-  const last = new Date(y, m - 1 + n + 1, 0).getDate();
-  return localISO(new Date(y, m - 1 + n, Math.min(d, last)));
-}
 
 /** Datas das prestações de um empréstimo (a última pode ser mais pequena). */
 export function planSchedule(amount, plan) {

@@ -183,7 +183,7 @@ html[data-theme='light'] {
   --toast-link: var(--accent-fill);
 }
 
-/* A tua cor. A lima é a de omissão (sem atributo); "a tua" (tom e intensidade) vem no style do <html> (core/look.js). */
+/* A tua cor. A lima é a de omissão (sem atributo); "a tua" (tom e intensidade) vem no style do <html> (shared/look.js). */
 html[data-accent='azul'] { --accent-fill: #7ab8ff; --accent-dark: #0e59af; --accent-olive: #09376d; }
 html[data-accent='menta'] { --accent-fill: #7ee8c4; --accent-dark: #13684b; --accent-olive: #0f573e; }
 html[data-accent='pessego'] { --accent-fill: #ffb38a; --accent-dark: #9c3f0d; --accent-olive: #76300a; }
@@ -241,7 +241,7 @@ svg { flex-shrink: 0; }
 .icon { width: 20px; height: 20px; }
 h1, h2, h3, p { margin: 0; }
 hr, .rule { border: 0; height: 1px; background: var(--line); margin: var(--s2) 0; }
-/* Foco: contorno só para quem navega com o teclado (data-keys, posto por ui/a11y.js). */
+/* Foco: contorno só para quem navega com o teclado (data-keys, posto por shared/a11y.js). */
 :focus { outline: none; }
 html[data-keys] :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 html[data-keys] [tabindex='-1']:focus-visible { outline: none; }
@@ -450,7 +450,6 @@ button.tile:active, .tile[data-action]:active { transform: scale(0.97); }
 .tile--out { --tc: var(--p-out); }
 .tile--res { --tc: var(--p-res); }
 .tile--pou { --tc: var(--p-pou); }
-.tile--inv { --tc: var(--p-inv); }
 .tile--plain { background: var(--surface); color: var(--text); box-shadow: var(--shadow-card); }
 .tile--plain .tile__label, .tile--plain .tile__sub { color: var(--text-2); opacity: 1; }
 
@@ -935,7 +934,7 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
 .hero--accent .bar, .tile .bar { background: rgba(11, 12, 16, 0.16); }
 .hero--accent .bar > i, .tile .bar > i { background: var(--ink); }
 
-/* Gráficos próprios (ui/viz.js) */
+/* Gráficos próprios (shared/viz.js) */
 .viz { position: relative; }
 .viz-hero { display: block; }
 .viz-axis { stroke: var(--text-3); stroke-width: 1; }
@@ -1125,7 +1124,7 @@ html[data-theme='light'] .lock-dots span.filled { background: var(--text); }
   button:active, [role='button']:active, .bottomnav__item:active svg { transform: none !important; }
 }
 
-/* -------------------------- Instalar: o guia animado (views/install.js) -------------------------- */
+/* -------------------------- Instalar: o guia animado (boas-vindas/install.js) -------------------------- */
 .ig-stage { display: flex; justify-content: center; padding: var(--s1) 0; cursor: pointer; }
 .ig-phone {
   position: relative; width: 200px; height: 340px; border-radius: 32px; overflow: hidden; flex-shrink: 0;

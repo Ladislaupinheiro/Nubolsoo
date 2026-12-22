@@ -1,17 +1,15 @@
 /* =========================================================
    core/past.js — Registar o que já passou (quem começa o app com movimentos de antes para pôr em dia).
-   Ao ligar, o saldo de cada conta no fim de ontem fica fixo (`anchor` na conta, ver openingOf em finance-selectors):
+   Ao ligar, o saldo de cada conta no fim de ontem fica fixo (`anchor` na conta, ver openingOf em core/balances.js):
    o que registas com data até esse dia conta nas análises e no histórico, mas não mexe no saldo de hoje.
    Ao terminar ("Já registei tudo"), a âncora passa a saldo inicial normal e tudo volta a ser como sempre.
    Em settings 'past': { on, since (o dia em que ligou), until (o último dia que já estava no saldo) }.
    ========================================================= */
 
-import { addDays } from './kilapes.js';
-import { todayISO } from './format.js';
-import { openingOf, ownBalance } from './finance-selectors.js';
+import { openingOf, ownBalance } from './balances.js';
+import { addDays, todayISO } from './dates.js';
+import { r2 } from './num.js';
 import { STATE } from './state.js';
-
-const r2 = (v) => Math.round(v * 100) / 100;
 
 /** Está a registar o que já passou? */
 export const pastOn = () => !!(STATE.past && STATE.past.on);

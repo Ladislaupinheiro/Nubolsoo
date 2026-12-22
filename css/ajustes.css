@@ -158,7 +158,7 @@ html[data-theme='light'] .aj-preview__nav { background: var(--surface-2); }
 .aj-wipe svg { width: 18px; height: 18px; stroke-width: 2; }
 .aj-wipe:active { background: var(--surface-2); }
 
-/* Apagar tudo / apagar uma conta (ui/sheet.js › askTypedConfirm): os passos em cartões */
+/* Apagar tudo / apagar uma conta (shared/sheet.js › askTypedConfirm): os passos em cartões */
 .aj-step { display: flex; flex-direction: column; gap: var(--s3); margin-bottom: var(--s3); padding: var(--s4); border-radius: 20px; background: var(--sheet-field); }
 .aj-step__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .aj-step__head b, .aj-step.field > label { font-size: var(--fs-body); font-weight: 800; color: var(--text); padding: 0; }
@@ -252,7 +252,7 @@ html[data-theme='light'] .acc-pop { background: var(--surface); }
 /* Uma conta abaixo de zero pede atenção (âmbar, com o aviso por cima), não é um atraso */
 .acc-list .list-item__amount.is-bad { color: var(--warn); }
 
-/* Categorias (views/categories.js): Saídas | Entradas no topo; cada categoria com tudo o que tem dentro, inteiro */
+/* Categorias (ajustes/categories.js): Saídas | Entradas no topo; cada categoria com tudo o que tem dentro, inteiro */
 .cats-seg > button { display: flex; align-items: center; justify-content: center; gap: 6px; }
 .cats-seg__n { min-width: 22px; padding: 1px 6px; border-radius: 999px; background: var(--surface-3); font-size: 12px; font-weight: 800; color: var(--text-2); }
 .cats-seg > button.active .cats-seg__n { background: var(--accent-fill); color: var(--ink); }

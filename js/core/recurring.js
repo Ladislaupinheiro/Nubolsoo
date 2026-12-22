@@ -8,14 +8,13 @@
    ou os dias em pausa) fica em `skipped`: não aparece nem conta em lado nenhum.
    ========================================================= */
 
-import { MONTH_NAMES } from './constants.js';
-import { daysInMonth, formatKz, localISO, todayISO } from './format.js';
-import { STATE, loadState } from './state.js';
-import { candidateTx } from './rec-match.js';
+import { addDays, daysBetween, daysInMonth, localISO, MONTH_NAMES, pad, shiftMonth, todayISO } from './dates.js';
+import { formatKz } from './format.js';
+import { uid } from './ids.js';
+import { r2, sumOf } from './num.js';
+import { STATE } from './state.js';
 
 export const FREQUENCY_LABELS = { monthly: 'Mensal', weekly: 'Semanal', yearly: 'Anual' };
-
-const pad = (n) => String(n).padStart(2, '0');
 
 export const isAuto = (rule) => rule.autoPost === true;
 
@@ -43,11 +42,7 @@ function occurrencesInMonth(rule, mKey) {
   return out;
 }
 
-function occurrenceTx(rule, date) {
-  return STATE.transactions.find((t) => t.recurringId === rule.id && t.recurringDate === date) || null;
-}
-
-const isPaid = (rule, date) => !!occurrenceTx(rule, date);
+export const isPaid = (rule, date) => !!paidTx(rule.id, date);
 export const isSkipped = (rule, date) => (rule.skipped || []).includes(date);
 
 /** Itens do mês: uma linha por ocorrência de cada regra ativa (sem as que não vão acontecer), ordenados por data. */
@@ -64,17 +59,6 @@ export function monthItems(mKey) {
   return items.sort((a, b) => a.date.localeCompare(b.date));
 }
 
-/* Criar movimentos de recorrentes é sempre um de cada vez: quem vem a seguir já vê o que o anterior criou e não repete. */
-let queue = Promise.resolve();
-const inTurn = (fn) => {
-  const run = queue.then(fn);
-  queue = run.catch(() => {});
-  return run;
-};
-
-/** Marca uma ocorrência como paga/recebida: cria o movimento ligado à regra, no dia `on` em que aconteceu (por omissão, o de settlePlan). */
-export const settleOccurrence = (ruleId, date, amount, ops, on) => inTurn(() => settle(ruleId, date, amount, ops, on));
-
 /**
  * O dia e a conta propostos para uma ocorrência marcada agora: a data prevista, se já passou (o salário de dia 1 marcado
  * a 16 entrou a 1, e os saldos de lá para cá contam com ele); senão, hoje.
@@ -85,32 +69,11 @@ export const settlePlan = (rule, date) => ({
 });
 
 /** O movimento de uma ocorrência. `byRule`: foi a recorrente que o criou, e por isso desfazer pode apagá-lo. */
-const txOf = (rule, occurrence, { date, accountId, amount }) => ({
-  id: DB.uid(), type: rule.type, category: rule.category, amount, description: rule.description || '', date, accountId,
+export const txOf = (rule, occurrence, { date, accountId, amount }) => ({
+  id: uid(), type: rule.type, category: rule.category, amount, description: rule.description || '', date, accountId,
   recurringId: rule.id, recurringDate: occurrence, byRule: true,
   ...(rule.personId ? { personId: rule.personId } : {}),
   ...(rule.sub ? { sub: rule.sub } : {})
-});
-
-async function settle(ruleId, date, amount, ops = [], on = '') {
-  const rule = STATE.recurring.find((r) => r.id === ruleId);
-  if (!rule || isPaid(rule, date)) return;
-  const plan = settlePlan(rule, date);
-  await DB.batch([...ops, ['put', 'transactions', txOf(rule, date, { ...plan, date: on || plan.date, amount: amount > 0 ? amount : rule.amount })]]);
-  await loadState();
-}
-
-/**
- * Desfaz o pagamento. Só apaga o movimento se foi a recorrente a criá-lo; um que escreveste tu fica, e só se desliga.
- * Devolve o movimento como estava (null se não havia), para dar para voltar atrás.
- */
-export const unsettleOccurrence = (ruleId, date, ops = []) => inTurn(async () => {
-  const rule = STATE.recurring.find((r) => r.id === ruleId);
-  const tx = rule && occurrenceTx(rule, date);
-  if (!tx) return null;
-  await DB.batch([...ops, tx.byRule ? ['delete', 'transactions', tx.id] : ['put', 'transactions', unlinked(tx)]]);
-  await loadState();
-  return tx;
 });
 
 /** O movimento de uma ocorrência, se já estiver marcada. */
@@ -125,42 +88,6 @@ export function unlinked(tx) {
   return rest;
 }
 
-/**
- * Gera os movimentos das regras automáticas cujas datas já chegaram. Se já registaste esse movimento à mão
- * (candidateTx), liga-o em vez de criar outro. Devolve os movimentos criados.
- */
-export const processRecurring = () => inTurn(postDue);
-
-async function postDue() {
-  const today = todayISO();
-  const created = [], ops = [];
-  const used = new Set();
-  for (const rule of STATE.recurring) {
-    if (rule.active === false || !isAuto(rule)) continue;
-    let i = rule.nextIndex || 0;
-    const start = i;
-    while (i - start < 500) {
-      const date = occurrenceDate(rule, i);
-      if (date > today || (rule.endDate && date > rule.endDate)) break;
-      i++;
-      if (isPaid(rule, date) || isSkipped(rule, date)) continue;
-      const mine = candidateTx(rule, date);
-      if (mine && !used.has(mine.id)) {
-        used.add(mine.id);
-        ops.push(['put', 'transactions', { ...mine, recurringId: rule.id, recurringDate: date }]);
-      } else {
-        const tx = txOf(rule, date, { date, accountId: rule.accountId || STATE.accounts[0].id, amount: rule.amount });
-        ops.push(['put', 'transactions', tx]);
-        created.push(tx);
-      }
-    }
-    if (i !== start) ops.push(['put', 'recurring', { ...rule, nextIndex: i }]);
-  }
-  // O movimento e o avanço da regra gravam-se juntos: nunca fica um sem o outro (e nada se repete).
-  if (ops.length) { await DB.batch(ops); await loadState(); }
-  return created;
-}
-
 /** Frase para avisar o que foi registado sozinho: "Registei Netflix (Kz 7.500)." / "Registei 3 recorrentes automáticas: …". */
 export function autoPostedText(created) {
   if (!created.length) return '';
@@ -171,15 +98,6 @@ export function autoPostedText(created) {
 }
 
 /* ----------------------- Esta vez não, pausar e retomar ----------------------- */
-
-/** Uma vez que não vai acontecer deixa de aparecer e de contar (`skip` = false volta a pô-la). */
-export async function skipOccurrence(ruleId, date, skip = true) {
-  const rule = STATE.recurring.find((r) => r.id === ruleId);
-  if (!rule) return;
-  const others = (rule.skipped || []).filter((d) => d !== date);
-  await DB.put('recurring', { ...rule, skipped: skip ? [...others, date] : others });
-  await loadState();
-}
 
 /** A regra em pausa, a partir de hoje. */
 export const paused = (rule, today = todayISO()) => ({ ...rule, active: false, pausedAt: today });
@@ -199,7 +117,7 @@ export function resumed(rule, today = todayISO()) {
 /** A vez da regra nova que corresponde a uma data da antiga: o mesmo mês (ou ano), a mesma semana; ou null. */
 function sameTurn(rule, date, sameFreq) {
   const after = firstIndexFrom(rule, date);
-  const gap = (d) => Math.abs(Date.parse(d) - Date.parse(date)) / 864e5;
+  const gap = (d) => Math.abs(daysBetween(date, d));
   const fits = (d) => (rule.frequency === 'monthly' ? d.slice(0, 7) === date.slice(0, 7)
     : rule.frequency === 'yearly' && sameFreq ? d.slice(0, 4) === date.slice(0, 4)
       : gap(d) <= (rule.frequency === 'weekly' ? 3 : 10));
@@ -250,4 +168,62 @@ export function firstIndexFrom(rule, date) {
   let i = 0;
   while (i < 5000 && occurrenceDate(rule, i) < date) i++;
   return i;
+}
+
+export const ruleName = (rule) => rule.description || rule.category;
+export const isIncome = (rule) => rule.type === 'income';
+/** A regra ainda conta: ativa e sem ter terminado. */
+export const isLive = (rule, today = todayISO()) => rule.active !== false && (!rule.endDate || rule.endDate >= today);
+
+/** Movimentos ligados a uma regra, do mais antigo para o mais recente (pela data da ocorrência). */
+export function linkedTx(rule) {
+  return STATE.transactions.filter((t) => t.recurringId === rule.id).sort((a, b) => a.recurringDate.localeCompare(b.recurringDate));
+}
+
+/** Valor de cada vez: o da regra; se o valor varia, a média das 3 últimas vezes marcadas. */
+export function usualAmount(rule) {
+  if (!rule.variable) return rule.amount;
+  const last = linkedTx(rule).slice(-3);
+  return last.length ? r2(last.reduce((s, t) => s + t.amount, 0) / last.length) : rule.amount;
+}
+
+/** Quanto pesa num mês normal: semanais × 52/12, anuais ÷ 12. */
+export function monthlyValue(rule) {
+  const v = usualAmount(rule);
+  return r2(rule.frequency === 'weekly' ? (v * 52) / 12 : rule.frequency === 'yearly' ? v / 12 : v);
+}
+
+/**
+ * Ocorrências de um mês com o valor real (o do movimento, se já foi marcado) e o estado:
+ * late = por marcar e a data já passou (também uma automática, se apagaste o movimento que ela criou).
+ */
+export function recItems(mKey, today = todayISO()) {
+  const txs = new Map(STATE.transactions.filter((t) => t.recurringId).map((t) => [`${t.recurringId}|${t.recurringDate}`, t]));
+  return monthItems(mKey).map((i) => {
+    const tx = txs.get(`${i.rule.id}|${i.date}`) || null;
+    return {
+      ...i, tx,
+      amount: tx ? tx.amount : usualAmount(i.rule),
+      income: isIncome(i.rule),
+      late: !i.paid && i.date < today,
+      isToday: i.date === today
+    };
+  });
+}
+
+/**
+ * Tudo o que está por marcar agora: o que ficou em atraso do mês passado, o deste mês e, com `ahead`, o que cai
+ * nos próximos dias mesmo que já seja no mês seguinte. O que é de antes de criares a recorrente não conta.
+ */
+export function openItems(today = todayISO(), ahead = 0) {
+  const cur = today.slice(0, 7);
+  const before = recItems(shiftMonth(cur, -1), today).filter((i) => i.date.slice(0, 7) >= (i.rule.createdAt || '').slice(0, 7));
+  const after = ahead ? recItems(shiftMonth(cur, 1), today).filter((i) => i.date <= addDays(today, ahead)) : [];
+  return [...before, ...recItems(cur, today), ...after].filter((i) => !i.paid);
+}
+
+/** O que falta pagar este mês nas recorrentes (contas fixas): { count, total }. */
+export function billsDue(mKey) {
+  const items = recItems(mKey).filter((i) => !i.paid && !i.income);
+  return { count: items.length, total: sumOf(items, (i) => i.amount) };
 }

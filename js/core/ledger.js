@@ -16,33 +16,16 @@
    `spend`/`income`: o gasto e a receita do consumo (sem pessoas), para categorias, orçamento e pesquisa.
    ========================================================= */
 
-import { KIND_SIGN, addDays } from './kilapes.js';
-import { daysInMonth, shiftMonth, todayISO } from './format.js';
-import { accountBalance, accountById, holdingPot, isHolding } from './finance-selectors.js';
-import { recItems } from './rec-insights.js';
-import { potById, potPillar } from './savings.js';
+import { accountBalance, accountById, holdingPot, isHolding } from './balances.js';
 import { SUPPORT_CAT } from './constants.js';
+import { addDays, daysInMonth, pad, shiftMonth, todayISO } from './dates.js';
+import { norm } from './format.js';
+import { KIND_SIGN } from './kilapes.js';
+import { r2, sumOf } from './num.js';
 import { personById } from './people.js';
+import { potById, potPillar } from './savings.js';
 import { STATE } from './state.js';
-
-const r2 = (v) => Math.round(v * 100) / 100;
-/**
- * Quando um registo foi criado (ISO), para ordenar os do mesmo dia: pela data de criação ou, nos movimentos, pela hora
- * que o próprio id leva no início (DB.uid).
- */
-export function bornAt(rec) {
-  if (rec.createdAt && rec.createdAt.length > 10) return rec.createdAt;
-  const ms = String(rec.id).length >= 12 ? parseInt(String(rec.id).slice(0, 8), 36) : 0;
-  return ms > 1.6e12 && ms < 2.8e12 ? new Date(ms).toISOString() : rec.createdAt || String(rec.id);
-}
-const sum = (list, f) => r2(list.reduce((s, x) => s + f(x), 0));
-/** Minúsculas e sem acentos, para a pesquisa não depender de "ç", "ã", etc. */
-export const norm = (v) => String(v == null ? '' : v).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-
-/** Um gasto que conta (despesa, sem acertos, sem o apoio de um kilape perdoado nem o de antes do app). */
-export const isSpend = (t) => t.type === 'expense' && t.kind !== 'adjust' && !t.forgiveId && !t.offBook;
-/** Uma receita que conta (sem acertos). */
-const isEarning = (t) => t.type === 'income' && t.kind !== 'adjust';
+import { bornAt, isEarning, isSpend } from './tx.js';
 
 /** Pilar e grupo de uma receita/despesa (ver o cabeçalho). */
 function txLine(t) {
@@ -55,7 +38,7 @@ function txLine(t) {
  * Uma receita ou despesa como entrada do extrato. O apoio de antes da app e o kilape perdoado não mexem no saldo.
  * Um acerto mexe no saldo mas não é gasto nem receita.
  */
-export function txEntry(t) {
+function txEntry(t) {
   const sign = t.type === 'income' ? 1 : -1;
   const line = txLine(t);
   return {
@@ -149,7 +132,7 @@ export function accountSeries(accountId, mKey, today = todayISO()) {
   const entries = ledger(accountId);
   const at = (iso) => balanceOn(accountId, iso, entries);
   const out = [at(`${shiftMonth(mKey, -1)}-31`)];
-  for (let d = 1; d <= last; d++) out.push(at(`${mKey}-${String(d).padStart(2, '0')}`));
+  for (let d = 1; d <= last; d++) out.push(at(`${mKey}-${pad(d)}`));
   return out;
 }
 
@@ -201,7 +184,6 @@ export function filterCount(f) {
   return (f.period !== 'month' ? 1 : 0) + f.types.length + f.cats.length + (f.subs || []).length + (f.min > 0 ? 1 : 0) + (f.max > 0 ? 1 : 0);
 }
 
-
 /* ----------------------- Resumos ----------------------- */
 /**
  * Totais de uma lista: o que entrou e saiu na linha financeira (in/out, com pessoas), o consumo
@@ -210,12 +192,12 @@ export function filterCount(f) {
 export function totals(entries) {
   return {
     count: entries.length,
-    in: sum(entries, (e) => (e.pillar === 'in' ? e.value : 0)),
-    out: sum(entries, (e) => (e.pillar === 'out' ? e.value : 0)),
-    income: sum(entries, (e) => e.income),
-    spend: sum(entries, (e) => e.spend),
-    cashIn: sum(entries, (e) => (e.cash > 0 ? e.cash : 0)),
-    cashOut: sum(entries, (e) => (e.cash < 0 ? -e.cash : 0))
+    in: sumOf(entries, (e) => (e.pillar === 'in' ? e.value : 0)),
+    out: sumOf(entries, (e) => (e.pillar === 'out' ? e.value : 0)),
+    income: sumOf(entries, (e) => e.income),
+    spend: sumOf(entries, (e) => e.spend),
+    cashIn: sumOf(entries, (e) => (e.cash > 0 ? e.cash : 0)),
+    cashOut: sumOf(entries, (e) => (e.cash < 0 ? -e.cash : 0))
   };
 }
 
@@ -256,12 +238,6 @@ export function barScale(values) {
   return { cap, broken: values.map((v, i) => (v > cap ? i : -1)).filter((i) => i >= 0) };
 }
 
-/** O que falta pagar este mês nas recorrentes (contas fixas): { count, total }. */
-export function billsDue(mKey) {
-  const items = recItems(mKey).filter((i) => !i.paid && !i.income);
-  return { count: items.length, total: sum(items, (i) => i.amount) };
-}
-
 /* ----------------------- Pesquisa ----------------------- */
 function hay(e) {
   const r = e.rec;
@@ -296,7 +272,7 @@ export function searchSummary(entries, today = todayISO()) {
   const first = hits.reduce((m, e) => (e.date < m ? e.date : m), hits[0].date);
   const months = [];
   for (let k = first.slice(0, 7); k <= cur && months.length < 600; k = shiftMonth(k, 1)) months.push(k);
-  const byMonth = months.map((key) => ({ key, value: sum(hits.filter((e) => e.date.slice(0, 7) === key), (e) => e[measure]) }));
+  const byMonth = months.map((key) => ({ key, value: sumOf(hits.filter((e) => e.date.slice(0, 7) === key), (e) => e[measure]) }));
   const top = byMonth.reduce((m, x) => (x.value > m.value ? x : m), byMonth[0]);
   return { measure, total: t[measure], count: hits.length, first, months: months.length, perMonth: r2(t[measure] / months.length), bars: byMonth.slice(-12), top };
 }

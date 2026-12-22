@@ -7,17 +7,12 @@
    O "normal" é a média dos 3 meses anteriores (só os que registaste inteiros), até ao mesmo dia do mês.
    ========================================================= */
 
-import { netWorthAtMonthEnd, totalBalance } from './finance-selectors.js';
-import { daysInMonth, shiftMonth, todayISO } from './format.js';
-import { daysBetween, kilapeTotals } from './kilapes.js';
+import { netWorthAtMonthEnd, totalBalance, totalSavings } from './balances.js';
+import { dayOf, daysBetween, daysInMonth, pad, shiftMonth, todayISO } from './dates.js';
+import { kilapeTotals } from './kilapes.js';
 import { ledger, totals } from './ledger.js';
-import { openItems } from './rec-insights.js';
-import { totalSavings } from './savings.js';
-
-const r2 = (v) => Math.round(v * 100) / 100;
-const sumOf = (list, f) => r2(list.reduce((s, x) => s + f(x), 0));
-const dayOf = (iso) => Number(iso.slice(8, 10));
-
+import { r2, sumOf } from './num.js';
+import { openItems } from './recurring.js';
 
 /* ----------------------- Até hoje ----------------------- */
 
@@ -200,7 +195,6 @@ export function categoryMonths(cat, endKey, n, today = todayISO(), all = ledger(
   }));
 }
 
-
 /**
  * O gasto do mês numa categoria, por subcategoria (as que tiveram gasto), do maior para o menor.
  * O que não tem subcategoria vem por último, com sub = '' ("Sem subcategoria").
@@ -224,7 +218,7 @@ export function categorySubs(cat, mKey, today = todayISO(), all = ledger()) {
 /** Meses de um ano até hoje: ['2026-01', …]. Um ano futuro não tem meses. */
 function yearMonths(year, today = todayISO()) {
   const cur = today.slice(0, 7);
-  return Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`).filter((k) => k <= cur);
+  return Array.from({ length: 12 }, (_, i) => `${year}-${pad(i + 1)}`).filter((k) => k <= cur);
 }
 
 /** Cada mês do ano pela linha do mês: entrou, saiu, o consumo por grupo, o que guardaste e o que sobrou. */
@@ -241,7 +235,6 @@ export function yearNetWorth(year, today = todayISO(), all = ledger()) {
   const points = yearMonths(year, today).map((key) => ({ key, value: key === cur ? netWorthToday(today, all) : r2(netWorthAtMonthEnd(key)) }));
   return { start: r2(netWorthAtMonthEnd(`${Number(year) - 1}-12`)), points };
 }
-
 
 /**
  * Quanto custa o teu mês: a média do gasto nos últimos 3 meses completos. Com 6 meses completos, compara
@@ -265,7 +258,6 @@ export function costOfLiving(today = todayISO(), all = ledger()) {
   }
   return out;
 }
-
 
 /** Onde gastaste num ano: total por categoria e média por mês (pelos meses do ano com registos). */
 export function yearCategories(year, today = todayISO(), all = ledger()) {

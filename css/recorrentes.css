@@ -1,6 +1,6 @@
 /* =========================================================
-   recorrentes.css — Movimentos › Recorrentes e a página de uma recorrente (views/bills.js),
-   o formulário (views/recurring.js). Noite elétrica: entradas e saídas pesam o mesmo, cada uma
+   recorrentes.css — Movimentos › Recorrentes e a página de uma recorrente (recorrentes/list.js),
+   o formulário (recorrentes/rule-form.js). Noite elétrica: entradas e saídas pesam o mesmo, cada uma
    na cor do seu pilar (lima / violeta); o atraso é vermelho, sempre com ícone e palavra.
    ========================================================= */
 
@@ -9,7 +9,6 @@
 .rc-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .rc-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
 .rc-seg { display: block; min-width: 3px; height: 100%; }
-.rc-seg--late { background: var(--neg); }
 .rc-pos { color: var(--pos); }
 .rec-when { display: block; margin-top: 6px; font-size: var(--fs-small); color: var(--text-2); }
 .rec-when:empty { display: none; }

@@ -2,8 +2,6 @@
    core/format.js — Formatação e utilitários de datas/moeda. Sem acesso a DOM ou STATE.
    ========================================================= */
 
-import { MONTH_NAMES } from './constants.js';
-
 /** Valor em Kz. Sem centésimos quando o valor é inteiro (mais curto e legível); `full` força 2 casas. */
 export function formatKz(v, full) {
   const n = Number.isFinite(v) ? Math.round(v * 100) / 100 : 0; // arredonda primeiro: nunca "−Kz 0"
@@ -47,43 +45,6 @@ export const pctOf = (a, b) => (b > 0 ? (a / b) * 100 : null);
 
 /** Só o número (sem "Kz"), para quando a moeda é mostrada à parte, mais pequena. */
 export function formatNum(v) { return formatKz(v).replace('Kz ', ''); }
-
-/** Data local (não UTC) em YYYY-MM-DD — evita erros de dia/mês perto da meia-noite. */
-export function localISO(d = new Date()) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-export function todayISO() { return localISO(); }
-
-/** "dd/mm" ou "dd/mm/aaaa" se não for este ano. */
-export function shortDate(iso) {
-  const [y, m, d] = iso.split('-');
-  return y === todayISO().slice(0, 4) ? `${d}/${m}` : `${d}/${m}/${y}`;
-}
-
-export function currentMonthKey() { return localISO().slice(0, 7); }
-
-export function shiftMonth(key, delta) {
-  let [y, m] = key.split('-').map(Number);
-  m += delta;
-  while (m < 1) { m += 12; y--; }
-  while (m > 12) { m -= 12; y++; }
-  return `${y}-${String(m).padStart(2, '0')}`;
-}
-
-export function daysInMonth(key) {
-  const [y, m] = key.split('-').map(Number);
-  return new Date(y, m, 0).getDate();
-}
-
-export function monthsBack(n, endKey) {
-  const end = endKey || currentMonthKey();
-  const arr = [];
-  for (let i = n - 1; i >= 0; i--) arr.push(shiftMonth(end, -i));
-  return arr;
-}
-
-export function monthShortLabel(key) { return MONTH_NAMES[Number(key.split('-')[1]) - 1].slice(0, 3); }
 
 /* ----------------------- Valor por extenso ----------------------- */
 /* "1.234.567" → "um milhão, duzentos e trinta e quatro mil, quinhentos e sessenta e sete kwanzas".
@@ -143,7 +104,7 @@ export function amountInWords(v) {
   return (Number(v) < 0 ? 'menos ' : '') + words;
 }
 
-/** A escolha de Ajustes › Aparência › Valores (core/look.js põe-na aqui): `full` = valores por extenso nos cartões. */
+/** A escolha de Ajustes › Aparência › Valores (shared/look.js põe-na aqui): `full` = valores por extenso nos cartões. */
 export const FMT = { full: false };
 
 /**
@@ -167,3 +128,21 @@ export function formatKzCompact(v, sign) {
   if (abs >= 1e3) return `${s}Kz ${num(abs / 1e3, abs >= 99950 ? 0 : 1)} mil`;
   return `${s}Kz ${abs}`;
 }
+
+/** Minúsculas e sem acentos, para a pesquisa não depender de "ç", "ã", etc. */
+export const norm = (v) => String(v == null ? '' : v).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+/** O mesmo valor de cartão (formatKzShort) sem o "Kz": "52,4 mil" ou "52.400". */
+export const kzShort = (v, sign) => formatKzShort(v, sign).replace('Kz ', '');
+
+/** Um número com vírgula: 1.5 → "1,5". */
+export const dec = (v) => String(v).replace('.', ',');
+
+/** A parte de `a` em `b`, pronta a mostrar ("0%" sem base). */
+export const pctText = (a, b) => formatPct(pctOf(a, b));
+
+/** A parte de `v` em `total` para desenhar uma barra: sempre entre 0 e 100. */
+export const barPct = (v, total) => (total > 0 ? Math.max(0, Math.min(100, (v / total) * 100)) : 0);
+
+/** A parte de `a` em `b`, em %, para comparar ou desenhar (0 sem base). Para mostrar, pctText. */
+export const shareOf = (a, b) => pctOf(a, b) || 0;

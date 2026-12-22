@@ -7,13 +7,13 @@
    • O ritmo compara o gasto com a fração do mês já passada; monthPace diz para onde se vai a este ritmo.
    ========================================================= */
 
-import { catList, txForMonth } from './finance-selectors.js';
-import { currentMonthKey, daysInMonth, formatKz, formatPct, shiftMonth, todayISO } from './format.js';
 import { dailyRate, fullMonthsBefore } from './analysis.js';
-import { isSpend } from './ledger.js';
+import { catList } from './categories.js';
+import { currentMonthKey, daysInMonth, shiftMonth, todayISO } from './dates.js';
+import { formatKz, formatPct } from './format.js';
+import { r2 } from './num.js';
 import { STATE } from './state.js';
-
-const round2 = (v) => Math.round(v * 100) / 100;
+import { isSpend, txForMonth } from './tx.js';
 
 /** Plano em vigor num mês (o mais recente com mês ≤ mKey), ou null. */
 export function planFor(mKey) {
@@ -35,7 +35,7 @@ const isDaily = (t) => isSpend(t) && !t.recurringId;
 /** Gasto do dia a dia por categoria num mês. */
 export function variableSpend(mKey) {
   const out = {};
-  txForMonth(mKey).forEach((t) => { if (isDaily(t)) out[t.category] = round2((out[t.category] || 0) + t.amount); });
+  txForMonth(mKey).forEach((t) => { if (isDaily(t)) out[t.category] = r2((out[t.category] || 0) + t.amount); });
   return out;
 }
 
@@ -73,12 +73,12 @@ export function budgetOverview(mKey) {
   const rows = [...names].map((name) => {
     const limit = limits[name] > 0 ? limits[name] : 0;
     const spent = spend[name] || 0;
-    return { name, limit, spent, left: round2(limit - spent), pct: limit > 0 ? (spent / limit) * 100 : null, status: paceStatus(spent, limit, progress) };
+    return { name, limit, spent, left: r2(limit - spent), pct: limit > 0 ? (spent / limit) * 100 : null, status: paceStatus(spent, limit, progress) };
   });
   const total = planTotal(limits);
-  const spentAll = round2(Object.values(spend).reduce((s, v) => s + v, 0));
-  const outside = round2(rows.filter((r) => !r.limit).reduce((s, r) => s + r.spent, 0));
-  const left = round2(total - spentAll);
+  const spentAll = r2(Object.values(spend).reduce((s, v) => s + v, 0));
+  const outside = r2(rows.filter((r) => !r.limit).reduce((s, r) => s + r.spent, 0));
+  const left = r2(total - spentAll);
   const dl = daysLeft(mKey);
   const perDay = dl > 0 && left > 0 ? Math.floor(left / dl / 100) * 100 : 0;
   return { hasPlan: !!planFor(mKey), limits, total, spentAll, outside, left, perDay, daysLeft: dl, progress, status: paceStatus(spentAll, total, progress), rows };
@@ -99,12 +99,12 @@ export function monthPace(mKey, total, today = todayISO()) {
   const byDay = new Array(dim).fill(0);
   txForMonth(mKey).forEach((t) => { if (isDaily(t)) byDay[Math.min(Number(t.date.slice(8, 10)), tDay || 1) - 1] += t.amount; });
   const cum = [];
-  byDay.slice(0, tDay).forEach((v, i) => cum.push(round2((cum[i - 1] || 0) + v)));
+  byDay.slice(0, tDay).forEach((v, i) => cum.push(r2((cum[i - 1] || 0) + v)));
   const spent = cum.length ? cum[cum.length - 1] : 0;
   const live = mKey === cur;
   const perDay = live ? dailyRate(spent, today) : tDay ? spent / tDay : 0;
   const rate = perDay || 0;
-  const proj = live && perDay !== null ? round2(spent + rate * (dim - tDay)) : null;
+  const proj = live && perDay !== null ? r2(spent + rate * (dim - tDay)) : null;
   const overIdx = total > 0 ? cum.findIndex((v) => v > total) : -1;
   const crossDay = live && total > 0 && spent <= total && proj > total ? Math.min(dim, tDay + Math.ceil((total - spent) / rate)) : null;
   return { dim, tDay, cum, spent, rate, proj, crossDay, overDay: overIdx >= 0 ? overIdx + 1 : null };
@@ -113,7 +113,7 @@ export function monthPace(mKey, total, today = todayISO()) {
 /** O gasto do dia a dia e o plano de cada um dos últimos n meses (o mais antigo primeiro). */
 export function planHistory(mKey, n = 6) {
   return Array.from({ length: n }, (_, i) => shiftMonth(mKey, i - n + 1)).map((k) => {
-    const spent = round2(Object.values(variableSpend(k)).reduce((s, v) => s + v, 0));
+    const spent = r2(Object.values(variableSpend(k)).reduce((s, v) => s + v, 0));
     return { key: k, spent, plan: planFor(k) ? planTotal(limitsFor(k)) : 0 };
   });
 }
@@ -132,13 +132,6 @@ export function suggestedLimits(mKey) {
 export function categoryHistory(name, mKey, n = 6) {
   return Array.from({ length: n }, (_, i) => shiftMonth(mKey, i - n + 1))
     .map((k) => ({ month: k, spent: variableSpend(k)[name] || 0, limit: limitsFor(k)[name] || 0 }));
-}
-
-/** Guarda o plano de um mês (vale a partir dele). */
-export async function savePlan(mKey, limits) {
-  const clean = {};
-  Object.entries(limits).forEach(([c, v]) => { if (v > 0) clean[c] = v; });
-  await DB.put('budgetPlans', { month: mKey, limits: clean });
 }
 
 /**

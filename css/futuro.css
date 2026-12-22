@@ -1,13 +1,13 @@
 /* =========================================================
-   futuro.css — Futuro (views/savings.js): os três pilares, cada um na sua cor, igual nos dois temas:
+   futuro.css — Futuro (features/futuro): os três pilares, cada um na sua cor, igual nos dois temas:
    reserva verde-água, poupança laranja, investimento azul (--pc = a cor do pilar). Cartões cheios com
    tinta escura por cima (a reserva, o topo de uma meta ou aplicação); o resto em superfícies neutras.
    ========================================================= */
 
 /* A cor do pilar */
-.sv-pc--res, .sv-hero--res, .sv-fill--res, .sv-cols--res, .sv-path--res, .sv-phead--res { --pc: var(--p-res); }
-.sv-pc--pou, .sv-hero--pou, .sv-fill--pou, .sv-cols--pou, .sv-path--pou, .sv-phead--pou { --pc: var(--p-pou); }
-.sv-pc--inv, .sv-hero--inv, .sv-fill--inv, .sv-cols--inv, .sv-path--inv, .sv-phead--inv { --pc: var(--p-inv); }
+.sv-hero--res, .sv-cols--res, .sv-path--res, .sv-phead--res { --pc: var(--p-res); }
+.sv-hero--pou, .sv-cols--pou, .sv-path--pou, .sv-phead--pou { --pc: var(--p-pou); }
+.sv-hero--inv, .sv-cols--inv, .sv-path--inv, .sv-phead--inv { --pc: var(--p-inv); }
 .sv-c-res { background: var(--p-res); }
 .sv-c-pou { background: var(--p-pou); }
 .sv-c-inv { background: var(--p-inv); }
