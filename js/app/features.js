@@ -10,6 +10,7 @@
 
 import { ajustes } from '../features/ajustes/index.js';
 import { analises } from '../features/analises/index.js';
+import { atualizar } from '../features/atualizar/index.js';
 import { bloqueio } from '../features/bloqueio/index.js';
 import { boasVindas } from '../features/boas-vindas/index.js';
 import { copia } from '../features/copia/index.js';
@@ -19,7 +20,7 @@ import { movimentos } from '../features/movimentos/index.js';
 import { pessoas } from '../features/pessoas/index.js';
 import { recorrentes } from '../features/recorrentes/index.js';
 
-const FEATURES = [inicio, movimentos, analises, recorrentes, futuro, pessoas, ajustes, copia, boasVindas, bloqueio];
+const FEATURES = [inicio, movimentos, analises, recorrentes, futuro, pessoas, ajustes, copia, boasVindas, bloqueio, atualizar];
 
 /** Todos os ecrãs, pela morada. */
 export const SCREENS = Object.assign({}, ...FEATURES.map((f) => f.screens));

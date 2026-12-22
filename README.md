@@ -23,8 +23,8 @@ js/
   data/       a única parte que lê e grava (IndexedDB), cópia de segurança incluída
   shared/     peças comuns: folhas, formulários, gráficos, textos, ícones
   features/   uma pasta por área: inicio, movimentos, analises, recorrentes, futuro,
-              pessoas, ajustes, copia, boas-vindas, bloqueio
-  app/        arranque, moradas, cabeçalho, barra de baixo, toques e atualização
+              pessoas, ajustes, copia, boas-vindas, bloqueio, atualizar
+  app/        arranque, moradas, cabeçalho, barra de baixo e toques
 css/          app.css (cores e peças comuns) e um ficheiro por área
 tests/        static, unit, integration, perf e browser
 tools/        servidor local, lista do sw.js e versão para publicar
@@ -73,6 +73,6 @@ O app tem de correr bem em telemóveis modestos, cerca de 10 vezes mais lentos d
 
 ## Publicar
 
-O GitHub publica o ramo `main`, e só se os testes passarem. Precisa, uma vez, de Settings › Pages › Source › GitHub Actions. Antes: `npm run sw` (atualiza as listas de ficheiros e a versão; os telemóveis atualizam-se sozinhos por ela), `npm run lint` e `npm test`.
+O GitHub publica o ramo `main`, e só se os testes passarem. Precisa, uma vez, de Settings › Pages › Source › GitHub Actions. Antes: `npm run sw` (atualiza as listas de ficheiros e a versão; por ela os telemóveis descobrem que há uma nova e mostram o aviso, com "Atualizar" e "Depois"), `npm run lint` e `npm test`.
 
 Para voltar atrás, `git revert` do commit e novo push: a versão muda e os telemóveis recebem a anterior. Se a versão a retirar mudou a forma dos dados, não basta voltar atrás: corrige-se para a frente.

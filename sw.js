@@ -2,7 +2,7 @@
    sw.js — Service Worker (cache-first, app shell offline)
    ========================================================= */
 const PREFIX = 'nubolso-';
-const CACHE_NAME = PREFIX + 'v-1d383dedbaf8';
+const CACHE_NAME = PREFIX + 'v-a9ea4ee05e22';
 const APP_SHELL = [
   './',
   './index.html',
@@ -23,7 +23,6 @@ const APP_SHELL = [
   './js/app/main.js',
   './js/app/router.js',
   './js/app/topbar.js',
-  './js/app/update.js',
   './js/core/analysis.js',
   './js/core/balances.js',
   './js/core/banks.js',
@@ -83,6 +82,8 @@ const APP_SHELL = [
   './js/features/analises/parts.js',
   './js/features/analises/where.js',
   './js/features/analises/year.js',
+  './js/features/atualizar/index.js',
+  './js/features/atualizar/update.js',
   './js/features/bloqueio/index.js',
   './js/features/bloqueio/lock.js',
   './js/features/boas-vindas/benefits.js',
@@ -179,8 +180,8 @@ const APP_SHELL = [
 ];
 
 self.addEventListener('install', (event) => {
-  // Não chama self.skipWaiting() aqui: o novo SW fica em "waiting" até a página o ativar num momento seguro
-  // (app-update.js: em segundo plano, ou parado, sem nada a meio). Assim nada se perde a meio de um registo.
+  // Não chama self.skipWaiting() aqui: o novo SW fica em "waiting" até tocares em "Atualizar"
+  // (features/atualizar/update.js). Assim nada se perde a meio de um registo.
   event.waitUntil(
     caches.open(CACHE_NAME)
       // 'reload': vai mesmo à rede. Um ficheiro velho guardado pelo navegador não pode entrar na versão nova.

@@ -21,6 +21,7 @@ import { applyTheme, getStoredThemePref } from '../shared/theme.js';
 import { showToast } from '../shared/toast.js';
 import { chartWidth } from '../shared/viz.js';
 import { autoFormatAmounts } from '../shared/widgets.js';
+import { setupUpdates, takeUpdateHandoff } from '../features/atualizar/index.js';
 import { isPinSet, resumeHidden, setupAutoLock, showLockScreen, whenUnlocked } from '../features/bloqueio/index.js';
 import { installLater, shouldOnboard, startOnboarding } from '../features/boas-vindas/index.js';
 import { rescueCopy } from '../features/copia/index.js';
@@ -28,7 +29,6 @@ import { openGoalSheet } from '../features/futuro/index.js';
 import { openTransactionSheet } from '../features/movimentos/index.js';
 import { drawn, routeFromHash } from './router.js';
 import { renderTopbar } from './topbar.js';
-import { setupAutoUpdate, takeUpdateHandoff } from './update.js';
 
 // Liga a delegação de eventos (data-action) assim que a app arranca, e o manter premido (apagar com atrito).
 import './actions.js';
@@ -133,27 +133,6 @@ function showBootError() {
 
 /* Nenhuma falha passa em silêncio: o que não foi tratado no sítio próprio avisa aqui. */
 window.addEventListener('unhandledrejection', () => showToast('Algo falhou. Confirma se ficou guardado.', 'warn'));
-
-async function setupUpdates() {
-  if ('serviceWorker' in navigator) {
-    try {
-      // Na primeira instalação ainda não há versão a correr: aí não se recarrega (interrompia as boas-vindas).
-      let running = !!navigator.serviceWorker.controller;
-      let refreshing = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!running) { running = true; return; }
-        if (refreshing) return;
-        refreshing = true;
-        window.location.reload();
-      });
-      const reg = await navigator.serviceWorker.register('./sw.js');
-      // Procura e aplica versões novas sozinho, sem fechar o app (app/update.js).
-      setupAutoUpdate(reg);
-    } catch (err) {
-      console.warn('SW falhou:', err);
-    }
-  }
-}
 
 /* O dia em que o ecrã foi desenhado. Se mudar com o app aberto (ou em segundo plano), tudo se refaz: "hoje", o mês,
    o que está em atraso e as recorrentes entretanto vencidas. */

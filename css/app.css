@@ -1050,6 +1050,24 @@ html[data-theme='dark'] .brand-mark { box-shadow: inset 0 0 0 1px var(--line); }
 .toast__undo { min-height: 44px; margin-left: var(--s2); padding: 0 var(--s3); border-radius: var(--r-sm); font-size: var(--fs-body); }
 .toast.is-leaving { animation: toast-out var(--t-base) var(--ease-in) both; }
 
+/* Versão nova (features/atualizar): um cartão sobre a barra, até escolheres. O + e as mensagens sobem para cima dele. */
+.update {
+  position: fixed; z-index: 41; bottom: calc(var(--nav-h) + var(--nav-bottom) + 12px);
+  left: max(14px, calc((100vw - var(--app-max)) / 2 + 14px)); right: max(14px, calc((100vw - var(--app-max)) / 2 + 14px));
+  display: grid; grid-template-columns: auto 1fr; gap: var(--s3); align-items: center;
+  padding: var(--s4); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-pop);
+  animation: toast-in var(--t-base) var(--ease-out) both;
+}
+html:not([data-theme='light']) .update { background: var(--toast-bg); } /* destaca-se dos cartões */
+.update__icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-sm); background: var(--accent-fill); color: var(--ink); }
+.update__icon svg { width: 22px; height: 22px; }
+.update h2 { font-size: var(--fs-body); font-weight: 800; line-height: 1.35; }
+.update p { font-size: var(--fs-small); font-weight: 600; line-height: 1.4; color: var(--text-2); }
+.update__acts { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+body.has-update .fab-host { bottom: calc(var(--nav-h) + var(--nav-bottom) + 16px + var(--update-h)); }
+body.has-update .toast { bottom: calc(var(--nav-h) + var(--nav-bottom) + 14px + var(--update-h)); }
+body.has-update.has-fab .toast { bottom: calc(var(--nav-h) + var(--nav-bottom) + 94px + var(--update-h)); }
+body.has-update #app { padding-bottom: calc(var(--nav-h) + var(--nav-bottom) + 104px + var(--update-h)); }
 
 /* --------------------------- 13 · Bloqueio --------------------------- */
 body.locked { overflow: hidden; }

@@ -23,6 +23,7 @@ import { plural } from '../../shared/text.js';
 import { getStoredThemePref, THEME_LABELS } from '../../shared/theme.js';
 import { showToast } from '../../shared/toast.js';
 import { avatarHtml } from '../../shared/widgets.js';
+import { updateReady } from '../atualizar/index.js';
 import { canInstall, isIOS } from '../boas-vindas/index.js';
 import { backupBadge } from '../copia/index.js';
 
@@ -94,6 +95,8 @@ function settingsRoot() {
         </span>
         ${iconChevronRight}
       </button>
+
+      ${updateReady() ? group('', menuRow(iconDownload, 'Atualizar o Nubolso', 'data-action="update-now"', metaHtml('versão nova'), 'var(--accent-fill)')) : ''}
 
       <section class="aj-custom" aria-labelledby="ajCustomT">
         <h2 class="aj-custom__title" id="ajCustomT">${IC.palette}Personalizar</h2>

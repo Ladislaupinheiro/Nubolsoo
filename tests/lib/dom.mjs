@@ -85,4 +85,4 @@ export async function boot(root = ROOT, { seed = true, fill = null } = {}) {
 }
 
 /** Tira do texto o que muda de corrida para corrida: ids novos, horas e ids de rótulos. */
-export const steady = (t) => t.replace(/\n\s*/g, '\n').replace(/\bm[jx][a-z0-9]{8,14}\b/g, 'ID').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'HORA').replace(/"a\d+"/g, '"aN"').replace(/(pp-av [^"]*" style="--tc:var\(--)c\d/g, '$1c').replace(/"lastAt":\d+/g, '"lastAt":0');
+export const steady = (t) => t.replace(/\n\s*/g, '\n').replace(/\bm[jx][a-z0-9]{8,14}\b/g, 'ID').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'HORA').replace(/"a\d+"/g, '"aN"').replace(/(pp-av [^"]*" style="--tc:var\(--)c\d/g, '$1c').replace(/"(lastAt|at)": ?\d+/g, '"$1":0');
