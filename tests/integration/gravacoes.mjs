@@ -129,4 +129,24 @@ ok('desfazer o restauro volta ao que era', STATE.transactions.length === 2);
 const keep = await all();
 ok('uma cópia estragada não muda nada', (await N.restoreBackup({ ...copy, transactions: [{ id: 1 }] })) === null && (await all()) === keep && full !== keep);
 ok('um ficheiro que não é uma cópia é recusado', N.readBackup('olá') === undefined && N.readBackup('{"a":1}') === null);
+
+/* ---- Ao gravar, o STATE atualiza-se sem reler tudo: tem de ficar igual ao que está no telemóvel ---- */
+await start();
+let seed = 11, wrong = 0;
+const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+const STORES = ['transactions', 'transfers', 'goals', 'savings', 'savingMoves', 'people', 'kilapes', 'recurring', 'accounts', 'categories', 'budgetPlans'];
+for (let i = 0; i < 400; i++) {
+  const ops = Array.from({ length: 1 + rnd(4) }, () => {
+    const store = STORES[rnd(STORES.length)], id = ['a', 'B', 'mx9', 'Z-1', 'mx10', 'é'][rnd(6)] + rnd(6), month = '2026-0' + (1 + rnd(9));
+    if (!rnd(4)) return ['delete', store, store === 'budgetPlans' ? month : id];
+    return ['put', store, store === 'budgetPlans' ? { month, limits: {} } : { id, name: ['Ana', 'ana', 'Édipo', 'Zé', ''][rnd(5)], date: month + '-1' + rnd(3), type: 'expense', category: 'Outros', amount: rnd(999), kind: 'in', startDate: month + '-01', gone: undefined }];
+  });
+  await N.save(ops);
+  const now = JSON.stringify(STATE);
+  await N.loadState();
+  if (JSON.stringify(STATE) !== now) wrong++;
+}
+ok('depois de gravar, o que está no ecrã é o que está no telemóvel (400 gravações ao acaso)', !wrong, wrong);
+await Promise.all([N.loadState(), N.save([['put', 'people', N.newPersonRecord('A meio')]]), N.loadState()]);
+ok('gravar com uma leitura a meio não perde o que se gravou', STATE.people.some((p) => p.name === 'A meio'));
 end();

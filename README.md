@@ -26,7 +26,7 @@ js/
               pessoas, ajustes, copia, boas-vindas, bloqueio
   app/        arranque, moradas, cabeçalho, barra de baixo, toques e atualização
 css/          app.css (cores e peças comuns) e um ficheiro por área
-tests/        static, unit, integration e browser
+tests/        static, unit, integration, perf e browser
 tools/        servidor local e lista do sw.js
 ```
 
@@ -55,14 +55,22 @@ Há dados reais em uso. Uma mudança ao que se guarda precisa de um passo novo e
 | Comando | O que faz |
 |---|---|
 | `npm run lint` | regras do código |
-| `npm run test:rapido` | estrutura, textos, contas, gravações, migração e ecrãs, sem browser (é o que corre no GitHub) |
+| `npm run test:rapido` | estrutura, textos, contas, gravações, migração, ecrãs, falhas e rapidez, sem browser (é o que corre no GitHub) |
 | `npm test` | tudo, incluindo o app num Chrome a sério |
 | `npm run retrato` | aceita os ecrãs como estão agora, depois de uma mudança de propósito |
 
 Um teste sozinho: `node tests/run.mjs <parte do nome>`.
 
+## Rapidez
+
+O app tem de correr bem em telemóveis modestos, cerca de 10 vezes mais lentos do que um PC.
+
+- Nunca percorras todos os movimentos por cada dia, conta ou linha: usa os índices que já existem (`txForMonth`, `inMonth`, `balanceOn`) ou guarda a conta com `core/memo.js`.
+- Quem grava troca a lista no `STATE`; nunca muda um registo que já lá está. É disso que as contas guardadas dependem.
+- `node tests/perf/medir.mjs 20000 --funcoes` mostra onde o tempo se gasta, ecrã a ecrã.
+
 ## Publicar
 
-O GitHub Pages publica o ramo `main`. Antes: `npm run sw` (atualiza a lista e a versão; os telemóveis atualizam-se sozinhos por ela), `npm run lint` e `npm test`.
+O GitHub publica o ramo `main`, e só se os testes passarem. Precisa, uma vez, de Settings › Pages › Source › GitHub Actions. Antes: `npm run sw` (atualiza as listas de ficheiros e a versão; os telemóveis atualizam-se sozinhos por ela), `npm run lint` e `npm test`.
 
 Para voltar atrás, `git revert` do commit e novo push: a versão muda e os telemóveis recebem a anterior. Se a versão a retirar mudou a forma dos dados, não basta voltar atrás: corrige-se para a frente.

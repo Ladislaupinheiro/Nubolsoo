@@ -19,3 +19,26 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run test:rapido
+
+  # Publica o app só depois de tudo certo, e só os ficheiros que o telemóvel usa.
+  # Precisa, uma vez, de: Settings › Pages › Source › GitHub Actions.
+  publicar:
+    needs: testes
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    concurrency: pages
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir site && cp -r index.html sw.js manifest.json css js fonts icons site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: pages
+        uses: actions/deploy-pages@v4

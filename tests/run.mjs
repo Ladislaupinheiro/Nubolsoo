@@ -13,9 +13,11 @@ const args = process.argv.slice(2), quick = args.includes('rapido'), names = arg
 const VARIANTS = {
   'browser/explorar.mjs': [['vazio'], ['dados', 'dashboard,transacoes'], ['dados', 'analises,orcamento'], ['dados', 'recorrentes,futuro'], ['dados', 'pessoas,ajustes']],
   'browser/acaso.mjs': [['1'], ['2']],
+  'perf/medir.mjs': [['5000', '--limite=80']],
+  'integration/falhas.mjs': [['pagina'], ['abrir'], ['usar']],
   'integration/retrato.mjs': [['ecras'], ['folhas'], ['gravar'], ['novo']]
 };
-const jobs = (quick ? ['static', 'unit', 'integration'] : ['static', 'unit', 'integration', 'browser'])
+const jobs = (quick ? ['static', 'unit', 'integration', 'perf'] : ['static', 'unit', 'integration', 'perf', 'browser'])
   .flatMap((d) => fs.readdirSync(path.join(T, d)).filter((f) => f.endsWith('.mjs')).map((f) => `${d}/${f}`))
   .flatMap((f) => (VARIANTS[f] || [[]]).map((a) => ({ file: f, args: a, name: [f.replace('.mjs', ''), ...a].join(' ') })))
   .filter((j) => !names.length || names.some((n) => j.name.includes(n)))

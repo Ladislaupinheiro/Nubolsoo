@@ -11,7 +11,7 @@ import { ROOT, sleep } from './chrome.mjs';
 const NOON = '2026-12-16T12:00:00';
 
 /** Arranca a versão do app que está em `root`, com os dados inventados. O relógio está parado num dia fixo. */
-export async function boot(root = ROOT, { seed = true } = {}) {
+export async function boot(root = ROOT, { seed = true, fill = null } = {}) {
   process.env.TZ = 'Africa/Luanda';
   // Relógio e acaso repetíveis: cada leitura do relógio avança 1 ms, para a ordem dos registos ser sempre a mesma.
   const Real = Date;
@@ -51,6 +51,7 @@ export async function boot(root = ROOT, { seed = true } = {}) {
     const code = fs.readFileSync(path.join(ROOT, 'tests/fixtures/seed.html'), 'utf8').match(/<script type="module">([\s\S]*)<\/script>/)[1].replace(/^import .*$/m, '').replace(/location\.replace\([^;]*;/, '');
     await vm.runInThisContext(code.trim().replace(/;$/, ''));
   }
+  if (fill) await fill(globalThis.DB);
   await at(has('js/app/main.js') ? 'js/app/main.js' : 'js/main.js');
   // Pronto quando o ecrã está desenhado e, num app vazio, com as boas-vindas à vista.
   for (let i = 0; i < 200 && !document.querySelector(seed ? '#main > *' : '#onboarding'); i++) await sleep(20);

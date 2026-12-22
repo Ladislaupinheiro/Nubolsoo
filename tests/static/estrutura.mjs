@@ -1,5 +1,5 @@
 // A forma do projeto: ficheiros em falta, camadas trocadas, círculos, ações sem dono, código ou estilos sem uso.
-import { build } from '../../tools/sw.mjs';
+import { build, page } from '../../tools/sw.mjs';
 import { cycles, files, imports, read } from '../lib/files.mjs';
 import { end, ok } from '../lib/report.mjs';
 
@@ -12,6 +12,8 @@ const wrong = (bad) => links.filter(bad).map((l) => l.text);
 const missing = wrong((l) => !src.has(l.to));
 ok('todos os ficheiros importados existem', !missing.length, missing);
 ok('sw.js com a lista e a versão certas (npm run sw)', build() === read('sw.js').replace(/\r\n/g, '\n'));
+
+ok('index.html pede de uma vez todos os módulos (npm run sw)', page() === read('index.html').replace(/\r\n/g, '\n'));
 
 /* ---- Camadas: o que cada pasta pode importar ---- */
 const MAY = { core: ['core'], data: ['core', 'data'], shared: ['core', 'shared'], features: ['core', 'data', 'shared', 'features'], app: ['core', 'data', 'shared', 'features', 'app'] };

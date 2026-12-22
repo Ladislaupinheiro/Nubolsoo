@@ -1,7 +1,7 @@
 // Tira o retrato de uma versão do app: o HTML de cada ecrã e folha e os dados depois de cada gravação.
 // Uso: node tests/lib/retrato.mjs <pasta do app> <ficheiro de saída> [ecras|folhas|gravar|novo]  (sem parte: tudo)
 import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { boot, steady } from './dom.mjs';
 
 /** Os retratos de uma parte: { nome: texto }. Um processo só pode tirar uma parte (o app arranca uma vez). */
@@ -14,7 +14,18 @@ const layer = () => [...document.querySelectorAll('.sheet-overlay:not(.is-closin
 const keep = (name, text) => { shots[steady(name)] = steady(text); };
 // A ordem dos campos de um registo não conta.
 const sorted = (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v);
-const data = async (name) => keep('dados: ' + name, JSON.stringify(await A.DB.exportAll(), sorted, 1));
+const data = async (name) => {
+  keep('dados: ' + name, JSON.stringify(await A.DB.exportAll(), sorted, 1));
+  await sameAsDisk(name);
+};
+// O que está no ecrã depois de gravar tem de ser o que se leria do telemóvel.
+const at = (p) => import(pathToFileURL(root.replace(/[\\/]$/, '') + '/' + p).href);
+async function sameAsDisk(name) {
+  if (!fs.existsSync(root + '/js/data/load.js')) return;
+  const { STATE } = await at('js/core/state.js'), before = JSON.stringify(STATE, sorted);
+  await (await at('js/data/load.js')).loadState();
+  if (JSON.stringify(STATE, sorted) !== before) A.problems.push('o STATE depois de "' + name + '" não é o que está gravado');
+}
 const first = async (store, f = () => true) => (await A.records(store)).find(f);
 
 // 0. App vazio: as boas-vindas até ao fim, e os ecrãs sem nada
